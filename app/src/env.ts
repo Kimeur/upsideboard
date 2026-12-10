@@ -9,6 +9,12 @@ import { authEnvSchema } from "./auth/env";
 export const serverEnvValidationSchema = defineEnvValidationSchema(
   z.object({
     ...authEnvSchema.shape,
+    // 32 random bytes in base64 (openssl rand -base64 32). Encrypts store keys at rest.
+    // Optional so an install starts without it; keys can't be saved until it is set.
+    // Keep it out of database backups: whoever has both can read the keys.
+    ENCRYPTION_KEY: z.string().optional(),
+    // The key before a change, so values written with it can still be read.
+    ENCRYPTION_KEY_PREVIOUS: z.string().optional(),
   }),
 );
 

@@ -1,7 +1,14 @@
-import { Settings, Shield } from "lucide-react";
+import { Plug, Settings, Shield } from "lucide-react";
 import { routes } from "wasp/client/router";
 
 export const userMenuItems = [
+  {
+    name: "Connections",
+    to: routes.ConnectionsRoute.to,
+    icon: Plug,
+    isAuthRequired: true,
+    isAdminOnly: false,
+  },
   {
     name: "Account",
     to: routes.AccountRoute.to,

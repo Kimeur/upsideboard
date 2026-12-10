@@ -11,6 +11,7 @@ import { authConfig, authSpec } from "./src/auth/auth.wasp";
 import { head } from "./src/client/head.wasp";
 import { emailSender } from "./src/server/emailSender.wasp";
 import { cloudHead } from "./src/cloud/cloud.wasp";
+import { connectorsSpec } from "./src/connectors/connectors.wasp";
 import { siteSpec } from "./src/site/site.wasp";
 import { userSpec } from "./src/user/user.wasp";
 
@@ -28,5 +29,5 @@ export default app({
     envValidationSchema: serverEnvValidationSchema,
   },
   emailSender,
-  spec: [siteSpec, authSpec, userSpec, adminSpec],
+  spec: [siteSpec, authSpec, userSpec, adminSpec, connectorsSpec],
 });

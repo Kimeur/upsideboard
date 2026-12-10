@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useAuth } from "wasp/client/auth";
 import { Logo } from "./Logo";
 import { SELF_HOSTED } from "./edition";
 
@@ -12,8 +13,14 @@ const CTA = SELF_HOSTED
   ? { href: "/login", label: "Log in" }
   : { href: "/#join", label: "Join the waitlist" };
 
+// Signed in: the call to action leads to the person's connected apps instead.
+const SIGNED_IN_CTA = { href: "/connections", label: "Connections" };
+
 export function SiteHeader({ current }: { current?: string }) {
   const [stuck, setStuck] = useState(false);
+  // Prerendered pages render signed out first; the link switches once the session is known.
+  const { data: user } = useAuth();
+  const cta = user ? SIGNED_IN_CTA : CTA;
   useEffect(() => {
     const onScroll = () => setStuck(window.scrollY > 8);
     onScroll();
@@ -31,12 +38,12 @@ export function SiteHeader({ current }: { current?: string }) {
               {n.label}
             </a>
           ))}
-          <a href={CTA.href} className="cta">{CTA.label}</a>
+          <a href={cta.href} className="cta">{cta.label}</a>
           <details className="mnav">
             <summary aria-label="Menu">Menu</summary>
             <div className="mnav-pn">
               {NAV.map((n) => (<a key={n.href} href={n.href}>{n.label}</a>))}
-              <a href={CTA.href} className="mjoin">{CTA.label}</a>
+              <a href={cta.href} className="mjoin">{cta.label}</a>
             </div>
           </details>
         </nav>

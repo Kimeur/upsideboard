@@ -8,7 +8,8 @@ Upsideboard is in early access. A self-hosted install currently gives you:
 
 - accounts (email and password, confirmation email, password reset), invite-only;
 - the account page and the admin page (user list);
-- the demo board (made-up apps) and the three free ASO tools.
+- the demo board (made-up apps) and the three free ASO tools;
+- **Connections** (`/connections`): connect an App Store Connect key and see your first-time downloads per app and per day, from Apple's daily Sales reports (first slice of the connected dashboard).
 
 The connected dashboard (your apps, store keys, weekly checks) is being built in this repository and will arrive in the same install through a normal update.
 
@@ -33,6 +34,7 @@ Fill in `.env` (each line is explained in the file):
 |---|---|
 | `PUBLIC_URL` | The address people open, e.g. `https://board.example.com`, no trailing slash. |
 | `POSTGRES_PASSWORD`, `JWT_SECRET` | Long random strings: `openssl rand -hex 32` for each. |
+| `ENCRYPTION_KEY` | Encrypts the store keys people connect: `openssl rand -base64 32`. Keep a copy apart from database backups. |
 | `ADMIN_EMAILS` | Your email. Admins may always sign up. |
 | `SIGNUP_ALLOWLIST` | Other emails allowed to sign up, comma-separated. Nobody else can. |
 | `EMAIL_FROM`, `SMTP_*` | Sender and SMTP server for confirmation and reset emails. |

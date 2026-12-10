@@ -1,0 +1,253 @@
+import { useState, type FormEvent } from "react";
+import {
+  addAscConnection,
+  deleteConnection,
+  getConnections,
+  getDownloads,
+  syncConnection,
+  testConnection,
+  useQuery,
+} from "wasp/client/operations";
+import { Seo } from "../site/Seo";
+import { SELF_HOSTED } from "../site/edition";
+import type { PublicConnection } from "./operations";
+
+const ASC_KEYS_URL = "https://appstoreconnect.apple.com/access/integrations/api";
+const ASC_VENDOR_URL = "https://appstoreconnect.apple.com/itc/payments_and_financial_reports";
+
+const fmtDate = (d: Date | string | null) =>
+  d ? new Date(d).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never";
+const fmtNum = (n: number) => n.toLocaleString("en");
+const errMessage = (e: unknown) =>
+  (e as { data?: { message?: string } })?.data?.message ?? (e as Error)?.message ?? "Something went wrong.";
+
+function Chart({ series, label }: { series: number[]; label: string }) {
+  const w = 640, h = 180, p = 8;
+  if (series.length < 2) return null;
+  const max = Math.max(...series, 1);
+  const pts = series.map((v, i) => [p + (i * (w - 2 * p)) / (series.length - 1), h - p - (v / max) * (h - 2 * p)] as const);
+  const d = pts.map(([x, y], i) => (i ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1)).join(" ");
+  return (
+    <svg className="chart" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label} preserveAspectRatio="none">
+      {[0.25, 0.5, 0.75].map((g) => (<line key={g} className="grid" x1={0} x2={w} y1={h * g} y2={h * g} />))}
+      <path className="area" d={`${d} L ${w - p} ${h - p} L ${p} ${h - p} Z`} />
+      <path className="line" d={d} />
+    </svg>
+  );
+}
+
+function statusText(c: PublicConnection) {
+  if (c.status === "syncing") return "Fetching your sales reports. The first sync takes a minute or two.";
+  if (c.status === "broken") return "Not syncing: fix the key, then test it again.";
+  if (c.status === "ok") return `Synced ${fmtDate(c.lastSyncAt)}.`;
+  return "Waiting for the first sync.";
+}
+
+function ConnectionRow({ c }: { c: PublicConnection }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = (name: string, fn: () => Promise<unknown>) => async () => {
+    setBusy(name);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(errMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <li className="conn">
+      <div className="conn-h">
+        <strong>{c.label}</strong>
+        <span className={"conn-s " + c.status}>{c.status === "broken" ? "needs attention" : c.status === "ok" ? "connected" : "syncing"}</span>
+      </div>
+      <p className="msg">Key {c.keyId}, vendor {c.vendorNumber}. {statusText(c)}</p>
+      {c.lastError && <p className="msg err" role="alert">{c.lastError}</p>}
+      {error && <p className="msg err" role="alert">{error}</p>}
+      <div className="conn-a">
+        <button type="button" className="btn gh sm" disabled={!!busy} onClick={run("test", () => testConnection({ id: c.id }))}>
+          {busy === "test" ? "Testing…" : "Test the key"}
+        </button>
+        <button type="button" className="btn gh sm" disabled={!!busy || c.status === "syncing"} onClick={run("sync", () => syncConnection({ id: c.id }))}>
+          Sync now
+        </button>
+        <button
+          type="button"
+          className="btn gh sm"
+          disabled={!!busy}
+          onClick={run("delete", async () => {
+            if (window.confirm(`Remove ${c.label}? Its key and the figures fetched with it are deleted from this server.`)) {
+              await deleteConnection({ id: c.id });
+            }
+          })}
+        >
+          Remove
+        </button>
+      </div>
+    </li>
+  );
+}
+
+function AddAscForm({ canSave }: { canSave: boolean }) {
+  const [issuerId, setIssuerId] = useState("");
+  const [keyId, setKeyId] = useState("");
+  const [vendorNumber, setVendorNumber] = useState("");
+  const [privateKey, setPrivateKey] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    setFileName(file.name);
+    setPrivateKey(await file.text());
+    const m = /AuthKey_([A-Z0-9]{10})\.p8$/i.exec(file.name);
+    if (m && !keyId) setKeyId(m[1]!.toUpperCase());
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await addAscConnection({ issuerId, keyId, vendorNumber, privateKey });
+      setDone(true);
+      setPrivateKey("");
+      setFileName("");
+    } catch (err) {
+      setError(errMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (done) {
+    return (
+      <p className="done" role="status">
+        Key saved and working. Upsideboard is fetching the last 35 days of sales reports; your downloads appear above in a minute or two.{" "}
+        <button type="button" className="btn gh sm" onClick={() => setDone(false)}>Add another key</button>
+      </p>
+    );
+  }
+
+  return (
+    <div className="conn-add">
+      <ol className="steps">
+        <li>
+          In App Store Connect, open <a href={ASC_KEYS_URL} target="_blank" rel="noreferrer">Users and Access, Integrations, App Store Connect API</a>, tab Team Keys. You need the Account Holder or an Admin to create a key.
+        </li>
+        <li>
+          Click the plus button, name the key Upsideboard and choose the role <strong>Sales and Reports</strong>. Upsideboard only reads reports, and that role can't change your apps.
+        </li>
+        <li>
+          Download the key. Apple lets you download the .p8 file once only: keep a copy somewhere safe. Copy the Issuer ID shown above the list and the key's Key ID.
+        </li>
+        <li>
+          Open <a href={ASC_VENDOR_URL} target="_blank" rel="noreferrer">Payments and Financial Reports</a> and copy the vendor number shown at the top left, under your name.
+        </li>
+      </ol>
+      <form className="form conn-form" onSubmit={submit}>
+        <label className="fld">
+          <span>Key file (AuthKey_….p8)</span>
+          <input type="file" accept=".p8" required onChange={(e) => onFile(e.target.files?.[0])} />
+          {fileName && <span className="msg">{fileName}</span>}
+        </label>
+        <label className="fld">
+          Issuer ID
+          <input value={issuerId} onChange={(e) => setIssuerId(e.target.value)} required autoComplete="off" spellCheck={false} placeholder="69a6de70-03db-47e3-e053-5b8c7c11a4d1" />
+        </label>
+        <label className="fld">
+          Key ID
+          <input value={keyId} onChange={(e) => setKeyId(e.target.value.toUpperCase())} required autoComplete="off" spellCheck={false} placeholder="2X9R4HXF34" />
+        </label>
+        <label className="fld">
+          Vendor number
+          <input value={vendorNumber} onChange={(e) => setVendorNumber(e.target.value)} required inputMode="numeric" autoComplete="off" placeholder="89012345" />
+        </label>
+        {error && <p className="msg err" role="alert">{error}</p>}
+        <button type="submit" className="btn" disabled={busy || !canSave}>
+          {busy ? "Testing the key with Apple…" : "Test and connect"}
+        </button>
+        <p className="fine">
+          {SELF_HOSTED
+            ? "The key is checked with Apple, then encrypted and kept on this server. It is never shown again."
+            : "The key is checked with Apple, then encrypted on our server. It is never shown again, and you can remove it at any time."}{" "}
+          Apple keys can't be made read-only; Upsideboard only ever sends read requests.
+        </p>
+      </form>
+    </div>
+  );
+}
+
+export function ConnectionsPage() {
+  const syncing = (data?: { connections: PublicConnection[] }) => data?.connections.some((c) => c.status === "syncing");
+  // Poll while a sync runs. react-query passes the data (v4) or the query (v5): accept both.
+  const conns = useQuery(getConnections, undefined, {
+    refetchInterval: (arg: unknown) => {
+      const a = arg as { state?: { data?: { connections: PublicConnection[] } } } | { connections: PublicConnection[] } | undefined;
+      const data = a && "state" in a ? a.state?.data : (a as { connections: PublicConnection[] } | undefined);
+      return syncing(data) ? 5000 : false;
+    },
+  });
+  const [days, setDays] = useState<30 | 90>(30);
+  const downloads = useQuery(getDownloads, { days }, { refetchInterval: syncing(conns.data) ? 5000 : false });
+
+  const list = conns.data?.connections ?? [];
+  const dl = downloads.data;
+  const total = dl ? dl.total.reduce((a, b) => a + b, 0) : 0;
+
+  return (
+    <main id="main" className="page wide">
+      <Seo title="Connections | Upsideboard" description="Connect your App Store Connect account." path="/connections" noindex />
+      <h1 className="hd">Connections</h1>
+
+      {list.length > 0 && dl && dl.apps.length > 0 && (
+        <section aria-labelledby="dl-h">
+          <div className="conn-h">
+            <h2 id="dl-h" className="hd">First-time downloads</h2>
+            <div className="seg" role="group" aria-label="Period">
+              {([30, 90] as const).map((d) => (
+                <button key={d} type="button" className={"btn gh sm" + (d === days ? " on" : "")} aria-pressed={d === days} onClick={() => setDays(d)}>
+                  {d} days
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="big">{fmtNum(total)}</p>
+          <p className="msg">From Apple's daily Sales reports, all countries and devices, {dl.dates[0]} to {dl.dates[dl.dates.length - 1]}.</p>
+          <Chart series={dl.total} label={`First-time downloads per day, last ${days} days`} />
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead><tr><th>App</th><th className="r">Downloads</th></tr></thead>
+              <tbody>
+                {dl.apps.map((a) => (<tr key={a.appleId}><td>{a.title}</td><td className="r">{fmtNum(a.units)}</td></tr>))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {list.length > 0 && (
+        <section aria-labelledby="keys-h">
+          <h2 id="keys-h" className="hd">Your keys</h2>
+          <ul className="conns">{list.map((c) => <ConnectionRow key={c.id} c={c} />)}</ul>
+        </section>
+      )}
+
+      <section aria-labelledby="add-h">
+        <h2 id="add-h" className="hd">{list.length ? "Add another App Store Connect key" : "Connect App Store Connect"}</h2>
+        <p>Four steps, about five minutes. Upsideboard then reads your daily sales reports and shows your downloads, app by app.</p>
+        {conns.data && !conns.data.canSave && (
+          <p className="msg err" role="alert">
+            This install can't store keys yet. Its admin must add ENCRYPTION_KEY to the server's settings (generate it with <code>openssl rand -base64 32</code>) and restart it.
+          </p>
+        )}
+        <AddAscForm canSave={conns.data?.canSave ?? false} />
+      </section>
+      <p className="msg"><a href="/account">Your account</a></p>
+    </main>
+  );
+}

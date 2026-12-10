@@ -1,0 +1,205 @@
+import { randomUUID } from "node:crypto";
+import { HttpError } from "wasp/server";
+import { syncAppStoreSales } from "wasp/server/jobs";
+import type {
+  AddAscConnection,
+  DeleteConnection,
+  GetConnections,
+  GetDownloads,
+  SyncConnection,
+  TestConnection,
+} from "wasp/server/operations";
+import * as z from "zod";
+import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
+import { AscClient, AscError } from "./asc/client";
+import { reportDates } from "./asc/sales";
+import { clientFor, probeSales, PROVIDER_ASC } from "./ascService";
+import { encrypt, secretContext, serverKeys } from "./crypto";
+
+// What the browser may see of a connection. Never the secret.
+const PUBLIC_FIELDS = {
+  id: true,
+  createdAt: true,
+  provider: true,
+  label: true,
+  keyId: true,
+  issuerId: true,
+  vendorNumber: true,
+  status: true,
+  lastError: true,
+  lastSyncAt: true,
+} as const;
+
+export type PublicConnection = {
+  id: string;
+  createdAt: Date;
+  provider: string;
+  label: string;
+  keyId: string;
+  issuerId: string;
+  vendorNumber: string;
+  status: string;
+  lastError: string | null;
+  lastSyncAt: Date | null;
+};
+
+function requireUser(context: { user?: { id: string } | null }) {
+  if (!context.user) throw new HttpError(401, "Log in first.");
+  return context.user;
+}
+
+function asHttp(e: unknown): HttpError {
+  if (e instanceof AscError) return new HttpError(e.kind === "apple" || e.kind === "network" ? 502 : 400, e.message);
+  if (e instanceof HttpError) return e;
+  console.error("connectors:", (e as Error)?.message);
+  return new HttpError(500, "Something went wrong on the server. Try again.");
+}
+
+export const getConnections: GetConnections<void, { canSave: boolean; connections: PublicConnection[] }> = async (
+  _args,
+  context,
+) => {
+  const user = requireUser(context);
+  let canSave = false;
+  try {
+    canSave = serverKeys() !== null;
+  } catch {
+    canSave = false; // ENCRYPTION_KEY set but malformed: the server log says why.
+  }
+  const connections = await context.entities.StoreConnection.findMany({
+    where: { userId: user.id },
+    select: PUBLIC_FIELDS,
+    orderBy: { createdAt: "asc" },
+  });
+  return { canSave, connections };
+};
+
+const addAscSchema = z.object({
+  label: z.string().trim().max(60).optional(),
+  issuerId: z.string().trim().uuid("The Issuer ID looks like 69a6de70-03db-47e3-e053-5b8c7c11a4d1."),
+  keyId: z
+    .string()
+    .trim()
+    .regex(/^[A-Z0-9]{10}$/, "The Key ID is 10 letters and digits, like 2X9R4HXF34."),
+  vendorNumber: z
+    .string()
+    .trim()
+    .regex(/^\d{6,12}$/, "The vendor number is the 8 or 9 digits shown in Payments and Financial Reports."),
+  privateKey: z.string().min(100, "Upload the .p8 file.").max(5000, "This file is too big for a .p8 key."),
+});
+
+export const addAscConnection: AddAscConnection<z.infer<typeof addAscSchema>, PublicConnection> = async (
+  rawArgs,
+  context,
+) => {
+  const user = requireUser(context);
+  const args = ensureArgsSchemaOrThrowHttpError(addAscSchema, rawArgs);
+  const keys = serverKeys();
+  if (!keys) {
+    throw new HttpError(
+      503,
+      "This install can't store keys yet: its admin must set ENCRYPTION_KEY (openssl rand -base64 32) and restart.",
+    );
+  }
+  const existing = await context.entities.StoreConnection.findFirst({
+    where: { userId: user.id, provider: PROVIDER_ASC, keyId: args.keyId },
+    select: { id: true },
+  });
+  if (existing) throw new HttpError(409, "This key is already connected. Remove it first to replace it.");
+
+  try {
+    const client = new AscClient({ keyId: args.keyId, issuerId: args.issuerId, privateKey: args.privateKey });
+    await probeSales(client, args.vendorNumber);
+  } catch (e) {
+    throw asHttp(e);
+  }
+
+  const id = randomUUID();
+  const created = await context.entities.StoreConnection.create({
+    data: {
+      id,
+      userId: user.id,
+      provider: PROVIDER_ASC,
+      label: args.label || "App Store Connect",
+      keyId: args.keyId,
+      issuerId: args.issuerId,
+      vendorNumber: args.vendorNumber,
+      secret: encrypt(args.privateKey, keys.current, secretContext(id, user.id)),
+      status: "syncing",
+    },
+    select: PUBLIC_FIELDS,
+  });
+  await syncAppStoreSales.submit({ connectionId: id });
+  return created;
+};
+
+const idSchema = z.object({ id: z.string().uuid() });
+
+export const testConnection: TestConnection<{ id: string }, PublicConnection> = async (rawArgs, context) => {
+  const user = requireUser(context);
+  const { id } = ensureArgsSchemaOrThrowHttpError(idSchema, rawArgs);
+  const c = await context.entities.StoreConnection.findFirst({ where: { id, userId: user.id } });
+  if (!c) throw new HttpError(404, "No such connection.");
+  let lastError: string | null = null;
+  let status = "ok";
+  try {
+    await probeSales(clientFor(c), c.vendorNumber);
+  } catch (e) {
+    const err = asHttp(e);
+    lastError = err.message;
+    status = e instanceof AscError && (e.kind === "auth" || e.kind === "forbidden") ? "broken" : c.status;
+  }
+  return context.entities.StoreConnection.update({
+    where: { id: c.id },
+    data: { status, lastError },
+    select: PUBLIC_FIELDS,
+  });
+};
+
+export const syncConnection: SyncConnection<{ id: string }, void> = async (rawArgs, context) => {
+  const user = requireUser(context);
+  const { id } = ensureArgsSchemaOrThrowHttpError(idSchema, rawArgs);
+  const c = await context.entities.StoreConnection.findFirst({ where: { id, userId: user.id }, select: { id: true } });
+  if (!c) throw new HttpError(404, "No such connection.");
+  await context.entities.StoreConnection.update({ where: { id: c.id }, data: { status: "syncing", lastError: null } });
+  await syncAppStoreSales.submit({ connectionId: c.id });
+};
+
+export const deleteConnection: DeleteConnection<{ id: string }, void> = async (rawArgs, context) => {
+  const user = requireUser(context);
+  const { id } = ensureArgsSchemaOrThrowHttpError(idSchema, rawArgs);
+  const { count } = await context.entities.StoreConnection.deleteMany({ where: { id, userId: user.id } });
+  if (!count) throw new HttpError(404, "No such connection.");
+};
+
+export type DownloadsOutput = {
+  dates: string[];
+  total: number[];
+  apps: { appleId: string; title: string; units: number; series: number[] }[];
+};
+
+const downloadsSchema = z.object({ days: z.union([z.literal(30), z.literal(90)]) });
+
+// First-time downloads per day over every connected key of this user, per app.
+export const getDownloads: GetDownloads<{ days: 30 | 90 }, DownloadsOutput> = async (rawArgs, context) => {
+  const user = requireUser(context);
+  const { days } = ensureArgsSchemaOrThrowHttpError(downloadsSchema, rawArgs);
+  const dates = reportDates(new Date(), days);
+  const rows = await context.entities.SalesDay.findMany({
+    where: { connection: { userId: user.id }, date: { gte: dates[0]! } },
+    select: { date: true, appleId: true, title: true, units: true },
+  });
+  const index = new Map(dates.map((d, i) => [d, i]));
+  const total = dates.map(() => 0);
+  const apps = new Map<string, DownloadsOutput["apps"][number]>();
+  for (const r of rows) {
+    const i = index.get(r.date);
+    if (i === undefined) continue;
+    total[i]! += r.units;
+    let a = apps.get(r.appleId);
+    if (!a) apps.set(r.appleId, (a = { appleId: r.appleId, title: r.title, units: 0, series: dates.map(() => 0) }));
+    a.units += r.units;
+    a.series[i]! += r.units;
+  }
+  return { dates, total, apps: [...apps.values()].sort((x, y) => y.units - x.units) };
+};

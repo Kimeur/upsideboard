@@ -405,3 +405,24 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 }
 @keyframes lg-hop{0%,100%{transform:scaleY(1)}40%{transform:scaleY(1.18)}70%{transform:scaleY(.94)}}
 @keyframes lg-wave{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.25)}}
+
+/* connections (/connections): store keys and the first synced figures */
+.page.wide{max-width:960px}
+.conn-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.conns{list-style:none;padding:0;margin:0 0 24px;border-top:1px solid var(--rule)}
+.conn{padding:18px 0;border-bottom:1px solid var(--rule)}
+.conn .msg{margin:6px 0 0}
+.conn-s{font-size:13px;color:var(--mu)}
+.conn-s.ok{color:var(--ok)}
+.conn-s.broken{color:var(--bad)}
+.conn-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.conn-add{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
+.steps{margin:0;padding-left:22px;list-style:decimal}
+.steps li::marker{color:var(--mu)}
+.steps li{margin:0 0 14px}
+.seg{display:flex;gap:6px}
+.seg .btn.on{border-color:var(--ink);color:var(--ink)}
+.page .big{font-family:var(--display);font-size:clamp(40px,6vw,64px);line-height:1;letter-spacing:-.03em;color:var(--ink);margin:8px 0}
+.conn-form{border:1px solid var(--rule2);border-radius:16px;background:var(--deep)}
+.fld input[type=file]{padding:12px 16px;min-height:0}
+@media (max-width:760px){.conn-add{grid-template-columns:minmax(0,1fr)}}

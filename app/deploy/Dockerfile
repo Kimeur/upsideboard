@@ -2,7 +2,8 @@
 # /api/ to the Wasp server, which runs in the same container on 127.0.0.1:3001.
 # Build context: the `app/` folder (Coolify: base directory /app, Dockerfile deploy/Dockerfile).
 # Runtime env (Coolify, never in git): DATABASE_URL, JWT_SECRET, WASP_WEB_CLIENT_URL,
-# WASP_SERVER_URL, ADMIN_EMAILS, SIGNUP_ALLOWLIST, SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD.
+# WASP_SERVER_URL, ADMIN_EMAILS, SIGNUP_ALLOWLIST, SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD,
+# ENCRYPTION_KEY (store keys at rest; optional, keys can't be saved without it).
 #
 # Build args. The defaults build upsideboard.com; self-hosted installs set them
 # (see ../SELF_HOSTING.md and ../docker-compose.yml):

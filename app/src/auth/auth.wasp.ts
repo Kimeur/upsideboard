@@ -82,7 +82,7 @@ export const authConfig: Auth = {
     // discord: discordAuthMethod,
   },
   onAuthFailedRedirectTo: "/login",
-  onAuthSucceededRedirectTo: "/account",
+  onAuthSucceededRedirectTo: "/connections",
   onBeforeSignup,
 };
 

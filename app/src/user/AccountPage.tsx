@@ -23,6 +23,7 @@ export function AccountPage({ user }: { user: User }) {
           <a href="mailto:hello@upsideboard.com">hello@upsideboard.com</a>.
         </p>
       )}
+      <p><a href="/connections">Your connections</a></p>
       <p><button type="button" className="btn gh sm" onClick={() => logout()}>Log out</button></p>
     </main>
   );

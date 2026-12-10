@@ -9,10 +9,6 @@ generator client {
 
 // Upsideboard accounts (Wasp auth). The waitlist itself lives in Supabase
 // (`public.waitlist`, written by the `waitlist` Edge Function), not here.
-// Store keys (App Store Connect, RevenueCat, Google Play) will be encrypted by the
-// server before they reach this database (AES-256-GCM, key from ENCRYPTION_KEY in the
-// server env), so self-hosted installs work the same as upsideboard.com. Not Supabase
-// Vault (decision of 10 Dec 2026, open source): see deploy/PLAN.md, "Store keys".
 model User {
   id        String   @id @default(uuid())
   createdAt DateTime @default(now())
@@ -20,4 +16,59 @@ model User {
   email    String? @unique
   username String? @unique
   isAdmin  Boolean @default(false)
+
+  connections StoreConnection[]
+}
+
+// A store key someone connected (App Store Connect for now; RevenueCat and Google Play
+// next). The key itself is in `secret`, encrypted by the server before it reaches this
+// database (AES-256-GCM with ENCRYPTION_KEY, see src/connectors/crypto.ts). It is never
+// sent back to a browser. Not Supabase Vault (decision of 10 Dec 2026, open source).
+model StoreConnection {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+
+  provider     String // "app_store_connect"
+  label        String
+  keyId        String
+  issuerId     String
+  vendorNumber String
+  secret       String // enc:v1:<key id>:<iv + ciphertext + tag>
+  status       String    @default("syncing") // syncing | ok | broken
+  lastError    String?
+  lastSyncAt   DateTime?
+
+  reportDays ReportDay[]
+  salesDays  SalesDay[]
+
+  @@unique([userId, provider, keyId])
+}
+
+// One of Apple's daily Sales reports, fetched for this connection and date.
+// found = false: Apple had no report (a day without sales), so it is not asked again.
+model ReportDay {
+  id           String          @id @default(uuid())
+  connection   StoreConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  connectionId String
+  date         String // YYYY-MM-DD, Apple's report date (Pacific time)
+  found        Boolean
+  fetchedAt    DateTime        @default(now())
+
+  @@unique([connectionId, date])
+}
+
+// First-time downloads of one app on one day, from that day's Sales report.
+model SalesDay {
+  id           String          @id @default(uuid())
+  connection   StoreConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  connectionId String
+  date         String // YYYY-MM-DD
+  appleId      String
+  title        String
+  units        Int
+
+  @@unique([connectionId, date, appleId])
+  @@index([connectionId, date])
 }
