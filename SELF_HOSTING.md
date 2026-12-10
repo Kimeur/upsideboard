@@ -1,6 +1,6 @@
 # Self-hosting Upsideboard
 
-Upsideboard is free software under the [GNU AGPL-3.0](LICENSE). You can run it on your own server, so your App Store Connect, Google Play and RevenueCat data never leave it. upsideboard.com runs the same code.
+Upsideboard is free software under the [GNU AGPL-3.0](LICENSE). You can run it on your own server: once the connected dashboard lands, your App Store Connect, Google Play and RevenueCat keys and data will never leave it. upsideboard.com runs the same code.
 
 ## What you get today
 
