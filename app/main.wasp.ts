@@ -1,0 +1,32 @@
+import { app } from "@wasp.sh/spec";
+
+import { App } from "./src/client/App" with { type: "ref" };
+import {
+  clientEnvValidationSchema,
+  serverEnvValidationSchema,
+} from "./src/env" with { type: "ref" };
+
+import { adminSpec } from "./src/admin/admin.wasp";
+import { authConfig, authSpec } from "./src/auth/auth.wasp";
+import { head } from "./src/client/head.wasp";
+import { emailSender } from "./src/server/emailSender.wasp";
+import { cloudHead } from "./src/cloud/cloud.wasp";
+import { siteSpec } from "./src/site/site.wasp";
+import { userSpec } from "./src/user/user.wasp";
+
+export default app({
+  name: "Upsideboard",
+  wasp: { version: "^0.26.1" },
+  title: "Upsideboard: all your apps, every upside found",
+  head: [...(head ?? []), ...cloudHead],
+  auth: authConfig,
+  client: {
+    rootComponent: App,
+    envValidationSchema: clientEnvValidationSchema,
+  },
+  server: {
+    envValidationSchema: serverEnvValidationSchema,
+  },
+  emailSender,
+  spec: [siteSpec, authSpec, userSpec, adminSpec],
+});

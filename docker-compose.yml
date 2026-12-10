@@ -1,0 +1,66 @@
+# Self-hosted Upsideboard: the app (site + API in one image) and its Postgres.
+# Setup: cp .env.example .env, fill it in, then `docker compose up -d --build`.
+# Full guide: SELF_HOSTING.md. upsideboard.com itself is deployed by Coolify from
+# app/deploy/Dockerfile, not from this file.
+name: upsideboard
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: upsideboard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: upsideboard
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U upsideboard -d upsideboard"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    # The Wasp CLI used at build time has no Linux arm64 build: the image is x86_64
+    # only. ARM hosts are not supported yet (the build fails under emulation).
+    platform: linux/amd64
+    build:
+      context: ./app
+      dockerfile: deploy/Dockerfile
+      args:
+        PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
+        EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM in .env}
+        SOURCE_URL: ${SOURCE_URL:-https://github.com/Kimeur/upsideboard}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # PORT may include an address: 127.0.0.1:3000 keeps the app reachable only
+    # through a reverse proxy on the same machine (recommended).
+    ports:
+      - "${PORT:-127.0.0.1:3000}:3000"
+    environment:
+      DATABASE_URL: postgresql://upsideboard:${POSTGRES_PASSWORD}@db:5432/upsideboard
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      WASP_WEB_CLIENT_URL: ${PUBLIC_URL}
+      WASP_SERVER_URL: ${PUBLIC_URL}/api
+      ADMIN_EMAILS: ${ADMIN_EMAILS:?set ADMIN_EMAILS in .env}
+      SIGNUP_ALLOWLIST: ${SIGNUP_ALLOWLIST:-}
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+
+  # Optional: catches every email in a web inbox at http://localhost:8025, for trying
+  # an install before real SMTP is set up. Start with `--profile mailtest` and set
+  # SMTP_HOST=mailpit, SMTP_PORT=1025 in .env. Test only: its inbox holds sign-up and
+  # password-reset links, so it listens on this machine only. Never expose it.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    profiles: ["mailtest"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  db-data:

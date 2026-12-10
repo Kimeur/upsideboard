@@ -1,0 +1,23 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Upsideboard accounts (Wasp auth). The waitlist itself lives in Supabase
+// (`public.waitlist`, written by the `waitlist` Edge Function), not here.
+// Store keys (App Store Connect, RevenueCat, Google Play) will be encrypted by the
+// server before they reach this database (AES-256-GCM, key from ENCRYPTION_KEY in the
+// server env), so self-hosted installs work the same as upsideboard.com. Not Supabase
+// Vault (decision of 10 Dec 2026, open source): see deploy/PLAN.md, "Store keys".
+model User {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+
+  email    String? @unique
+  username String? @unique
+  isAdmin  Boolean @default(false)
+}
