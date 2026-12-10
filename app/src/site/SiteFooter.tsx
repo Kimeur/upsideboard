@@ -24,7 +24,7 @@ export function SiteFooter() {
               {!SELF_HOSTED && <a href="/#keys">Security</a>}
               <a href="/demo/">Demo</a>
               {!SELF_HOSTED && <a href="/#faq">Questions</a>}
-              {SELF_HOSTED && <a href={SOURCE_URL}>Source code</a>}
+              <a href={SOURCE_URL}>{SELF_HOSTED ? "Source code" : "Open source"}</a>
             </div>
             <div className="stack">
               <span className="lab">Free tools</span>
