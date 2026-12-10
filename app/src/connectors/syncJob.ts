@@ -36,19 +36,21 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
           update: { found: apps !== null, fetchedAt: new Date() },
         });
       }
-      await StoreConnection.update({
+      await StoreConnection.updateMany({
         where: { id: c.id },
         data: { status: "ok", lastError: null, lastSyncAt: new Date() },
       });
     } catch (e) {
       // A refused or under-privileged key stops being synced until the person fixes it;
       // anything else (Apple down, network) is kept as the last error and retried next run.
+      // Either way the connection leaves "syncing", so the page stops waiting and "Sync now" works again.
       const broken = e instanceof AscError && (e.kind === "auth" || e.kind === "forbidden");
       const message = e instanceof AscError ? e.message : "Sync failed on the server. It will be retried.";
       if (!(e instanceof AscError)) console.error(`syncAppStoreSales ${c.id}:`, (e as Error).message);
-      await StoreConnection.update({
+      // updateMany: the connection may have been removed meanwhile; that must not stop the others.
+      await StoreConnection.updateMany({
         where: { id: c.id },
-        data: { lastError: message, ...(broken ? { status: "broken" } : {}) },
+        data: { lastError: message, status: broken ? "broken" : "error" },
       });
     }
   }

@@ -36,7 +36,7 @@ model StoreConnection {
   issuerId     String
   vendorNumber String
   secret       String // enc:v1:<key id>:<iv + ciphertext + tag>
-  status       String    @default("syncing") // syncing | ok | broken
+  status       String    @default("syncing") // syncing | ok | error (retried) | broken (key refused)
   lastError    String?
   lastSyncAt   DateTime?
 

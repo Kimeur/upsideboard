@@ -5,7 +5,8 @@ import { decrypt, secretContext, serverKeys } from "./crypto";
 
 export const PROVIDER_ASC = "app_store_connect";
 // How far back the first sync goes, and how far back each later sync looks for missing days.
-export const BACKFILL_DAYS = 35;
+// Matches the longest period the page offers (90 days); Apple keeps daily reports about a year.
+export const BACKFILL_DAYS = 90;
 
 export type AscConnectionRow = {
   id: string;

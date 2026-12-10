@@ -20,7 +20,8 @@ export const connectorsSpec: Spec = [
   action(addAscConnection, { entities: ["StoreConnection"] }),
   action(testConnection, { entities: ["StoreConnection"] }),
   action(syncConnection, { entities: ["StoreConnection"] }),
-  action(deleteConnection, { entities: ["StoreConnection"] }),
+  // SalesDay too, so the downloads on screen refresh once a key is removed.
+  action(deleteConnection, { entities: ["StoreConnection", "SalesDay"] }),
   job(syncAppStoreSales, {
     executor: "PgBoss",
     entities: ["StoreConnection", "ReportDay", "SalesDay"],

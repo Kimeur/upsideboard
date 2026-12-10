@@ -94,7 +94,12 @@ export const addAscConnection: AddAscConnection<z.infer<typeof addAscSchema>, Pu
 ) => {
   const user = requireUser(context);
   const args = ensureArgsSchemaOrThrowHttpError(addAscSchema, rawArgs);
-  const keys = serverKeys();
+  let keys: ReturnType<typeof serverKeys> = null;
+  try {
+    keys = serverKeys();
+  } catch {
+    throw new HttpError(503, "This install's ENCRYPTION_KEY is not valid (it must be 32 random bytes in base64). Its admin must fix it and restart.");
+  }
   if (!keys) {
     throw new HttpError(
       503,
@@ -147,7 +152,7 @@ export const testConnection: TestConnection<{ id: string }, PublicConnection> = 
   } catch (e) {
     const err = asHttp(e);
     lastError = err.message;
-    status = e instanceof AscError && (e.kind === "auth" || e.kind === "forbidden") ? "broken" : c.status;
+    status = e instanceof AscError && (e.kind === "auth" || e.kind === "forbidden") ? "broken" : "error";
   }
   return context.entities.StoreConnection.update({
     where: { id: c.id },

@@ -414,7 +414,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .conn .msg{margin:6px 0 0}
 .conn-s{font-size:13px;color:var(--mu)}
 .conn-s.ok{color:var(--ok)}
-.conn-s.broken{color:var(--bad)}
+.conn-s.broken,.conn-s.error{color:var(--bad)}
 .conn-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .conn-add{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
 .steps{margin:0;padding-left:22px;list-style:decimal}

@@ -39,6 +39,7 @@ function Chart({ series, label }: { series: number[]; label: string }) {
 function statusText(c: PublicConnection) {
   if (c.status === "syncing") return "Fetching your sales reports. The first sync takes a minute or two.";
   if (c.status === "broken") return "Not syncing: fix the key, then test it again.";
+  if (c.status === "error") return "The last sync failed. It is tried again every 4 hours, or now with Sync now.";
   if (c.status === "ok") return `Synced ${fmtDate(c.lastSyncAt)}.`;
   return "Waiting for the first sync.";
 }
@@ -61,7 +62,7 @@ function ConnectionRow({ c }: { c: PublicConnection }) {
     <li className="conn">
       <div className="conn-h">
         <strong>{c.label}</strong>
-        <span className={"conn-s " + c.status}>{c.status === "broken" ? "needs attention" : c.status === "ok" ? "connected" : "syncing"}</span>
+        <span className={"conn-s " + c.status}>{c.status === "broken" ? "needs attention" : c.status === "error" ? "sync failed" : c.status === "ok" ? "connected" : "syncing"}</span>
       </div>
       <p className="msg">Key {c.keyId}, vendor {c.vendorNumber}. {statusText(c)}</p>
       {c.lastError && <p className="msg err" role="alert">{c.lastError}</p>}
@@ -127,7 +128,7 @@ function AddAscForm({ canSave }: { canSave: boolean }) {
   if (done) {
     return (
       <p className="done" role="status">
-        Key saved and working. Upsideboard is fetching the last 35 days of sales reports; your downloads appear above in a minute or two.{" "}
+        Key saved and working. Upsideboard is fetching the last 90 days of sales reports; your downloads appear above in a minute or two.{" "}
         <button type="button" className="btn gh sm" onClick={() => setDone(false)}>Add another key</button>
       </p>
     );
