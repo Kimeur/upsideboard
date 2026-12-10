@@ -24,6 +24,8 @@
   One dashboard for every app you ship: App Store Connect, Google Play and RevenueCat side by side,
   with the leaks in each funnel ranked and the fix written for you.
   <br />
+  <em>Early access: the connected dashboard is being built in this repository. Today an install gives you accounts, an admin page, the demo and three free ASO tools.</em>
+  <br />
 </p>
 
 <p align="center">
@@ -36,7 +38,7 @@
   <a href="https://upsideboard.com/tools/">Free ASO tools</a>
 </p>
 
-<p align="center"><strong>Reads your data from:</strong> App Store Connect · Google Play Console · RevenueCat</p>
+<p align="center"><strong>Built to read your data from:</strong> App Store Connect · Google Play Console · RevenueCat</p>
 
 <br />
 
@@ -56,12 +58,14 @@ The first three screenshots come from the dashboard its author runs on their own
 
 # Intro
 
+What Upsideboard does once the connected dashboard lands here (it runs today on its author's own apps, as in the screenshots):
+
 - **All your apps on one board.** Impressions, page views, downloads, trials, paying users and revenue, per app and all together, iOS and Android.
 - **The funnel, step by step.** From impression to payment, each app compared with your other apps and with market benchmarks, so the weak step stands out.
 - **Upsides, ranked.** Each leak is sized in people lost per month and comes with what to change, written as a prompt you can hand to your coding agent.
 - **Keywords.** Tracked positions in every country, terms close to the top 10, free terms nobody ranks for yet.
 - **Releases on the curve.** Versions, name changes and in-app events marked on every chart, to see what moved the numbers.
-- **Your keys stay yours.** Self-hosted, your App Store Connect, Google Play and RevenueCat keys and data never leave your server.
+- **Your keys stay yours.** Self-hosted, your App Store Connect, Google Play and RevenueCat keys and data will never leave your server.
 
 ### Where it stands today
 
@@ -95,7 +99,7 @@ The full guide (HTTPS with Caddy, trying it with a local mail catcher, updates, 
 
 ## Upsideboard Cloud vs. open source
 
-Choose [Upsideboard Cloud](https://upsideboard.com/) for a fully managed experience, or run the open-source edition on your own server. Both are the same product built from the same code: upsideboard.com only adds its own landing page, waitlist and analytics (the `app/src/cloud/` folder).
+Choose [Upsideboard Cloud](https://upsideboard.com/) for a fully managed experience, or run the open-source edition on your own server. Both are the same product built from the same code: upsideboard.com only adds its own landing page, waitlist and analytics, in its own copy of `app/src/cloud/` (here that folder holds the self-hosted versions).
 
 ## Contributing
 
