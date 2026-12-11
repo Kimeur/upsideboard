@@ -80,7 +80,8 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
         units: Number(r[iDl]),
       }));
     await SalesDay.deleteMany({ where: { connectionId: c.id } });
-    if (rows.length) await SalesDay.createMany({ data: rows });
+    // skipDuplicates: a Sync now and a scheduled run of the same connection may overlap.
+    if (rows.length) await SalesDay.createMany({ data: rows, skipDuplicates: true });
 
     await StoreConnection.updateMany({
       where: { id: c.id },
