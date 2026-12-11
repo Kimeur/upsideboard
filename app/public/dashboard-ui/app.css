@@ -269,6 +269,10 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .nav-n { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--color-bad); color: var(--color-panel); font-family: var(--font-figure); font-size: 11px; line-height: 18px; text-align: center; }
 .side-foot { margin-top: auto; display: grid; gap: var(--space-2xs); padding: var(--space-sm) var(--space-xs) 0; border-top: 1px solid var(--color-rule); font-size: 11px; color: var(--color-muted); }
 .side-foot .warn { color: var(--color-warn); }
+.side-links { margin-top: auto; display: grid; gap: 2px; font-size: var(--text-sm); }
+.side-links a { padding: 6px var(--space-xs); border-radius: var(--radius-input); color: var(--color-muted); text-decoration: none; }
+.side-links a:hover { color: var(--color-ink); background: var(--color-paper-3); }
+.side-links + .side-foot { margin-top: 0; }
 .scrim { position: fixed; inset: 0; z-index: calc(var(--z-modal) - 1); background: oklch(20% 0.01 40 / 0.4); }
 
 .bar-in { max-width: none; padding-inline: max(var(--space-lg), env(safe-area-inset-right)); gap: var(--space-sm) var(--space-md); padding-block: var(--space-xs); }

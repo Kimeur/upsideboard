@@ -12,17 +12,19 @@ import { SiteHeader } from "../site/SiteHeader";
 export function App() {
   const { pathname, hash } = useLocation();
   const isDemo = pathname.startsWith("/demo");
+  // The dashboard brings its own sidebar and header (src/dashboard): no site header, footer or skip link around it.
+  const isBare = isDemo || pathname.startsWith("/dashboard");
   const current = "/" + (pathname.split("/")[1] ?? "") + "/";
 
   useEffect(() => {
-    if (!hash || isDemo) return;
+    if (!hash || isBare) return;
     document.getElementById(hash.slice(1))?.scrollIntoView();
-  }, [hash, isDemo]);
+  }, [hash, isBare]);
 
   return (
     <div id="top">
-      <a className="skip" href="#main">Skip to content</a>
-      {isDemo ? (
+      {!isBare && <a className="skip" href="#main">Skip to content</a>}
+      {isBare ? (
         <Outlet />
       ) : (
         <>

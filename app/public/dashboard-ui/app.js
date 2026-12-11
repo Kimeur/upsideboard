@@ -24,6 +24,13 @@
     return n;
   };
 
+  // ---------- what this server offers ----------
+  // The page is mounted by the app's /dashboard route (src/dashboard/DashboardPage.tsx), which sets window.__ub:
+  // `facts()` returns the signed-in user's figures (null when no connection has synced yet), `base` is where these files are served,
+  // `off` lists the views whose data has no backend here yet (they are hidden, and their loaders ask nothing).
+  const UB = window.__ub || { base: '', off: [] };
+  const OFF = new Set(UB.off || []);
+
   // ---------- state in the URL ----------
   const VIEWS = ['overview', 'live', 'acquisition', 'store', 'engagement', 'retention', 'crashes', 'calendar', 'revenue', 'countries', 'keywords', 'explore', 'opportunities', 'alerts', 'apps', 'app'];
   // The period is a preset (state.preset) or two dates (state.from / state.to). state.days is always its length in days.
@@ -37,6 +44,7 @@
   function readHash() {
     const [v, q] = location.hash.slice(1).split('?');
     state.view = v === 'alerts' ? 'opportunities' : VIEWS.includes(v) ? v : 'overview'; // old #alerts links land on Opportunités
+    if (OFF.has(state.view)) state.view = 'overview';
     const p = new URLSearchParams(q || '');
     state.app = p.get('app') || '';
     state.os = ['ios', 'android'].includes(p.get('os')) ? p.get('os') : '';
@@ -859,7 +867,7 @@
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   async function loadWorld() {
     if (G.features) return;
-    const t = await (await fetch('vendor/countries-110m.json')).json();
+    const t = await (await fetch(`${UB.base}vendor/countries-110m.json`)).json();
     G.features = topojson.feature(t, t.objects.countries).features.map((f) => Object.assign(f, { cc: CCN[String(+f.id)] }));
   }
   const MAP_FMT = { revenue: (v) => eur.format(v) };
@@ -1098,6 +1106,7 @@
 
   async function loadLive() {
     try {
+      if (OFF.has('live')) throw new Error('off');
       const res = await early('live', () => fetch('data/live.json', { cache: 'no-store' }));
       if (!res.ok) throw new Error(res.status);
       const j = await res.json();
@@ -1252,7 +1261,7 @@
     try { if (localStorage.getItem('stats.notify') === '1' && 'Notification' in window && Notification.permission === 'granted' && HOUR_KINDS.includes(x.kind)) new Notification(title, { body: text, tag: x.id }); } catch { /* notifications are a bonus */ }
   }
   function startStream() {
-    if (!('EventSource' in window)) return;
+    if (OFF.has('live') || !('EventSource' in window)) return;
     const es = new EventSource('events');
     es.addEventListener('open', () => { streamOk = true; setStreamState(); });
     es.addEventListener('error', () => { streamOk = false; setStreamState(); }); // the browser reconnects by itself
@@ -1277,6 +1286,7 @@
   let KW = null, kwTried = false, kwVerdict = 'top';
   async function loadKeywords() {
     kwTried = true;
+    if (OFF.has('keywords')) { KW = null; return; }
     try { const res = await fetch('data/keywords.json', { cache: 'no-store' }); KW = res.ok ? await res.json() : null; } catch { KW = null; }
   }
   const KW_CLS = { Cible: 'rate ok', Possible: 'rate warn', Difficile: 'rate bad', Marque: 'kw-brand', 'À vérifier': 'kw-brand' };
@@ -1303,6 +1313,7 @@
   let RK = null, rkTried = false, rkSel = null, rkFilter = 'all';
   async function loadRanks() {
     rkTried = true;
+    if (OFF.has('keywords')) { RK = null; return; }
     try { const res = await fetch('data/ranks.json', { cache: 'no-store' }); RK = res.ok ? await res.json() : null; } catch { RK = null; }
   }
   const RK_SRC = { name: 'Nom de l’app', nextName: 'Nom à venir', keyword: 'Mot-clé cible', manual: 'Ajouté à la main' };
@@ -1883,7 +1894,7 @@
   const AL_LABEL = { high: 'Urgente', medium: 'À surveiller', good: 'Bonne nouvelle', info: 'Info' };
   const getJson = async (path) => { try { const res = await fetch(path, { cache: 'no-store' }); return res.ok ? await res.json() : null; } catch { return null; } };
   async function loadAlerts() {
-    const [a, w] = await Promise.all([getJson('data/alerts.json'), getJson('data/weekly.json')]);
+    const [a, w] = OFF.has('opportunities') ? [null, null] : await Promise.all([getJson('data/alerts.json'), getJson('data/weekly.json')]);
     AL = a?.alerts || []; WK = w?.weeks || [];
     drawBell();
     appActivity();
@@ -2201,6 +2212,8 @@
   const NEXT_STATE = { PREPARE_FOR_SUBMISSION: 'en préparation', WAITING_FOR_REVIEW: 'en attente de vérification', IN_REVIEW: 'en cours de vérification', PENDING_DEVELOPER_RELEASE: 'acceptée, à publier', PENDING_APPLE_RELEASE: 'acceptée, publication en cours', PROCESSING_FOR_DISTRIBUTION: 'acceptée, publication en cours', REJECTED: 'refusée', METADATA_REJECTED: 'métadonnées refusées', DEVELOPER_REJECTED: 'retirée de la vérification', READY_FOR_REVIEW: 'prête à soumettre', ACCEPTED: 'acceptée', INVALID_BINARY: 'build invalide' };
   const spGet = (key, url) => (SP.pages[key] ??= fetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))).catch((e) => { delete SP.pages[key]; throw e; }));
   function storePanel(a) {
+    $('#ap-store').hidden = OFF.has('store-page');
+    if (OFF.has('store-page')) return;
     const id = String(a.id), sel = $('#sp-locale'), body = $('#sp-body'), note = $('#sp-note');
     const list = SP.lists[id];
     if (!list) {
@@ -2420,10 +2433,9 @@
   async function load() {
     try {
       // "no-cache": the browser asks the server each time, and gets a 304 with no body when it already holds this version.
-      const res = await early('facts', () => fetch('data/facts.json', { cache: 'no-cache' }));
-      if (res.status === 503) throw new Error('Les données sont en cours de préparation sur le serveur. Réessayez dans une minute.');
-      if (!res.ok) throw new Error(`Le serveur a répondu ${res.status}.`);
-      const next = await res.json();
+      const got = await UB.facts();
+      if (!got) { if (!F) showNoData(); return; }
+      const next = got.facts;
       // Same data as on screen: nothing to redraw (the page keeps its scroll, its open menus and its sort).
       if (F && next.generatedAt === stamp) { drawStatus(); return; }
       F = next; stamp = next.generatedAt; evAppMemo.clear();
@@ -2436,6 +2448,7 @@
       drawStatus();
       $('#main').classList.remove('booting', 'failed');
       $('#load-error')?.remove();
+      $('#no-data')?.remove();
       render();
       // Keywords and positions are read only when their view opens; once the page is drawn and idle they are fetched
       // ahead, so that view opens at once.
@@ -2457,7 +2470,20 @@
       setTimeout(load, 60_000);
     }
   }
+  // No connection has synced yet: say so, and point to the page that adds one (the server answers null, not an error).
+  function showNoData() {
+    $('#main').classList.remove('booting', 'failed');
+    $('#st-range').textContent = '';
+    if ($('#no-data')) return;
+    $$('.view').forEach((v) => (v.hidden = true));
+    $('#main').prepend(el('div', { class: 'panel', id: 'no-data' }, el('div', { class: 'empty' },
+      el('strong', { text: 'Pas encore de chiffres' }),
+      el('span', { text: 'Ajoutez une clé App Store Connect : le premier relevé prend une quinzaine de minutes, puis cette page se remplit.' }),
+      el('a', { class: 'btn', href: '/connections', text: 'Ajouter une connexion' }))));
+    // The page asks again every five minutes (boot's safety-net interval): it fills in once the first sync is done.
+  }
   function boot() {
+    $$('.tabs a').forEach((a) => { if (OFF.has(a.dataset.view)) a.hidden = true; });
     readHash();
     // The live strip keeps its place from the first paint, at the height it had last time; a browser that saw the feed
     // switched off does not reserve anything.

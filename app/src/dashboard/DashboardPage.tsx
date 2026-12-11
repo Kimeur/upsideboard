@@ -1,0 +1,40 @@
+import { useEffect } from "react";
+import { getDashboardFacts } from "wasp/client/operations";
+import markup from "./dashboard.html?raw";
+
+// The dashboard is the stats client ported as it is: plain scripts that draw into the markup above, served from
+// public/dashboard-ui/ (absolute paths, nginx asks browsers to revalidate them on every load). They boot once per
+// page load and never tear down, so every link into or out of this page is a full page load, not a router link.
+const BASE = "/dashboard-ui/";
+const STYLES = ["app.css"];
+const SCRIPTS = ["vendor/d3.min.js", "vendor/topojson-client.min.js", "opportunities.js", "explore.js", "app.js"];
+// Views whose data has no backend in this app yet: hidden, and their loaders ask nothing.
+const OFF = ["live", "keywords", "explore", "opportunities", "calendar", "store-page"];
+
+declare global {
+  interface Window {
+    __ub?: { base: string; off: string[]; facts: () => Promise<unknown> };
+  }
+}
+
+export function DashboardPage() {
+  useEffect(() => {
+    // StrictMode runs effects twice in development: the scripts must be added only once.
+    if (window.__ub) return;
+    window.__ub = { base: BASE, off: OFF, facts: () => getDashboardFacts({}) };
+    for (const href of STYLES) {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = BASE + href;
+      document.head.append(link);
+    }
+    for (const src of SCRIPTS) {
+      const script = document.createElement("script");
+      script.src = BASE + src;
+      script.async = false; // run in this order, like the deferred scripts of the original page
+      document.body.append(script);
+    }
+  }, []);
+
+  return <div dangerouslySetInnerHTML={{ __html: markup }} />;
+}
