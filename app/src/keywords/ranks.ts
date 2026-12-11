@@ -1,7 +1,7 @@
 // @ts-nocheck: ported from the stats dashboard's ranks.mjs, plain JavaScript in a .ts file like play.ts.
 // Where each app of one App Store Connect account ranks for its own name terms, once a day.
 //   Tracked terms: the search term of each app's store name in every locale, live and upcoming
-//   ("Bite Forecast: Strike Window" → "bite forecast" in that locale's storefront), so a rename can be measured.
+//   ("Tide Times: Jotly" → "tide times" in that locale's storefront), so a rename can be measured.
 //   Position: the app's place in the first 200 results of the iTunes Search API (0 = not in the first 200). It is close
 //   to the App Store's own search order, not identical.
 // The whole state is one JSON object (the "history"), kept by the caller between runs. A run cut short resumes where it

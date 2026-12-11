@@ -23,10 +23,10 @@ function fakeItunes(byTerm, calls = []) {
 }
 
 test('brand of an app: the part its names share, else the last part; one-part names give no term', () => {
-  assert.equal(L.brandOf(['Bite Forecast: Strike Window', 'Prévisions de pêche : Strike Window', 'Beißzeiten: Strike Window']), 'Strike Window');
+  assert.equal(L.brandOf(['Tide Times: Jotly', 'Horaires des marées : Jotly', 'Gezeiten: Jotly']), 'Jotly');
   assert.equal(L.brandOf(['Note Taker - Jotly']), 'Jotly');
   assert.equal(L.brandOf(['Jotly']), 'Jotly');
-  assert.deepEqual(L.nameTerms('Bite Forecast: Strike Window', 'Strike Window'), ['bite forecast']);
+  assert.deepEqual(L.nameTerms('Tide Times: Jotly', 'Jotly'), ['tide times']);
   assert.deepEqual(L.nameTerms('Jotly', 'Jotly'), []);
   assert.equal(L.storefrontOf('fr-FR'), 'FR');
   assert.equal(L.storefrontOf('ja'), 'JP');
