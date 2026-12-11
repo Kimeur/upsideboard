@@ -61,9 +61,15 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
     const facts: any = buildFacts(raw, io.log);
     // Alerts compare these facts with what was already reported (the first sync only records the baseline).
     const prev = await ConnectionFacts.findUnique({ where: { connectionId: c.id }, select: { alerts: true, weekly: true, alertState: true } });
-    const next: any = nextAlerts({ facts, prev: prev && { alerts: prev.alerts, weekly: prev.weekly, state: prev.alertState }, now: new Date() });
-    if (next.fresh.length) io.log(`${next.fresh.length} new alert(s)`);
-    const row = { generatedAt: new Date(), data: facts, alerts: next.alerts, weekly: next.weekly, alertState: next.state };
+    // A bug in the alert rules must not cost the sync: the facts are saved and the previous alerts kept.
+    let next: any = null;
+    try {
+      next = nextAlerts({ facts, prev: prev && { alerts: prev.alerts, weekly: prev.weekly, state: prev.alertState }, now: new Date() });
+      if (next.fresh.length) io.log(`${next.fresh.length} new alert(s)`);
+    } catch (e) {
+      io.log(`alerts skipped: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const row = { generatedAt: new Date(), data: facts, ...(next ? { alerts: next.alerts, weekly: next.weekly, alertState: next.state } : {}) };
     await ConnectionFacts.upsert({
       where: { connectionId: c.id },
       create: { connectionId: c.id, ...row },
