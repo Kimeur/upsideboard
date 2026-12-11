@@ -2339,7 +2339,7 @@
   }
   const TITLES = { overview: 'Overview', live: 'Live', opportunities: 'Opportunities', acquisition: 'Acquisition', store: 'App Store page and events', engagement: 'Engagement', retention: 'Retention', crashes: 'Quality', calendar: 'Store calendar', revenue: 'Monetization', countries: 'Countries', keywords: 'Keywords', explore: 'Explorer', apps: 'Apps', app: 'App' };
   // Views where the period picker does not apply get their own line under the title.
-  const NO_PERIOD = { live: 'Purchases and subscriptions, to the second', keywords: 'Tracked rankings, terms to target and live search at Apple', explore: 'Any keyword, no app, compared across several countries' };
+  const NO_PERIOD = { live: 'Purchases and subscriptions as RevenueCat reports them', keywords: 'Tracked rankings, terms to target and live search at Apple', explore: 'Any keyword, no app, compared across several countries' };
   const RENDER = { overview, live: liveView, acquisition, store, engagement, retention, crashes, calendar, revenue, countries, keywords: () => { kwsSync(); keywords(); }, explore: exploreView, opportunities: opportunitiesView, alerts: () => { state.view = 'opportunities'; histReplace = true; render(); }, apps: (r) => appsTable($('#t-apps'), r, false), app: appPage };
   // Views that only hold App Store data (store listing, keywords, calendar, opportunities): the platform switch is hidden there.
   const NO_OS = { store: 1, keywords: 1, explore: 1, calendar: 1, opportunities: 1, alerts: 1 };
