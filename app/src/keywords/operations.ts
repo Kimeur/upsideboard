@@ -157,7 +157,7 @@ export const lookupKeyword: LookupKeyword<LookupArgs, any> = async (args, contex
     if (what === "hints") return await hints(t, country);
     if (what === "competition") {
       const ids = await ourApps(context);
-      const r = await queued(context.user!.id, () => competition(t, country, ids, { maxWait: MAX_WAIT_MS }));
+      const r: any = await queued(context.user!.id, () => competition(t, country, ids, { maxWait: MAX_WAIT_MS }));
       await remember(context, t, country, r.top);
       return r;
     }
