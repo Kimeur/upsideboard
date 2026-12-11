@@ -81,7 +81,10 @@ test('bucket ids: the Play Console URI or the bare id, nothing else', () => {
 
 test('service account: only a Google service account key is accepted, and only its email and key are kept', () => {
   const ok = { type: 'service_account', client_email: 'reports@my-project.iam.gserviceaccount.com', private_key: '-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n', token_uri: 'https://evil.example/token', project_id: 'p' };
-  assert.deepEqual(parseServiceAccount(JSON.stringify(ok)), { client_email: ok.client_email, private_key: ok.private_key });
+  const kept = parseServiceAccount(JSON.stringify(ok));
+  assert.deepEqual(kept, { type: 'service_account', client_email: ok.client_email, private_key: ok.private_key });
+  // What is stored is read back by the sync with the same check.
+  assert.deepEqual(parseServiceAccount(JSON.stringify(kept)), kept);
   assert.equal(parseServiceAccount('not json'), null);
   assert.equal(parseServiceAccount(JSON.stringify({ ...ok, type: 'authorized_user' })), null);
   assert.equal(parseServiceAccount(JSON.stringify({ ...ok, client_email: 'me@gmail.com' })), null);

@@ -164,7 +164,7 @@ export function parseServiceAccount(text) {
   if (!j || j.type !== 'service_account') return null;
   if (typeof j.client_email !== 'string' || !/^[^@\s]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$/i.test(j.client_email)) return null;
   if (typeof j.private_key !== 'string' || !j.private_key.includes('PRIVATE KEY')) return null;
-  return { client_email: j.client_email, private_key: j.private_key };
+  return { type: 'service_account', client_email: j.client_email, private_key: j.private_key };
 }
 
 // ---------- Google APIs ----------
