@@ -51,6 +51,11 @@ RUN apk --no-cache -U upgrade && apk add --no-cache openssl nginx tini \
  && rm -f /etc/nginx/http.d/default.conf && mkdir -p /run/nginx /usr/share/nginx/html \
  && touch /etc/nginx/listen-v6.conf
 ENV NODE_ENV=production PORT=3001
+# Supabase's root CA (Supabase Root 2021 CA, valid until 2031), so the job queue's database connection (node-pg,
+# which treats sslmode=require as verify-full) can verify a Supabase Postgres certificate. Prisma is unaffected.
+# Only adds one trusted root; installs on their own Postgres don't need it.
+COPY deploy/supabase-root-2021.crt /etc/ssl/certs/supabase-root-2021.crt
+ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/supabase-root-2021.crt
 WORKDIR /app
 COPY --from=server-builder /app/node_modules ./node_modules
 COPY --from=server-builder /app/.wasp/out/server/node_modules .wasp/out/server/node_modules
