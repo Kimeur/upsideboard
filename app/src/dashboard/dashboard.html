@@ -1,0 +1,493 @@
+<!-- Body of the stats dashboard, mounted by DashboardPage.tsx. Its scripts and styles live in public/dashboard-ui/. -->
+<svg width="0" height="0" class="visually-hidden" aria-hidden="true">
+  <defs>
+    <symbol id="i-home" viewBox="0 0 20 20"><path d="M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-live" viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.2"/><path d="M5.6 14.4a6.2 6.2 0 0 1 0-8.8M14.4 5.6a6.2 6.2 0 0 1 0 8.8"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 20 20"><path d="M5 14V9a5 5 0 0 1 10 0v5l1.5 1.5h-13zM8.5 17.5h3"/></symbol>
+    <symbol id="i-opp" viewBox="0 0 20 20"><path d="M7.5 13.6a5 5 0 1 1 5 0V15h-5zM8 17.5h4"/></symbol>
+    <symbol id="i-acq" viewBox="0 0 20 20"><path d="M3 15.5 8 10l3 3 6-7M13 6h4v4"/></symbol>
+    <symbol id="i-store" viewBox="0 0 20 20"><rect x="4" y="3" width="12" height="14" rx="2"/><path d="M7.5 7h5M7.5 10h5M7.5 13h3"/></symbol>
+    <symbol id="i-eng" viewBox="0 0 20 20"><path d="M2.5 10h3.2l2-5 3.4 10 2.1-5h4.3"/></symbol>
+    <symbol id="i-crash" viewBox="0 0 20 20"><path d="M11.2 2.5 4.6 11h4.9l-1 6.5 6.9-8.6h-5z"/></symbol>
+    <symbol id="i-rev" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M12.3 7.6a2.6 2.6 0 0 0-2.3-1c-1.4 0-2.3.8-2.3 1.8 0 2.4 4.8 1 4.8 3.4 0 1-1 1.8-2.5 1.8a3 3 0 0 1-2.6-1.2M10 5v10"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2.2 2.3 2.2 11.7 0 14M10 3c-2.2 2.3-2.2 11.7 0 14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.6 3.6"/></symbol>
+    <symbol id="i-compass" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="m12.8 7.2-1.6 4-4 1.6 1.6-4z"/></symbol>
+    <symbol id="i-apps" viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 20 20"><path d="M3 6h14M3 10h14M3 14h14"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 20 20"><rect x="3" y="4.5" width="14" height="12.5" rx="2"/><path d="M3 8.5h14M7 3v3M13 3v3"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></symbol>
+  </defs>
+</svg>
+<div class="shell">
+<aside class="side" id="side" aria-label="Navigation">
+  <a class="mark" href="#overview" aria-label="Upsideboard, overview">Upsideboard<span class="mark-sub">App portfolio</span></a>
+  <nav class="tabs" aria-label="Views">
+    <p class="nav-h">Monitor</p>
+    <a href="#overview" data-view="overview"><svg class="ic"><use href="#i-home"/></svg>Overview</a>
+    <a href="#live" data-view="live"><svg class="ic"><use href="#i-live"/></svg>Live<span class="nav-pulse" id="nav-pulse" hidden></span></a>
+    <a href="#opportunities" data-view="opportunities"><svg class="ic"><use href="#i-opp"/></svg>Opportunities<span class="nav-n" id="nav-alerts-n" hidden></span></a>
+    <p class="nav-h">Analyze</p>
+    <a href="#acquisition" data-view="acquisition"><svg class="ic"><use href="#i-acq"/></svg>Acquisition</a>
+    <a href="#store" data-view="store"><svg class="ic"><use href="#i-store"/></svg>App Store page and events</a>
+    <a href="#engagement" data-view="engagement"><svg class="ic"><use href="#i-eng"/></svg>Engagement</a>
+    <a href="#retention" data-view="retention"><svg class="ic"><use href="#i-eng"/></svg>Retention</a>
+    <a href="#crashes" data-view="crashes"><svg class="ic"><use href="#i-crash"/></svg>Quality</a>
+    <a href="#revenue" data-view="revenue"><svg class="ic"><use href="#i-rev"/></svg>Monetization</a>
+    <a href="#countries" data-view="countries"><svg class="ic"><use href="#i-globe"/></svg>Countries</a>
+    <p class="nav-h">Grow</p>
+    <a href="#keywords" data-view="keywords"><svg class="ic"><use href="#i-search"/></svg>Keywords</a>
+    <a href="#explore" data-view="explore"><svg class="ic"><use href="#i-compass"/></svg>Explorer</a>
+    <a href="#calendar" data-view="calendar"><svg class="ic"><use href="#i-cal"/></svg>Store calendar</a>
+    <p class="nav-h">Catalog</p>
+    <a href="#apps" data-view="apps"><svg class="ic"><use href="#i-apps"/></svg>Apps</a>
+  </nav>
+  <nav class="side-links" aria-label="Account">
+    <a href="/connections">Connections</a>
+    <a href="/account">Account</a>
+  </nav>
+  <div class="side-foot" id="status">
+    <span id="st-sales"></span>
+    <span id="st-analytics"></span>
+    <span id="st-play" hidden></span>
+    <span id="st-stream" aria-live="polite"></span>
+    <span id="st-server" hidden></span>
+  </div>
+</aside>
+<div class="scrim" id="scrim" hidden></div>
+<div class="col">
+<header class="bar">
+  <div class="bar-in">
+    <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="side"><svg class="ic"><use href="#i-menu"/></svg></button>
+    <div class="bar-title">
+      <p class="view-title" id="view-title" aria-hidden="true">Overview</p>
+      <p class="view-sub" id="st-range">Loading data</p>
+    </div>
+    <div class="controls">
+      <div class="groove small os-bar" id="os-bar" role="radiogroup" aria-label="Platform" hidden>
+        <button type="button" role="radio" data-os="">All</button>
+        <button type="button" role="radio" data-os="ios">iOS</button>
+        <button type="button" role="radio" data-os="android">Android</button>
+      </div>
+      <div class="pick" id="pick-app">
+        <button type="button" class="pick-btn" id="f-app-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="app-pop"><span class="pick-val" id="f-app-val">All apps</span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+        <button type="button" class="pick-clear" id="f-app-clear" aria-label="Back to all apps" title="Back to all apps" hidden><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8"/></svg></button>
+        <div class="pop" id="app-pop" hidden>
+          <input type="search" class="tbl-search" id="app-q" placeholder="Search apps" aria-label="Search apps" autocomplete="off" spellcheck="false">
+          <ul class="pop-list" id="app-list" role="listbox" aria-label="Apps"></ul>
+        </div>
+      </div>
+      <div class="pick" id="pick-range">
+        <button type="button" class="pick-btn" id="f-range-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="range-pop"><svg class="ic"><use href="#i-cal"/></svg><span class="pick-val" id="f-range-val">Last 30 days</span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+        <div class="pop pop-range" id="range-pop" role="dialog" aria-label="Choose the period" hidden>
+          <div class="range-presets" id="range-presets"></div>
+          <div class="range-custom">
+            <label for="r-day">Single day</label>
+            <input type="date" id="r-day" class="date">
+            <label for="r-from">From</label>
+            <input type="date" id="r-from" class="date">
+            <label for="r-to">To</label>
+            <input type="date" id="r-to" class="date">
+            <button type="button" class="btn" id="r-apply">Apply these dates</button>
+            <p class="hint" id="r-hint"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap booting" id="main">
+  <p class="panel os-note" id="os-note" role="status" hidden></p>
+  <div class="boot" id="boot" aria-hidden="true">
+    <div class="skel" id="boot-live" style="height:150px"></div>
+    <div class="skel" style="height:112px"></div>
+    <div class="boot-2"><div class="skel" style="height:300px"></div><div class="skel" style="height:300px"></div></div>
+    <div class="skel" style="height:280px"></div>
+  </div>
+  <noscript><p class="empty">This page needs JavaScript to draw the figures.</p></noscript>
+
+  <section class="view" id="view-overview" data-view="overview" aria-labelledby="h-overview">
+    <h1 id="h-overview" class="visually-hidden">Overview</h1>
+    <article class="panel" id="todo" aria-labelledby="h-todo">
+      <header class="panel-h"><h2 id="h-todo">To do</h2><p class="hint">What needs action, across all apps.</p></header>
+      <ul class="todo" id="todo-list"></ul>
+    </article>
+    <article class="panel live" id="live" aria-busy="true">
+      <header class="panel-h"><h2>Today, live</h2><a class="linkbtn" href="#live">Open the Live view</a></header>
+      <div class="live-in">
+        <dl class="live-totals" id="live-totals"><div class="skel" style="height:52px;grid-column:1/-1"></div></dl>
+        <ol class="live-feed" id="live-feed"><li><div class="skel" style="height:52px;grid-column:1/-1"></div></li></ol>
+      </div>
+    </article>
+    <div class="kpis" id="kpi-overview"></div>
+    <div class="grid g-funnel">
+      <article class="panel ios-only" id="funnel">
+        <header class="panel-h"><h2>From impression to payment</h2><p class="hint" id="funnel-hint"></p></header>
+        <div class="funnel" id="funnel-chart"></div>
+      </article>
+      <article class="panel ios-only" id="actions">
+        <header class="panel-h"><h2>Actions to convert</h2><p class="hint">Calculated over the period, compared with market benchmarks.</p></header>
+        <ol class="actions" id="actions-list"></ol>
+      </article>
+    </div>
+    <article class="panel" id="trend">
+      <header class="panel-h">
+        <h2>Trend</h2>
+        <div class="groove small" role="radiogroup" aria-label="Metric" id="trend-metric">
+          <button type="button" role="radio" data-m="downloads">Downloads</button>
+          <button type="button" role="radio" data-m="revenue">Revenue</button>
+          <button type="button" role="radio" data-m="impressions">Impressions</button>
+          <button type="button" role="radio" data-m="sessions">Sessions</button>
+          <button type="button" role="radio" data-m="trials">Trials</button>
+        </div>
+      </header>
+      <div class="legend"><span><i class="sw sw-cur"></i>Period</span><span><i class="sw sw-prev"></i>Previous period</span></div>
+      <div class="chart" id="trend-chart"></div>
+      <ul class="markers" id="trend-markers" aria-label="What changed during the period"></ul>
+    </article>
+    <article class="panel" id="apps-mini">
+      <header class="panel-h"><h2>Apps over the period</h2></header>
+      <div class="scroll"><table class="tbl" id="t-apps-mini"></table></div>
+    </article>
+  </section>
+
+  <section class="view" id="view-live" data-view="live" aria-labelledby="h-live" hidden>
+    <h1 id="h-live" class="visually-hidden">Live</h1>
+    <div class="live-bar">
+      <p class="live-state" id="lv-state"><span class="dot" id="lv-dot"></span><span id="lv-state-text">Connecting to the stream</span></p>
+      <label class="check"><input type="checkbox" id="lv-notify"> Notify me on this device for every purchase or trial</label>
+    </div>
+    <div class="kpis" id="kpi-live"></div>
+    <div class="grid g-funnel">
+      <article class="panel">
+        <header class="panel-h"><h2>Hour by hour</h2><p class="hint">Today's purchases, trials and renewals, Paris time, compared with yesterday.</p></header>
+        <div class="legend"><span><i class="sw sw-cur"></i>Today</span><span><i class="sw sw-bar-prev"></i>Yesterday</span></div>
+        <div class="chart small" id="lv-hours"></div>
+      </article>
+      <article class="panel">
+        <header class="panel-h"><h2>Latest events</h2><p class="hint" id="lv-last"></p></header>
+        <ol class="live-feed tall" id="lv-feed"></ol>
+      </article>
+    </div>
+    <div class="grid">
+      <article class="panel"><header class="panel-h"><h2>By app, 30 days</h2><p class="hint">Store downloads (up to the last published day) and purchases received from RevenueCat.</p></header><div class="scroll"><table class="tbl" id="t-lv-apps"></table></div></article>
+      <article class="panel"><header class="panel-h"><h2>By country, 30 days</h2></header><div class="scroll"><table class="tbl" id="t-lv-countries"></table></div></article>
+    </div>
+    <article class="panel">
+      <header class="panel-h"><h2>Log of the last 30 days</h2><p class="hint">Every purchase, trial, renewal, cancellation and refund received from RevenueCat. Amounts are proceeds (developer share).</p></header>
+      <div class="scroll"><table class="tbl" id="t-lv-log"></table></div>
+    </article>
+    <p class="hint wide">What arrives here in real time: purchases and subscriptions, via RevenueCat, for apps whose webhook is connected. Apple publishes downloads only once a day, the next day: no source provides them live. They are shown for the last published day and the 30 days before it.</p>
+  </section>
+
+  <section class="view" id="view-acquisition" data-view="acquisition" aria-labelledby="h-acq" hidden>
+    <h1 id="h-acq" class="visually-hidden">Acquisition</h1>
+    <div class="kpis" id="kpi-acq"></div>
+    <div class="grid">
+      <article class="panel"><header class="panel-h"><h2>Traffic sources</h2><p class="hint">Where people find you, and which sources convert.</p></header><div class="scroll"><table class="tbl" id="t-sources"></table></div></article>
+      <article class="panel ios-only"><header class="panel-h"><h2>Page types</h2><p class="hint">Product page, custom product page, in-app event.</p></header><div class="scroll"><table class="tbl" id="t-pages"></table></div></article>
+    </div>
+    <div class="grid g-2">
+      <article class="panel ios-only"><header class="panel-h"><h2>Referring apps and websites</h2></header><div class="scroll"><table class="tbl" id="t-referrers"></table></div></article>
+      <article class="panel"><header class="panel-h"><h2>Devices</h2><p class="hint">Downloads and sessions by device type.</p></header><div class="scroll"><table class="tbl" id="t-devices"></table></div></article>
+    </div>
+  </section>
+
+  <section class="view" id="view-store" data-view="store" aria-labelledby="h-store" hidden>
+    <h1 id="h-store" class="visually-hidden">App Store page</h1>
+    <div class="kpis" id="kpi-store"></div>
+    <article class="panel"><header class="panel-h"><h2>Default product page and custom product pages</h2><p class="hint" id="cpp-hint">A custom product page only gets traffic once it is live, with keywords or an Apple Ads campaign.</p></header><div class="scroll"><table class="tbl" id="t-cpp"></table></div></article>
+    <div class="grid">
+      <article class="panel"><header class="panel-h"><h2>In-app events</h2></header><div class="scroll"><table class="tbl" id="t-events"></table></div></article>
+      <article class="panel"><header class="panel-h"><h2>Product page optimization tests</h2><p class="hint">Apple does not publish per-treatment figures (impressions, views, conversion) in its reports: they are only visible in App Store Connect, under Product Page Optimization.</p></header><div class="scroll"><table class="tbl" id="t-tests"></table></div></article>
+    </div>
+  </section>
+
+  <section class="view" id="view-engagement" data-view="engagement" aria-labelledby="h-eng" hidden>
+    <h1 id="h-eng" class="visually-hidden">Engagement</h1>
+    <div class="kpis" id="kpi-eng"></div>
+    <article class="panel"><header class="panel-h"><h2>Sessions per day</h2></header><div class="chart" id="eng-chart"></div></article>
+    <div class="grid g-2">
+      <article class="panel"><header class="panel-h"><h2>Versions</h2><p class="hint">Sessions and crashes by version.</p></header><div class="scroll"><table class="tbl" id="t-versions"></table></div></article>
+      <article class="panel"><header class="panel-h"><h2>Installs and deletions</h2><div class="legend"><span><i class="sw sw-bar-cur"></i>Installs</span><span><i class="sw sw-bar-prev"></i>Deletions</span></div></header><div class="chart small" id="inst-chart"></div></article>
+    </div>
+  </section>
+
+  <section class="view" id="view-crashes" data-view="crashes" aria-labelledby="h-crash" hidden>
+    <h1 id="h-crash" class="visually-hidden">Crashes</h1>
+    <div class="kpis" id="kpi-crash"></div>
+    <article class="panel"><header class="panel-h"><h2>Crashes per day</h2><p class="hint">Apple's "App Crashes" report: only devices that share analytics data with developers are counted, with a 1 to 2 day delay. Details of each crash (stack trace) are in Xcode › Organizer › Crashes.</p><p class="hint" id="crash-src"></p></header><div class="chart" id="crash-chart"></div></article>
+    <article class="panel ios-only"><header class="panel-h"><h2>Known issues</h2><p class="hint">Grouped by cause, from Xcode Organizer reports.</p></header><div class="scroll"><table class="tbl" id="t-crash-issues"></table></div></article>
+    <article class="panel"><header class="panel-h"><h2>By app</h2><p class="hint">Rate per 1,000 sessions: green below 2, orange up to 10, red above.</p></header><div class="scroll"><table class="tbl" id="t-crash-apps"></table></div></article>
+    <div class="grid g-2">
+      <article class="panel"><header class="panel-h"><h2>By version</h2></header><div class="scroll"><table class="tbl" id="t-crash-versions"></table></div></article>
+      <article class="panel"><header class="panel-h"><h2>By device</h2></header><div class="scroll"><table class="tbl" id="t-crash-devices"></table></div></article>
+    </div>
+    <article class="panel" id="crash-vitals" hidden><header class="panel-h"><h2>Android: Play Vitals</h2><p class="hint">Share of users affected per day, averaged over the period. Google reduces visibility above a 1.09% crash rate and a 0.47% ANR rate (app not responding). Google only publishes these rates above a minimum number of users.</p></header><div class="scroll"><table class="tbl" id="t-crash-vitals"></table></div></article>
+  </section>
+
+  <section class="view" id="view-revenue" data-view="revenue" aria-labelledby="h-rev" hidden>
+    <h1 id="h-rev" class="visually-hidden">Monetization</h1>
+    <div class="kpis" id="kpi-rev"></div>
+    <article class="panel"><header class="panel-h"><h2>Revenue per day</h2><p class="hint">Proceeds (developer share), in euros.</p></header><div class="chart" id="rev-chart"></div></article>
+    <div class="grid g-2">
+      <article class="panel"><header class="panel-h"><h2>Products</h2></header><div class="scroll"><table class="tbl" id="t-products"></table></div></article>
+      <article class="panel ios-only"><header class="panel-h"><h2>Subscriptions today</h2></header><div class="scroll"><table class="tbl" id="t-subs"></table></div></article>
+    </div>
+  </section>
+
+  <section class="view" id="view-countries" data-view="countries" aria-labelledby="h-cty" hidden>
+    <h1 id="h-cty" class="visually-hidden">Countries</h1>
+    <article class="panel globe-panel" id="map">
+      <header class="panel-h">
+        <h2>World map</h2>
+        <div class="groove small" role="radiogroup" aria-label="Map metric" id="map-metric">
+          <button type="button" role="radio" data-m="downloads">Downloads</button>
+          <button type="button" role="radio" data-m="impressions">Impressions</button>
+          <button type="button" role="radio" data-m="sessions">Sessions</button>
+          <button type="button" role="radio" data-m="trials">Trials</button>
+          <button type="button" role="radio" data-m="revenue">Revenue</button>
+        </div>
+      </header>
+      <div class="globe-wrap">
+        <div class="globe" id="globe"><p class="hint">Drag the globe to rotate it; click a country to center it.</p></div>
+        <aside class="globe-side" aria-label="Top countries">
+          <p class="globe-total" id="globe-total"></p>
+          <ol class="globe-list" id="globe-list"></ol>
+          <div class="globe-scale" aria-hidden="true"><span>0</span><i></i><span id="globe-max"></span></div>
+        </aside>
+      </div>
+    </article>
+    <article class="panel"><header class="panel-h"><h2>All countries</h2><p class="hint">A country with downloads but no trials or revenue points to a product page or paywall that needs translating.</p></header><div class="scroll"><table class="tbl" id="t-countries"></table></div></article>
+  </section>
+
+  <section class="view" id="view-keywords" data-view="keywords" aria-labelledby="h-keywords" hidden>
+    <h1 id="h-keywords" class="visually-hidden">Keywords</h1>
+    <div class="kpis kw-kpis" id="kw-kpis" aria-label="Where you stand in App Store search"></div>
+    <article class="panel" id="kw-next-box" hidden>
+      <header class="panel-h">
+        <h2>Look at first</h2>
+        <p class="hint">Based on the rankings checked each day and the terms to target.</p>
+      </header>
+      <ul class="kw-next" id="kw-next"></ul>
+    </article>
+    <div class="groove kw-tabs" id="kw-tabs" role="radiogroup" aria-label="Keywords view section">
+      <button type="button" role="radio" data-t="positions" aria-checked="true">Rankings</button>
+      <button type="button" role="radio" data-t="viser" aria-checked="false">To target</button>
+      <button type="button" role="radio" data-t="explorer" aria-checked="false">Explorer</button>
+    </div>
+    <article class="panel kw-tab" id="ranks" data-t="positions">
+      <header class="panel-h">
+        <h2>Tracked rankings</h2>
+        <p class="hint" id="rk-hint">Each app's rank in search, for the term in its name and for its target keywords, checked every day.</p>
+      </header>
+      <div class="groove small" id="rk-filter" role="radiogroup" aria-label="Filter rankings" hidden></div>
+      <div class="scroll rk-scroll"><table class="tbl tbl-rows" id="t-ranks"></table></div>
+      <p class="hint wide">Click a row to see its chart. Rank within the top 200 results of the iTunes Search API: close to App Store search, but not identical. "Upcoming name": a term from a name that is prepared but not live yet, tracked now to compare before and after the change.</p>
+    </article>
+    <article class="panel kw-tab" id="kw-targets" data-t="viser" hidden>
+      <header class="panel-h">
+        <h2>Keywords to target</h2>
+        <p class="hint" id="kw-hint">The most frequent App Store searches (Apple Ads) in each app's niche.</p>
+      </header>
+      <div class="kw-filters" id="kw-tools" hidden>
+        <div class="groove small" id="kw-verdict-bar" role="radiogroup" aria-label="Filter by verdict"></div>
+        <label class="visually-hidden" for="kw-country">Country</label>
+        <select id="kw-country" class="select"><option value="">All countries</option></select>
+      </div>
+      <ul class="kw-legend" id="kw-legend" aria-label="How to read the verdicts" hidden></ul>
+      <div class="scroll"><table class="tbl" id="t-keywords"></table></div>
+      <p class="hint wide">The verdict is about the name: how many apps start their name with the term, and how big the top app is. To target a term, put it at the very start of the name ("term: Brand"); after the colon it barely counts. "Your rank" is read from the top 25 results.</p>
+    </article>
+    <article class="panel kw-tab" id="kw-search" data-t="explorer" hidden>
+      <header class="panel-h">
+        <h2>Explore a keyword</h2>
+        <p class="hint">Queries Apple live: Apple Ads popularity, difficulty, ranked apps, related searches.</p>
+      </header>
+      <form class="kws-form" id="kws-form" role="search">
+        <label class="visually-hidden" for="kws-q">Keyword</label>
+        <input type="search" id="kws-q" class="kws-q" placeholder="Type a keyword, for example &quot;meal planner&quot;" autocomplete="off" spellcheck="false" maxlength="60" required minlength="2">
+        <label class="visually-hidden" for="kws-country">Country</label>
+        <select id="kws-country" class="select"></select>
+        <label class="visually-hidden" for="kws-app">Reference app for popularity</label>
+        <select id="kws-app" class="select"></select>
+        <button type="submit" class="btn primary">Search</button>
+      </form>
+      <div class="kws-recent" id="kws-recent" hidden></div>
+      <p class="hint wide" id="kws-note">The last menu picks the reference app: Apple Ads gives popularity as seen from a live app, so pick the one whose niche is closest to the term.</p>
+      <div class="kws-out" id="kws-out" hidden>
+        <header class="kws-head" id="kws-head" aria-live="polite"></header>
+        <div class="kws-block kws-b-hints"><h3>App Store suggestions</h3><div id="kws-hints"></div></div>
+        <div class="kws-block kws-b-diff"><h3>Why this difficulty</h3><p class="sub">What the top ten ranked apps for this term look like.</p><div class="kws-diff" id="kws-diff"></div></div>
+        <div class="kws-block kws-b-comp"><h3>Who ranks for this term</h3><div class="scroll"><table class="tbl" id="t-kws-comp"></table></div></div>
+        <div class="grid g-2">
+          <div class="kws-block kws-b-list"><h3>Related searches, from Apple Ads</h3><div class="scroll"><table class="tbl" id="t-kws-related"></table></div></div>
+          <div class="kws-block kws-b-list"><h3>Popular searches that contain this term</h3><div class="scroll"><table class="tbl" id="t-kws-popular"></table></div></div>
+        </div>
+        <div class="kws-block kws-b-hist"><h3>Top 10 history</h3><p class="sub" id="kws-hist-note"></p><dl class="wk-totals" id="kws-hist-stats"></dl><div class="scroll"><table class="tbl" id="t-kws-hist"></table></div></div>
+      </div>
+      <div class="kws-ideas" id="kws-ideas-box">
+        <div class="panel-h"><h3 id="kws-ideas-h">Apple's ideas for the app</h3><button type="button" class="linkbtn" id="kws-ideas-btn">Load ideas</button></div>
+        <div class="scroll"><table class="tbl" id="t-kws-ideas"></table></div>
+      </div>
+    </article>
+  </section>
+
+  <section class="view" id="view-explore" data-view="explore" aria-labelledby="h-explore" hidden>
+    <h1 id="h-explore" class="visually-hidden">Keyword explorer</h1>
+    <article class="panel">
+      <header class="panel-h">
+        <h2>Search a keyword, without an app</h2>
+        <p class="hint">Apple popularity, App Store suggestions and competition, country by country.</p>
+      </header>
+      <form class="kws-form" id="ex-form" role="search">
+        <label class="visually-hidden" for="ex-q">Term or seed word</label>
+        <input type="search" id="ex-q" class="kws-q" placeholder="A term or seed word, for example &quot;tide chart&quot;" autocomplete="off" spellcheck="false" maxlength="60" required minlength="2">
+        <button type="submit" class="btn primary">Explorer</button>
+      </form>
+      <div class="ex-cc-box">
+        <div class="ex-cc-h"><span class="kws-recent-l">Compared countries</span><span class="sub" id="ex-cc-n"></span><span class="ex-presets" id="ex-presets"></span></div>
+        <div class="chips" id="ex-cc" role="group" aria-label="Countries to compare"></div>
+      </div>
+    </article>
+    <div class="ex-out" id="ex-out" hidden>
+      <article class="panel">
+        <header class="panel-h">
+          <h2 class="kws-term" id="ex-term"></h2>
+          <p class="hint" id="ex-sub"></p>
+        </header>
+        <div class="scroll"><table class="tbl" id="t-ex-compare"></table></div>
+        <ul class="kw-legend ex-legend" aria-label="How to read the verdict">
+          <li><span class="chip rate ok">winnable</span><span>0 to 2 of the top 25 names start with the term, and the top app has fewer than 5,000 ratings</span></li>
+          <li><span class="chip rate warn">hard</span><span>3 or 4 names, or a top app that already has many ratings</span></li>
+          <li><span class="chip rate bad">avoid</span><span>5 or more names already start with the term</span></li>
+        </ul>
+        <p class="hint wide">Popularity: Apple's Search Term Popularity for the country (top 500 searches per category). "≈": a rarer term, approximate value from Apple Ads suggestions, the same for every country. To target a term, put it at the very start of the name ("term: Brand"); after the colon it barely counts. Click a country to see its details. "Your apps": rank in this search, then the daily check when the term is tracked.</p>
+      </article>
+      <article class="panel">
+        <header class="panel-h"><h2 id="ex-detail-h">Details</h2><p class="hint" id="ex-detail-note"></p></header>
+        <div class="grid g-2">
+          <div class="kws-block"><h3>App Store suggestions</h3><p class="sub">What the search field suggests as you type the term. Click one to explore it.</p><div id="ex-hints"></div></div>
+          <div class="kws-block"><h3>Frequent searches that contain this term</h3><p class="sub">Apple Ads, with their popularity out of 100.</p><div id="ex-related"></div></div>
+        </div>
+        <div class="kws-block"><h3>Top ten apps</h3><div class="scroll"><table class="tbl" id="t-ex-top"></table></div></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="view" id="view-opportunities" data-view="opportunities" aria-labelledby="h-opps" hidden>
+    <h1 id="h-opps" class="visually-hidden">Opportunities</h1>
+    <div class="op-head">
+      <p class="op-intro">For each app, what would bring the most downloads or revenue, in order, with the figure that shows it and the next step.</p>
+      <p class="hint wide" id="op-count" aria-live="polite"></p>
+    </div>
+    <div class="op-list" id="op-list"></div>
+    <section class="op-kw" aria-labelledby="h-op-kw">
+      <div class="op-head">
+        <h2 id="h-op-kw" class="op-kw-h">Keyword opportunities</h2>
+        <p class="hint wide" id="op-kw-hint"></p>
+      </div>
+      <div class="op-list" id="op-kw"></div>
+    </section>
+    <div class="grid g-funnel op-after">
+      <article class="panel">
+        <header class="panel-h">
+          <h2>What changed</h2>
+          <div class="groove small" role="radiogroup" aria-label="Level" id="al-level">
+            <button type="button" role="radio" data-l="">All</button>
+            <button type="button" role="radio" data-l="high">Urgent</button>
+            <button type="button" role="radio" data-l="medium">To watch</button>
+            <button type="button" role="radio" data-l="good">Good news</button>
+            <button type="button" role="radio" data-l="info">Info</button>
+          </div>
+        </header>
+        <p class="hint" id="al-hint"></p>
+        <div class="scroll"><table class="tbl al-tbl" id="t-alerts"></table></div>
+      </article>
+      <article class="panel">
+        <header class="panel-h"><h2>Weekly summary</h2><select id="wk-pick" class="select" aria-label="Week"></select></header>
+        <div class="weekly" id="wk-body"></div>
+      </article>
+    </div>
+    <p class="hint wide" id="al-channels">Urgent changes, changes to watch and good news can also be sent by Telegram, email or ntfy once the channel is set up on the server.</p>
+  </section>
+
+  <section class="view" id="view-app" data-view="app" aria-labelledby="h-app" hidden>
+    <h1 id="h-app" class="visually-hidden">App</h1>
+    <article class="panel ap-head" id="ap-head"></article>
+    <div class="kpis" id="kpi-app"></div>
+    <div class="grid g-2">
+      <article class="panel"><header class="panel-h"><h2>Downloads per day</h2><div class="legend"><span><i class="sw sw-cur"></i>Period</span><span><i class="sw sw-prev"></i>Previous period</span></div></header><div class="chart small" id="ap-dl-chart"></div></article>
+      <article class="panel"><header class="panel-h"><h2>Revenue per day</h2><p class="hint">Proceeds (developer share), in euros.</p></header><div class="chart small" id="ap-rev-chart"></div></article>
+    </div>
+    <div class="grid g-2">
+      <article class="panel ios-only"><header class="panel-h"><h2>From product page to payment</h2><p class="hint">Each rate is compared with the market benchmark.</p></header><dl class="ap-rates" id="ap-rates"></dl></article>
+      <article class="panel ios-only"><header class="panel-h"><h2>App history</h2><p class="hint">Launch, versions, names, prices and trials.</p></header><ul class="markers" id="ap-markers" aria-label="App history"></ul><p class="empty" id="ap-markers-none" hidden>Nothing recorded yet.</p></article>
+    </div>
+    <article class="panel ios-only">
+      <header class="panel-h"><h2>Search rankings</h2><p class="hint" id="ap-ranks-hint"></p></header>
+      <div class="scroll"><table class="tbl" id="t-ap-ranks"></table></div>
+    </article>
+    <div class="grid g-2">
+      <article class="panel"><header class="panel-h"><h2>Countries</h2></header><div class="scroll"><table class="tbl" id="t-ap-countries"></table></div></article>
+      <article class="panel"><header class="panel-h"><h2>Sources</h2></header><div class="scroll"><table class="tbl" id="t-ap-sources"></table></div></article>
+    </div>
+    <article class="panel ios-only"><header class="panel-h"><h2>Ratings by country</h2><p class="hint" id="ap-ratings-hint"></p></header><div class="scroll"><table class="tbl" id="t-ap-ratings"></table></div></article>
+    <article class="panel sp ios-only" id="ap-store" aria-labelledby="h-ap-store">
+      <header class="panel-h">
+        <h2 id="h-ap-store">App Store page by language</h2>
+        <div class="sp-ctl">
+          <label class="sp-pick"><span class="hint">Language and storefront</span><select id="sp-locale" class="select" aria-describedby="sp-note"></select></label>
+          <div class="groove small" role="radiogroup" aria-label="Version shown" id="sp-src" hidden></div>
+        </div>
+      </header>
+      <p class="hint sp-note" id="sp-note" aria-live="polite"></p>
+      <div class="sp-body" id="sp-body"></div>
+    </article>
+    <article class="panel" id="ap-play" hidden><header class="panel-h"><h2>Google Play reviews</h2><p class="hint" id="ap-play-hint"></p></header><ol class="play-reviews" id="ap-play-list"></ol></article>
+    <article class="panel"><header class="panel-h"><h2>Recent activity</h2><p class="hint">Alerts and purchases for this app.</p></header><ol class="live-feed tall" id="ap-activity"></ol></article>
+    <nav class="ap-more" id="ap-more" aria-label="See this app in other views"></nav>
+  </section>
+
+  <section class="view" id="view-retention" data-view="retention" aria-labelledby="h-ret" hidden>
+    <h1 id="h-ret" class="visually-hidden">Retention</h1>
+    <div class="kpis" id="kpi-ret"></div>
+    <article class="panel"><header class="panel-h"><h2>By app</h2><p class="hint">Installs, deletions and returns over the period.</p></header><div class="scroll"><table class="tbl" id="t-ret-apps"></table></div></article>
+    <div class="grid g-2">
+      <article class="panel ios-only"><header class="panel-h"><h2>Subscriber retention</h2><p class="hint">Trials, conversions and cancellations, by periods of equal length.</p></header><div class="scroll"><table class="tbl" id="t-ret-subs"></table></div></article>
+      <article class="panel"><header class="panel-h"><h2>Cohorts by install week</h2></header><p class="hint">Not connected yet: Apple does not yet deliver these reports by install date for your apps, and Play Console provides them once Play reports are enabled. No figures are estimated here.</p></article>
+    </div>
+  </section>
+
+  <section class="view" id="view-calendar" data-view="calendar" aria-labelledby="h-cal" hidden>
+    <h1 id="h-cal" class="visually-hidden">Store calendar</h1>
+    <article class="panel"><header class="panel-h"><h2>Six weeks</h2><div class="legend"><span><i class="sw sw-ev"></i>Event</span><span><i class="sw sw-draft"></i>Draft</span><span><i class="sw sw-pin"></i>Deadline</span></div></header><div class="scroll"><div class="cal" id="cal-lanes"></div></div></article>
+    <article class="panel"><header class="panel-h"><h2>Upcoming deadlines</h2><p class="hint">What needs to ship, and who handles it.</p></header><ul class="todo" id="cal-due"></ul></article>
+  </section>
+
+  <section class="view" id="view-apps" data-view="apps" aria-labelledby="h-apps" hidden>
+    <h1 id="h-apps" class="visually-hidden">Apps</h1>
+    <article class="panel"><header class="panel-h"><h2>All apps</h2><p class="hint">Click an app to open its page. Live App Store ratings: worldwide (all countries), then United States and France.</p><p class="hint" id="apps-ratings-total"></p></header><div class="scroll"><table class="tbl" id="t-apps"></table></div></article>
+  </section>
+
+  <details class="defs" id="definitions">
+    <summary>Definitions and sources</summary>
+    <dl>
+      <dt>Downloads</dt><dd>First-time downloads, excluding redownloads and updates: the same figure as the App Store Connect Analytics screen (App Downloads report, days in UTC). The last one or two days, not yet delivered by Analytics, come from the sales report (days in Pacific time) and can shift by one when Analytics arrives.</dd>
+      <dt>Impressions, product page views, sources</dt><dd>Apple Analytics reports (Discovery and Engagement, App Downloads).</dd>
+      <dt>Sessions, active devices</dt><dd>App Sessions report, only for people who share their data with developers.</dd>
+      <dt>Revenue</dt><dd>Proceeds (developer share) after Apple's commission, converted to euros at the daily rate.</dd>
+      <dt>Trials, paid conversions</dt><dd>Apple subscription events: trial start, paid conversion after the trial.</dd>
+      <dt>Keyword difficulty</dt><dd>Read from the top ten apps in the iTunes Search API, from 0 (easy) to 100 (hard): number of ratings (median, 50%), share of names that contain the term (25%), average rating (10%), share of apps updated in the last 90 days (15%). The top 10 history builds up day by day: every day for tracked terms, and on each search for the others.</dd>
+      <dt>Keywords</dt><dd>Popularity: Apple Ads "Search Term Popularity" API, top 500 searches per category and country, last full week (1 to 100). Competition: top 25 results of the iTunes Search API, checked every week.</dd>
+      <dt>Tracked rankings</dt><dd>One check per day and per term in the iTunes Search API (top 200 results). Terms come from the app names in each language (live and upcoming) and from "Target" keywords. An app that is not on the App Store yet is not tracked.</dd>
+      <dt>Chart markers</dt><dd>Launch, new versions and new names: the first day they appear in Apple sales reports (dated in Pacific time, so sometimes one day off). In-app events: start date. Prices and trials: added manually.</dd>
+      <dt>Actions</dt><dd>Fixed rules: each rate is compared with a market benchmark for iOS apps.</dd>
+    </dl>
+  </details>
+</main>
+</div>
+</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="tip" id="tip" role="status" hidden></div>

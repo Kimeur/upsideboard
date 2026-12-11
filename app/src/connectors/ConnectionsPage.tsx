@@ -219,6 +219,8 @@ export function ConnectionsPage() {
           </div>
           <p className="big">{fmtNum(total)}</p>
           <p className="msg">From Apple's daily Sales reports, all countries and devices, {dl.dates[0]} to {dl.dates[dl.dates.length - 1]}.</p>
+          {/* A plain link: the dashboard boots its own scripts on a full page load. */}
+          <p className="msg"><a href="/dashboard">Open the dashboard</a> for impressions, conversion, revenue, countries and every app.</p>
           <Chart series={dl.total} label={`First-time downloads per day, last ${days} days`} />
           <div className="tbl-wrap">
             <table className="tbl">

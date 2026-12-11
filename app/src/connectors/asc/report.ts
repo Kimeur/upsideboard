@@ -8,8 +8,8 @@
 // - buildFacts(raw): pure. Turns what fetchAscRaw returned into compact column tables (every metric by day and by
 //   dimension), so the dashboard can pick any period and compare it with the one before.
 //
-// The labels inside the facts (sources, page types, markers) are still the French ones the dashboard reads; they
-// change together with the dashboard's own strings.
+// The labels inside the facts (sources, page types, markers, app models) are the English ones the dashboard reads;
+// they change together with the dashboard's own strings.
 //
 // No relative imports on purpose: the tests load this file directly with Node.
 
@@ -52,12 +52,12 @@ export function worldRatings(results) {
 
 // ---------- product pages ----------
 // Per product page figures (default page, each custom product page), from Apple's Analytics reports.
-// - custom product pages: the « Detailed » reports, the only ones with a « Page Title » column. Apple leaves out every
+// - custom product pages: the "Detailed" reports, the only ones with a "Page Title" column. Apple leaves out every
 //   row under 5 there, so these figures are minimums.
-// - default page: the app's total from the « Standard » reports, minus in-app events and minus what the Detailed
+// - default page: the app's total from the "Standard" reports, minus in-app events and minus what the Detailed
 //   reports gave the custom pages.
 
-export const DEFAULT_PAGE = 'Fiche par défaut';
+export const DEFAULT_PAGE = 'Default product page';
 export const DISCOVERY_STD = 'App Store Discovery and Engagement Standard';
 export const DISCOVERY_DET = 'App Store Discovery and Engagement Detailed';
 export const DOWNLOADS_STD = 'App Downloads Standard';
@@ -464,12 +464,12 @@ function table(fields) {
   };
 }
 
-const SRC = { 'App Store Search': 'Recherche App Store', 'App Store Browse': 'Navigation App Store', 'App Referrer': 'App référente', 'Web Referrer': 'Site web référent', 'Institutional Purchase': 'Achat institutionnel', Event: 'Événement in-app', Unavailable: 'Inconnue' };
+const SRC = { 'App Store Search': 'App Store search', 'App Store Browse': 'App Store browse', 'App Referrer': 'App referrer', 'Web Referrer': 'Web referrer', 'Institutional Purchase': 'Institutional purchase', Event: 'In-app event', Unavailable: 'Unknown' };
 const SRC_LC = Object.fromEntries(Object.entries(SRC).map(([k, v]) => [k.toLowerCase(), v]));
-const PAGE_TYPE = { 'Product Page': 'Fiche produit', 'In-App Event': 'Événement in-app', 'Store Sheet': 'Fenêtre App Store', 'No Page': 'Sans page (recherche, listes)' };
+const PAGE_TYPE = { 'Product Page': 'Product page', 'In-App Event': 'In-app event', 'Store Sheet': 'App Store sheet', 'No Page': 'No page (search, lists)' };
 const PT_LC = Object.fromEntries(Object.entries(PAGE_TYPE).map(([k, v]) => [k.toLowerCase(), v]));
 const pageType = (v) => PT_LC[(v || '').toLowerCase()] ?? (v || '—');
-const src = (v) => SRC_LC[(v || '').toLowerCase()] ?? (v || 'Inconnue');
+const src = (v) => SRC_LC[(v || '').toLowerCase()] ?? (v || 'Unknown');
 
 export function buildFacts(raw, log = (_message) => {}) {
   const { dates, sales, events, subs, an, storeAssets, ratings, storeInfo, world, worldFailed, rates } = raw;
@@ -631,7 +631,7 @@ export function buildFacts(raw, log = (_message) => {}) {
       const title = (r.Title || '').trim(), ver = (r.Version || '').trim();
       if (title && title !== s.title) {
         if (!(s.titles ??= new Set()).has(title)) {
-          if (s.title) markers.push({ date: r.date, app: appId, kind: 'rename', label: `Nouveau nom : ${title}` });
+          if (s.title) markers.push({ date: r.date, app: appId, kind: 'rename', label: `New name: ${title}` });
           s.titles.add(title); s.title = title;
         }
       }
@@ -640,7 +640,7 @@ export function buildFacts(raw, log = (_message) => {}) {
         if (!s.top) {
           const rel = Object.values(ratings[appId] ?? {}).map((x) => (x.firstReleased || '').slice(0, 10)).filter(Boolean).sort()[0];
           const gap = rel ? (Date.parse(r.date) - Date.parse(rel)) / 864e5 : null;
-          if (gap == null ? r.date > dates[1] : gap >= -1 && gap <= 5) markers.push({ date: r.date, app: appId, kind: 'launch', label: `Lancement (${ver})` });
+          if (gap == null ? r.date > dates[1] : gap >= -1 && gap <= 5) markers.push({ date: r.date, app: appId, kind: 'launch', label: `Launch (${ver})` });
         } else markers.push({ date: r.date, app: appId, kind: 'version', label: `Version ${ver}` });
         s.top = ver;
       }
@@ -648,7 +648,7 @@ export function buildFacts(raw, log = (_message) => {}) {
     for (const a of apps)
       for (const e of storeAssets[a.id]?.events ?? []) {
         const d = (e.start || '').slice(0, 10);
-        if (d && d >= dates[0] && d <= raw.today && !['DRAFT', 'REJECTED', 'ARCHIVED'].includes(e.state)) markers.push({ date: d, app: a.id, kind: 'event', label: `Événement in-app : ${e.name}` });
+        if (d && d >= dates[0] && d <= raw.today && !['DRAFT', 'REJECTED', 'ARCHIVED'].includes(e.state)) markers.push({ date: d, app: a.id, kind: 'event', label: `In-app event: ${e.name}` });
       }
     markers.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
   }
@@ -668,7 +668,7 @@ export function buildFacts(raw, log = (_message) => {}) {
     pagesDataUntil: null,
     crashesSeededUntil: null,
     pagesCoverage: pp.coverage,
-    apps: apps.map((a) => ({ id: a.id, name: a.short, storeName: a.name, bundleId: a.bundleId, icon: Object.values(ratings[a.id] ?? {}).map((x) => x.icon).find(Boolean) ?? null, model: a.hasSubs ? 'Abonnement' : a.monetized ? 'Achat intégré' : 'Gratuite', ...(subsNow[a.id] ?? { subscribers: 0, activeTrials: 0 }), ratings: ratings[a.id] ?? {}, ratingWorld: world[String(a.id)] ? { ...world[String(a.id)], partial: worldFailed > 0 } : { count: 0, rating: null, countries: [], partial: worldFailed > 0 }, info: storeInfo[a.id] ?? null })),
+    apps: apps.map((a) => ({ id: a.id, name: a.short, storeName: a.name, bundleId: a.bundleId, icon: Object.values(ratings[a.id] ?? {}).map((x) => x.icon).find(Boolean) ?? null, model: a.hasSubs ? 'Subscription' : a.monetized ? 'In-app purchase' : 'Free', ...(subsNow[a.id] ?? { subscribers: 0, activeTrials: 0 }), ratings: ratings[a.id] ?? {}, ratingWorld: world[String(a.id)] ? { ...world[String(a.id)], partial: worldFailed > 0 } : { count: 0, rating: null, countries: [], partial: worldFailed > 0 }, info: storeInfo[a.id] ?? null })),
     products: Object.fromEntries(Object.entries(productApp).sort(([a], [b]) => (a < b ? -1 : 1))),
     daily: pack(dailyT, ['date', 'app']),
     bySource: pack(bySource, ['date', 'app', 'source']),
