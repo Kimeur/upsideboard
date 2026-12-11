@@ -31,10 +31,8 @@
     const S = { ready: false, key: '', seq: 0, cache: new Map(), rows: new Map(), detail: null, picked: DEFAULT.slice() };
 
     async function fetchOne(term, country) {
-      const res = await fetch(`api/explore?${new URLSearchParams({ q: term, country })}`, { cache: 'no-store' });
-      if (res.status === 429) throw new Error('Too many searches in one minute. Try again in a moment.');
-      if (!res.ok) throw new Error('Apple did not respond for this country. Try again.');
-      return res.json();
+      try { return await window.__ub.explore({ q: term, country }); }
+      catch (e) { throw new Error(e?.statusCode === 429 ? 'Too many searches in one minute. Try again in a moment.' : 'Apple did not respond for this country. Try again.'); }
     }
     // One request per term and country for the life of the page; a failed one is forgotten so the next try asks again.
     function ask(term, country) {

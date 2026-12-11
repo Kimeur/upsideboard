@@ -13,6 +13,7 @@ import { emailSender } from "./src/server/emailSender.wasp";
 import { cloudHead } from "./src/cloud/cloud.wasp";
 import { connectorsSpec } from "./src/connectors/connectors.wasp";
 import { dashboardSpec } from "./src/dashboard/dashboard.wasp";
+import { keywordsSpec } from "./src/keywords/keywords.wasp";
 import { liveSpec } from "./src/live/live.wasp";
 import { siteSpec } from "./src/site/site.wasp";
 import { userSpec } from "./src/user/user.wasp";
@@ -31,5 +32,5 @@ export default app({
     envValidationSchema: serverEnvValidationSchema,
   },
   emailSender,
-  spec: [siteSpec, authSpec, userSpec, adminSpec, connectorsSpec, dashboardSpec, liveSpec],
+  spec: [siteSpec, authSpec, userSpec, adminSpec, connectorsSpec, dashboardSpec, liveSpec, keywordsSpec],
 });

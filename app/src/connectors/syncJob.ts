@@ -5,6 +5,7 @@ import { buildFacts, fetchAscRaw } from "./asc/report";
 import { BACKFILL_DAYS, clientFor, PROVIDER_ASC, reportDates } from "./ascService";
 import { decrypt, playSecretContext, serverKeys } from "./crypto";
 import { parseServiceAccount, playFacts } from "./play";
+import { ranksView } from "../keywords/ranks";
 
 type Args = { connectionId?: string };
 
@@ -102,7 +103,15 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
     // A bug in the alert rules must not cost the sync: the facts are saved and the previous alerts kept.
     let next: any = null;
     try {
-      next = nextAlerts({ facts, prev: prev && { alerts: prev.alerts, weekly: prev.weekly, state: prev.alertState }, now: new Date() });
+      // Name terms that moved come from the daily ranks record of this connection, when there is one.
+      let ranks: any = null;
+      try {
+        const r = stored.get("ranks|history");
+        ranks = r ? ranksView(JSON.parse(r)) : null;
+      } catch {
+        ranks = null;
+      }
+      next = nextAlerts({ facts, ranks, prev: prev && { alerts: prev.alerts, weekly: prev.weekly, state: prev.alertState }, now: new Date() });
       if (next.fresh.length) io.log(`${next.fresh.length} new alert(s)`);
     } catch (e) {
       io.log(`alerts skipped: ${e instanceof Error ? e.message : String(e)}`);
