@@ -1,5 +1,5 @@
 // The Explorer view (#explore?q=…&c=US,GB): any keyword, no app chosen, compared across several storefronts.
-// For each country the server (/api/explore) answers popularity, App Store suggestions, the first apps and a verdict.
+// For each country the server (exploreKeyword) answers popularity, App Store suggestions, the first apps and a verdict.
 // Loaded before app.js; app.js hands over its helpers and the URL state through globalThis.ExploreView(ctx).
 (() => {
   'use strict';
@@ -31,10 +31,8 @@
     const S = { ready: false, key: '', seq: 0, cache: new Map(), rows: new Map(), detail: null, picked: DEFAULT.slice() };
 
     async function fetchOne(term, country) {
-      const res = await fetch(`api/explore?${new URLSearchParams({ q: term, country })}`, { cache: 'no-store' });
-      if (res.status === 429) throw new Error('Too many searches in one minute. Try again in a moment.');
-      if (!res.ok) throw new Error('Apple did not respond for this country. Try again.');
-      return res.json();
+      try { return await window.__ub.explore({ q: term, country }); }
+      catch (e) { throw new Error(e?.statusCode === 429 ? 'Too many searches at once. Try again in a moment.' : e?.statusCode === 503 ? 'Many searches are waiting for Apple right now. Try again in a moment.' : 'Apple did not respond for this country. Try again.'); }
     }
     // One request per term and country for the life of the page; a failed one is forgotten so the next try asks again.
     function ask(term, country) {
@@ -134,7 +132,7 @@
       if (!countries.includes(S.detail)) S.detail = countries[0];
       $('#ex-out').hidden = false;
       $('#ex-term').textContent = `"${term}"`;
-      $('#ex-sub').textContent = `${countries.length} ${countries.length !== 1 ? 'countries' : 'country'} · countries load one by one: the iTunes API is queried two seconds apart.`;
+      $('#ex-sub').textContent = `${countries.length} ${countries.length !== 1 ? 'countries' : 'country'} · countries load one by one: the iTunes API is queried a few seconds apart.`;
       // The table keeps the order the countries were picked in until a column is sorted.
       countries.forEach((c, i) => { const k = `${c}|${term}`; if (!S.rows.has(k) || S.rows.get(k).state === 'error') S.rows.set(k, { country: c, term, state: 'wait' }); S.rows.get(k).__order = i; });
       drawCompare(); drawDetail();

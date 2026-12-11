@@ -1285,9 +1285,10 @@
   async function loadKeywords() {
     kwTried = true;
     if (OFF.has('keywords')) { KW = null; return; }
-    try { const res = await fetch('data/keywords.json', { cache: 'no-store' }); KW = res.ok ? await res.json() : null; } catch { KW = null; }
+    // The keyword targets come from Apple Ads popularity, which this server does not read yet: the tab says so.
+    KW = null;
   }
-  const KW_CLS = { Target: 'rate ok', Possible: 'rate warn', Hard: 'rate bad', Brand: 'kw-brand', 'To check': 'kw-brand' };
+  const KW_CLS = { Target: 'rate ok', Possible: 'rate warn', Hard: 'rate bad', Brand: 'kw-brand', 'To check': 'kw-brand', Free: 'rate ok' };
   const KW_TABS = ['positions', 'viser', 'explorer'];
   const kwTab = () => (KW_TABS.includes(state.tab) ? state.tab : 'positions');
   const kwGo = (tab) => { state.tab = tab === 'positions' ? '' : tab; render(); };
@@ -1312,7 +1313,7 @@
   async function loadRanks() {
     rkTried = true;
     if (OFF.has('keywords')) { RK = null; return; }
-    try { const res = await fetch('data/ranks.json', { cache: 'no-store' }); RK = res.ok ? await res.json() : null; } catch { RK = null; }
+    try { RK = UB.ranks ? await UB.ranks() : null; } catch { RK = null; }
   }
   const RK_SRC = { name: 'App name', nextName: 'Upcoming name', keyword: 'Target keyword', manual: 'Added manually' };
   const rkKey = (r) => `${r.appId}|${r.country}|${r.term}`;
@@ -1528,7 +1529,7 @@
       tools.hidden = legend.hidden = true;
       if (!kwTried) { skelTable(host, 'keywords'); return; }
       tableReset(host, 'keywords'); host.replaceChildren(); const td = el('td');
-      emptyState(td, 'Keywords not computed yet', 'The server computes them once a day when the Apple Ads key is set up. The first pass takes about 30 minutes.');
+      emptyState(td, 'Terms to aim for need Apple Ads', 'They are picked from the most frequent App Store searches, which only Apple Ads gives. Connecting Apple Ads comes in a next version; positions and the explorer work without it.');
       host.append(el('tbody', {}, el('tr', {}, td))); return;
     }
     tools.hidden = legend.hidden = false;
@@ -1678,11 +1679,10 @@
     if (KWS.ideasFor && KWS.ideasFor !== key) { KWS.ideasFor = null; KWS.iseq = (KWS.iseq || 0) + 1; tableReset($('#t-kws-ideas'), 'kws-ideas'); $('#t-kws-ideas').replaceChildren(); }
   }
   async function kwsFetch(what, params) {
-    const res = await fetch(`api/kw/${what}?${new URLSearchParams(params)}`, { cache: 'no-store' });
-    if (res.status === 429) throw new Error('Too many searches in one minute. Try again in a moment.');
-    if (!res.ok) throw new Error('Apple did not answer for this part. Try again.');
-    const j = await res.json();
-    if (j.unavailable) throw new Error('The Apple Ads key is not set up on the server.');
+    let j;
+    try { j = await UB.kw(what, params); }
+    catch (e) { throw new Error(e?.statusCode === 429 ? 'Too many searches at once. Try again in a moment.' : e?.statusCode === 503 ? 'Many searches are waiting for Apple right now. Try again in a moment.' : 'Apple did not answer for this part. Try again.'); }
+    if (j?.unavailable) throw new Error('Search popularity needs Apple Ads, which is not connected yet.');
     return j;
   }
   // One request per question and per session; a failed one is forgotten, so the next try asks again.
@@ -1698,7 +1698,7 @@
   const failTable = (host, e, id) => { if (id) tableReset(host, id); host.replaceChildren(el('tbody', {}, el('tr', {}, el('td', {}, el('p', { class: 'empty error', text: e.message }))))); };
   const termBtn = (t) => { const b = el('button', { type: 'button', class: 'term', text: t }); b.addEventListener('click', () => kwsRun(t)); return b; };
   const popCell = (v) => (v == null ? document.createTextNode('—') : el('span', { class: 'pop-cell' }, el('span', { text: nf.format(v) }), minibar(v, 100)));
-  const VERDICT_TXT = { Target: 'Little competition on the name, and the top app is still small.', Possible: 'Doable, but the spot is not empty.', Hard: 'Many apps already carry this term, or the top app is well established.', Brand: 'This is the name of an app: people are looking for that one.', Libre: 'No app shows up for this term.' };
+  const VERDICT_TXT = { Target: 'Little competition on the name, and the top app is still small.', Possible: 'Doable, but the spot is not empty.', Hard: 'Many apps already carry this term, or the top app is well established.', Brand: 'This is the name of an app: people are looking for that one.', Free: 'No app shows up for this term.' };
   // Our own apps stand out in the rankings: tinted row, and the icon and name we use everywhere else.
   const oursCols = (cols, isOurs) => cols.map((c) => ({ ...c, cls: (x) => [c.cls ? c.cls(x) : '', isOurs(x) ? 'is-ours' : ''].join(' ').trim() }));
 
@@ -1969,7 +1969,7 @@
   function kwOppsPanel() {
     const host = $('#op-kw');
     if (!host) return;
-    if (!KW && !RK) { host.replaceChildren(el('p', { class: 'hint', text: 'Keywords and rankings not computed yet.' })); return; }
+    if (!KW && !RK) { host.replaceChildren(el('p', { class: 'hint', text: 'Rankings not collected yet: the first pass runs within the hour after a key is added.' })); return; }
     const stale = KW && !(KW.rules >= 3);
     const per = scopedApps().map((a) => ({ a, ...Opportunities.keywordOpps({ id: a.id, name: a.name, live: !!a.icon, ...kwInputs(a.id) }, { depth: RK?.depth, fmt: { nf: (v) => nf.format(v), region: regionName } }) }))
       .filter((x) => x.items.length || x.dropped.length)
@@ -1999,7 +1999,7 @@
       opPeriod = rangeLabel(r).toLowerCase();
       const full = apps.filter((x) => x.items.length), calm = apps.filter((x) => !x.items.length);
       const strong = items.filter((x) => x.impact === 'high').length;
-      const missing = [analyticsLive() ? '' : 'Apple Analytics reports have not arrived yet: search and the product page are not assessed.', KW ? '' : 'Keywords not computed yet.', RK ? '' : 'Rankings not collected yet.'].filter(Boolean).join(' ');
+      const missing = [analyticsLive() ? '' : 'Apple Analytics reports have not arrived yet: search and the product page are not assessed.', KW ? '' : 'Keyword targets need Apple Ads, not connected yet.', RK ? '' : 'Rankings not collected yet.'].filter(Boolean).join(' ');
       count.textContent = `${items.length ? `${nf.format(items.length)} opportunit${items.length !== 1 ? 'ies' : 'y'} across ${nf.format(full.length)} app${full.length !== 1 ? 's' : ''}${strong ? `, ${nf.format(strong)} of them high impact` : ''}, ${rangeLabel(r).toLowerCase()}.` : `No opportunities found, ${rangeLabel(r).toLowerCase()}.`}${missing ? ` ${missing}` : ''}`;
       const sub = (x) => `${appById(x.appId)?.model || ''} · ${nf.format(x.downloads)} download${x.downloads !== 1 ? 's' : ''} in the period`;
       host.replaceChildren(

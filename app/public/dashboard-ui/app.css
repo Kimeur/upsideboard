@@ -167,7 +167,7 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .tbl th button { all: unset; cursor: pointer; }
 .tbl th button:hover { color: var(--color-ink); }
 .tbl th button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-.tbl td { padding: var(--space-sm); border-bottom: 1px solid var(--color-rule); vertical-align: middle; }
+.tbl td { padding: var(--space-sm); border-bottom: 1px solid var(--color-rule); vertical-align: middle; color: inherit; } /* the public site also styles .tbl td */
 .tbl tr:last-child td { border-bottom: 0; }
 .tbl tbody tr:hover td { background: var(--color-paper); }
 .tbl .n { text-align: right; font-family: var(--font-figure); font-size: 12.5px; white-space: nowrap; }
