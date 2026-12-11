@@ -1,5 +1,6 @@
 import { syncAppStoreSales as syncJob, type SyncAppStoreSales } from "wasp/server/jobs";
 import { AscError } from "./asc/client";
+import { nextAlerts } from "./alerts";
 import { buildFacts, fetchAscRaw } from "./asc/report";
 import { BACKFILL_DAYS, clientFor, PROVIDER_ASC, reportDates } from "./ascService";
 
@@ -58,10 +59,15 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
     const raw = await fetchAscRaw(io, { vendor: c.vendorNumber, days: FACTS_DAYS, createRequests: true });
     // The facts are a large plain-JSON object built by untyped ported code.
     const facts: any = buildFacts(raw, io.log);
+    // Alerts compare these facts with what was already reported (the first sync only records the baseline).
+    const prev = await ConnectionFacts.findUnique({ where: { connectionId: c.id }, select: { alerts: true, weekly: true, alertState: true } });
+    const next: any = nextAlerts({ facts, prev: prev && { alerts: prev.alerts, weekly: prev.weekly, state: prev.alertState }, now: new Date() });
+    if (next.fresh.length) io.log(`${next.fresh.length} new alert(s)`);
+    const stored = { generatedAt: new Date(), data: facts, alerts: next.alerts, weekly: next.weekly, alertState: next.state };
     await ConnectionFacts.upsert({
       where: { connectionId: c.id },
-      create: { connectionId: c.id, generatedAt: new Date(), data: facts },
-      update: { generatedAt: new Date(), data: facts },
+      create: { connectionId: c.id, ...stored },
+      update: stored,
     });
 
     // The Connections page's downloads: the same first-time downloads as the dashboard (Analytics where it covers

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { getDashboardFacts } from "wasp/client/operations";
+import { getDashboardAlerts, getDashboardFacts } from "wasp/client/operations";
 import markup from "./dashboard.html?raw";
 
 // The dashboard is the stats client ported as it is: plain scripts that draw into the markup above, served from
@@ -9,11 +9,11 @@ const BASE = "/dashboard-ui/";
 const STYLES = ["app.css"];
 const SCRIPTS = ["vendor/d3.min.js", "vendor/topojson-client.min.js", "opportunities.js", "explore.js", "app.js"];
 // Views whose data has no backend in this app yet: hidden, and their loaders ask nothing.
-const OFF = ["live", "keywords", "explore", "opportunities", "calendar", "store-page"];
+const OFF = ["live", "keywords", "explore", "calendar", "store-page"];
 
 declare global {
   interface Window {
-    __ub?: { base: string; off: string[]; facts: () => Promise<unknown> };
+    __ub?: { base: string; off: string[]; facts: () => Promise<unknown>; alerts: () => Promise<unknown> };
   }
 }
 
@@ -21,7 +21,7 @@ export function DashboardPage() {
   useEffect(() => {
     // StrictMode runs effects twice in development: the scripts must be added only once.
     if (window.__ub) return;
-    window.__ub = { base: BASE, off: OFF, facts: () => getDashboardFacts({}) };
+    window.__ub = { base: BASE, off: OFF, facts: () => getDashboardFacts({}), alerts: () => getDashboardAlerts({}) };
     for (const href of STYLES) {
       const link = document.createElement("link");
       link.rel = "stylesheet";
