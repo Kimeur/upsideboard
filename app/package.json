@@ -48,6 +48,6 @@
     "vitest": "^4.1.9"
   },
   "scripts": {
-    "test": "node scripts/aso.test.mjs && node --test scripts/connectors.test.mjs scripts/alerts.test.mjs scripts/play.test.mjs"
+    "test": "node scripts/aso.test.mjs && node --test scripts/connectors.test.mjs scripts/alerts.test.mjs scripts/play.test.mjs scripts/live.test.mjs"
   }
 }

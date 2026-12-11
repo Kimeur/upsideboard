@@ -1057,7 +1057,7 @@
   }
 
 
-  // ---------- live: RevenueCat events, pushed by the server the second they arrive ----------
+  // ---------- live: RevenueCat events, received by the server's webhook and fetched every 20 seconds ----------
   const LIVE_KIND = { refund: 'Refund', trial: 'Trial started', subscription: 'New subscription', conversion: 'Trial converted to paid', renewal: 'Renewal', purchase: 'Purchase', cancellation: 'Cancellation', uncancellation: 'Cancellation reversed', expiration: 'Subscription expired', billing: 'Billing issue' };
   const LIVE_TOTALS = [['trial', 'Trials'], ['subscription', 'Subscriptions'], ['conversion', 'Paid conversions'], ['renewal', 'Renewals'], ['cancellation', 'Cancellations'], ['revenue', 'Revenue']];
   const MONEY_KINDS = ['subscription', 'conversion', 'renewal', 'purchase', 'refund'];
@@ -1083,10 +1083,9 @@
   let streamOk = false;
   // Small per-browser memory (was the strip there last time, how tall): a bonus, so every failure is ignored.
   const mem = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, String(v)); } catch { /* private mode */ } return null; };
-  // A request index.html started before this script ran (see window.__early), or a new one.
-  const early = (k, make) => { const p = window.__early?.[k]; if (!p) return make(); delete window.__early[k]; return p.then((res) => res || make()); };
-  const parisDay = (d) => new Date(d).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
-  const parisHour = (d) => Number(new Date(d).toLocaleString('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hour12: false })) % 24;
+  // Days and hours in the viewer's own time zone.
+  const parisDay = (d) => new Date(d).toLocaleDateString('sv-SE');
+  const parisHour = (d) => new Date(d).getHours();
   const timeFmt = (d) => new Date(d).toLocaleString('en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   // RevenueCat says which store sold it: PLAY_STORE is Android, everything else (APP_STORE, MAC_APP_STORE, unknown) is Apple.
   const evOs = (x) => (x.store === 'PLAY_STORE' ? 'android' : 'ios');
@@ -1102,15 +1101,14 @@
     el('time', { datetime: x.at, text: timeFmt(x.at) }),
     el('span', { class: 'lf-what' }, appIcon(evApp(x)?.id, 18), el('span', { text: liveWhat(x) })),
     el('span', { class: 'lf-eur', text: x.eur ? eur.format(x.eur) : '' }));
-  const FEED_EMPTY = 'No events received yet. The first purchase or trial will show up here within a second.';
+  const FEED_EMPTY = 'No events received yet. The first purchase or trial will show up here within 20 seconds.';
 
   async function loadLive() {
     try {
-      if (OFF.has('live')) throw new Error('off');
-      const res = await early('live', () => fetch('data/live.json', { cache: 'no-store' }));
-      if (!res.ok) throw new Error(res.status);
-      const j = await res.json();
-      L = j.enabled && !j.error ? { events: j.events || j.latest || [], stored: j.stored !== false } : null;
+      if (OFF.has('live') || !UB.live) throw new Error('off');
+      // The app's server keeps the events its RevenueCat webhook received (getLiveFeed); null when none is set up.
+      const j = await UB.live();
+      L = j?.enabled ? { events: j.events || [], stored: true } : null;
     } catch { L = null; }
     liveKnown = true;
     mem('stats.live', L ? '1' : '0');
@@ -1139,7 +1137,7 @@
   }
   function setStreamState() {
     const txt = streamOk ? 'Live feed connected' : 'Live feed: reconnecting…';
-    const a = $('#lv-state-text'); if (a) a.textContent = streamOk ? 'Connected: every event shows up within a second' : 'Reconnecting to the feed…';
+    const a = $('#lv-state-text'); if (a) a.textContent = streamOk ? 'Connected: new events show up within 20 seconds' : 'Reconnecting to the feed…';
     $('#lv-dot')?.classList.toggle('on', streamOk);
     const s = $('#st-stream'); if (s) { s.textContent = txt; s.classList.toggle('warn', !streamOk); }
     const p = $('#nav-pulse'); if (p) p.hidden = !streamOk;
@@ -1175,10 +1173,10 @@
       k('Trials started', 'trial'), k('New subscriptions', 'subscription'), k('Trials converted to paid', 'conversion'),
       k('Renewals', 'renewal'), k('Cancellations', 'cancellation', { goodIsUp: false }), k('Revenue today', 'revenue'),
     ]);
-    $('#lv-last').textContent = !L ? 'The live feed is not available right now.' : all[0] ? `Last event: ${timeFmt(all[0].at)}.` : 'Waiting for the first event.';
+    $('#lv-last').textContent = !L ? (liveKnown ? 'RevenueCat is not connected: add its webhook on the Connections page to see purchases here as they happen.' : 'Loading the live feed.') : all[0] ? `Last event: ${timeFmt(all[0].at)}.` : 'Waiting for the first event.';
     $('#lv-feed').replaceChildren(...(all.length ? all.slice(0, 14).map(feedItem) : [el('li', { class: 'empty' }, el('span', { text: FEED_EMPTY }))]));
 
-    // Hour by hour, Paris time: today against yesterday.
+    // Hour by hour, local time: today against yesterday.
     const hours = d3.range(24).map((h) => ({ h, cur: 0, prev: 0 }));
     for (const x of all) {
       if (!HOUR_KINDS.includes(x.kind)) continue;
@@ -1260,25 +1258,25 @@
     if (document.hidden) { unseen++; document.title = `(${unseen}) ${document.title.replace(/^\(\d+\) /, '')}`; }
     try { if (localStorage.getItem('stats.notify') === '1' && 'Notification' in window && Notification.permission === 'granted' && HOUR_KINDS.includes(x.kind)) new Notification(title, { body: text, tag: x.id }); } catch { /* notifications are a bonus */ }
   }
+  // The page asks the server for new events every 20 seconds (a sign-in header can't ride on an EventSource), and
+  // announces the ones it had not seen. A failed answer shows "reconnecting" until the next good one.
+  const POLL_MS = 20_000;
   function startStream() {
-    if (OFF.has('live') || !('EventSource' in window)) return;
-    const es = new EventSource('events');
-    es.addEventListener('open', () => { streamOk = true; setStreamState(); });
-    es.addEventListener('error', () => { streamOk = false; setStreamState(); }); // the browser reconnects by itself
-    es.addEventListener('purchase', (ev) => { try { onPurchase(JSON.parse(ev.data)); } catch { /* ignore a malformed message */ } });
-    const srv = (ev) => { try { Object.assign(SRV, JSON.parse(ev.data)); } catch { /* ignore a malformed message */ } drawStatus(); };
-    es.addEventListener('hello', srv);
-    es.addEventListener('status', srv);
-    es.addEventListener('refresh', (ev) => { srv(ev); load(); loadLive(); });
-    es.addEventListener('job', (ev) => {
-      let j = {}; try { j = JSON.parse(ev.data); } catch { return; }
-      if (j.state !== 'done') return;
-      if (j.name === 'alerts') loadAlerts().then(() => state.view === 'opportunities' && render());
-      // Also when the first pass has just produced the file: the page had found nothing and must look again.
-      if (j.name === 'keywords') loadKeywords().then(() => state.view === 'keywords' && render());
-      if (j.name === 'ranks') loadRanks().then(() => state.view === 'keywords' && render());
-    });
-    addEventListener('visibilitychange', () => { if (!document.hidden && unseen) { unseen = 0; document.title = document.title.replace(/^\(\d+\) /, ''); } });
+    if (OFF.has('live') || !UB.live) return;
+    const tick = async () => {
+      let j;
+      try { j = await UB.live(); } catch { streamOk = false; setStreamState(); return; }
+      streamOk = true;
+      if (!j?.enabled) { if (L) { L = null; drawLive(); } setStreamState(); return; }
+      if (!L) { L = { events: j.events || [], stored: true }; drawLive(); setStreamState(); return; }
+      const known = new Set(L.events.map((x) => x.id));
+      const fresh = (j.events || []).filter((x) => !known.has(x.id)).reverse(); // oldest first, so the newest toast is last
+      for (const x of fresh) onPurchase(x);
+      setStreamState();
+    };
+    setInterval(tick, POLL_MS);
+    addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); if (unseen) { unseen = 0; document.title = document.title.replace(/^\(\d+\) /, ''); } } });
+    streamOk = true;
   }
   // ---------- keywords (Apple Ads popularity + iTunes competition) ----------
   // The view answers three questions in order: where do I stand (summary strip), what should I do (short list),
@@ -2555,10 +2553,10 @@
       w = now; clearTimeout(timer); timer = setTimeout(render, 120);
     }).observe($('#main'));
     // Everything starts together: the live strip, the alerts and the stream do not wait for the big facts file.
-    load(); loadLive(); loadAlerts(); startStream();
+    load(); loadLive().then(startStream); loadAlerts();
     setInterval(drawStatus, 60_000);
     addEventListener('visibilitychange', () => { if (!document.hidden) drawStatus(); });
-    // Safety net when the live stream is down: ask again every few minutes.
+    // Safety net when the server stops answering: ask again every few minutes.
     setInterval(() => { if (!streamOk) { load(); loadLive(); } }, 5 * 60_000);
     setInterval(() => { if (streamOk) return; if (KW) loadKeywords(); loadAlerts(); }, 15 * 60_000);
   }
