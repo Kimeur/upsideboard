@@ -1892,10 +1892,11 @@
   // ---------- alerts and the weekly summary ----------
   let AL = null, WK = null, alLevel = '', wkSel = 0;
   const AL_LABEL = { high: 'Urgent', medium: 'To watch', good: 'Good news', info: 'Info' };
-  const getJson = async (path) => { try { const res = await fetch(path, { cache: 'no-store' }); return res.ok ? await res.json() : null; } catch { return null; } };
   async function loadAlerts() {
-    const [a, w] = OFF.has('opportunities') ? [null, null] : await Promise.all([getJson('data/alerts.json'), getJson('data/weekly.json')]);
-    AL = a?.alerts || []; WK = w?.weeks || [];
+    // The app's server keeps both lists next to the facts (getDashboardAlerts); a failed call leaves them empty.
+    let r = null;
+    if (!OFF.has('opportunities') && UB.alerts) { try { r = await UB.alerts(); } catch { r = null; } }
+    AL = r?.alerts || []; WK = r?.weekly || [];
     drawBell();
     appActivity();
   }

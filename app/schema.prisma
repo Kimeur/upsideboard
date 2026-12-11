@@ -69,6 +69,11 @@ model ConnectionFacts {
   connectionId String          @id
   generatedAt  DateTime
   data         Json
+  // Alerts and weekly summaries (connectors/alerts.ts), rebuilt after each sync. alertState holds the keys already
+  // reported, so a change is reported once.
+  alerts       Json?
+  weekly       Json?
+  alertState   Json?
 }
 
 // First-time downloads of one app on one day, from that day's Sales report.

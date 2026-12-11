@@ -5,6 +5,7 @@ import type {
   AddAscConnection,
   DeleteConnection,
   GetConnections,
+  GetDashboardAlerts,
   GetDashboardFacts,
   GetDownloads,
   SyncConnection,
@@ -225,4 +226,19 @@ export const getDashboardFacts: GetDashboardFacts<{ connectionId?: string } | un
   });
   if (!row) return null;
   return { connectionId: row.connectionId, label: row.connection.label, generatedAt: row.generatedAt, facts: row.data };
+};
+
+// The alerts and weekly summaries of the same connection getDashboardFacts picks (the dashboard's Opportunities
+// view). Lists are empty until the second sync: the first one only records the baseline.
+type AlertsOutput = { alerts: any[]; weekly: any[] } | null;
+export const getDashboardAlerts: GetDashboardAlerts<{ connectionId?: string } | undefined, AlertsOutput> = async (rawArgs, context) => {
+  const user = requireUser(context);
+  const args = ensureArgsSchemaOrThrowHttpError(factsSchema, rawArgs);
+  const row = await context.entities.ConnectionFacts.findFirst({
+    where: { connection: { userId: user.id, ...(args?.connectionId ? { id: args.connectionId } : {}) } },
+    orderBy: { connection: { createdAt: "asc" } },
+    select: { alerts: true, weekly: true },
+  });
+  if (!row) return null;
+  return { alerts: Array.isArray(row.alerts) ? (row.alerts as any[]) : [], weekly: Array.isArray(row.weekly) ? (row.weekly as any[]) : [] };
 };
