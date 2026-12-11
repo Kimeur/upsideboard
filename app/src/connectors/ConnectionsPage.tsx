@@ -426,7 +426,8 @@ export function ConnectionsPage() {
         )}
         <AddAscForm canSave={conns.data?.canSave ?? false} />
       </section>
-      {list.length > 0 && <RevenueCatHook />}
+      {/* Also without a key, so a webhook made earlier can still be seen and removed. */}
+      {conns.data && <RevenueCatHook />}
       <p className="msg"><a href="/account">Your account</a></p>
     </main>
   );

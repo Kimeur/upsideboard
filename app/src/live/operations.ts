@@ -70,9 +70,15 @@ export const getLiveFeed: GetLiveFeed<void, LiveFeed> = async (_args, context) =
   const hook = await context.entities.LiveHook.findUnique({ where: { userId: user.id }, select: { id: true, lastEventAt: true } });
   if (!hook) return { enabled: false };
   const rows = await context.entities.LiveEvent.findMany({
-    where: { hookId: hook.id, eventAt: { gt: new Date(Date.now() - SHOW_DAYS * 864e5) } },
+    // Production only (isProduction): a busy sandbox must not push real events out of the list.
+    where: {
+      hookId: hook.id,
+      eventAt: { gt: new Date(Date.now() - SHOW_DAYS * 864e5) },
+      type: { not: "TEST" },
+      OR: [{ environment: null }, { environment: { not: "SANDBOX" } }],
+    },
     orderBy: { eventAt: "desc" },
-    take: 1500,
+    take: 1000,
   });
   const fxRow = await context.entities.RawReport.findFirst({
     where: { kind: "fx", key: "eur", connection: { userId: user.id } },
