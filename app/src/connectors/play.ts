@@ -189,6 +189,27 @@ export async function getJson(url, tok, init = {}) {
   return r.json();
 }
 
+// A response body read as a stream, stopped as soon as it passes `max` bytes (after any transfer decompression), so
+// neither a wrong Content-Length nor a compressed response can make it allocate more.
+export async function readCapped(r, max, what = 'file') {
+  if (!r.body?.getReader) {
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > max) throw new Error(`${what}: too large`);
+    return buf;
+  }
+  const reader = r.body.getReader();
+  const parts = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > max) { await reader.cancel().catch(() => {}); throw new Error(`${what}: too large`); }
+    parts.push(value);
+  }
+  return Buffer.concat(parts, total);
+}
+
 // ---------- the run ----------
 
 
@@ -290,9 +311,7 @@ export async function playFacts({ apps, from, toEUR, sa, bucket, cache, log = co
       if (hit && hit.slice(0, hit.indexOf('\n')) === gen) return Buffer.from(hit.slice(hit.indexOf('\n') + 1), 'base64');
       const r = await fetch(`https://storage.googleapis.com/storage/v1/b/${BUCKET}/o/${encodeURIComponent(o.name)}?alt=media`, { headers: { Authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (!r.ok) throw Object.assign(new Error(String(r.status)), { status: r.status });
-      if (Number(r.headers?.get?.('content-length')) > MAX_FILE) throw new Error(`file too large: ${o.name}`);
-      const buf = Buffer.from(await r.arrayBuffer());
-      if (buf.length > MAX_FILE) throw new Error(`file too large: ${o.name}`);
+      const buf = await readCapped(r, MAX_FILE, o.name);
       // One row per object: a newer generation (the current month is rewritten daily) replaces the older one.
       await cache.put('play', o.name, `${gen}\n${buf.toString('base64')}`);
       return buf;
