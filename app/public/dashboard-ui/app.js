@@ -1,18 +1,18 @@
-// stats.gazouzi.com — App Store analytics for the whole portfolio.
+// Upsideboard dashboard: App Store analytics for the whole portfolio.
 // Reads /data/facts.json (every metric by day and dimension), aggregates it for the chosen app and period,
 // compares with the period before, and draws each view. State (view, app, days, trend metric) lives in the URL hash.
 (() => {
   'use strict';
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-  const nf = new Intl.NumberFormat('fr-FR');
-  const nf1 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
-  const eur = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
-  const eur0 = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
-  const pct = (v, d = 1) => (v == null || !isFinite(v) ? '—' : new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: d }).format(v));
-  const regionName = (() => { try { const dn = new Intl.DisplayNames(['fr'], { type: 'region' }); return (c) => { try { return dn.of(c) || c; } catch { return c; } }; } catch { return (c) => c; } })();
-  const dayFmt = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  const longDay = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const nf = new Intl.NumberFormat('en-US');
+  const nf1 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+  const eur = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
+  const eur0 = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+  const pct = (v, d = 1) => (v == null || !isFinite(v) ? '—' : new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: d }).format(v));
+  const regionName = (() => { try { const dn = new Intl.DisplayNames(['en'], { type: 'region' }); return (c) => { try { return dn.of(c) || c; } catch { return c; } }; } catch { return (c) => c; } })();
+  const dayFmt = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const longDay = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { day: 'numeric', month: 'long', timeZone: 'UTC' });
   const addDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
   const el = (tag, attrs = {}, ...kids) => {
     const n = document.createElement(tag);
@@ -35,15 +35,15 @@
   const VIEWS = ['overview', 'live', 'acquisition', 'store', 'engagement', 'retention', 'crashes', 'calendar', 'revenue', 'countries', 'keywords', 'explore', 'opportunities', 'alerts', 'apps', 'app'];
   // The period is a preset (state.preset) or two dates (state.from / state.to). state.days is always its length in days.
   const PRESETS = [
-    ['1d', 'Dernier jour'], ['7d', '7 derniers jours'], ['30d', '30 derniers jours'], ['90d', '90 derniers jours'],
-    ['tw', 'Cette semaine'], ['lw', 'Semaine dernière'], ['tm', 'Ce mois'], ['lm', 'Mois dernier'], ['all', 'Tout l’historique'],
+    ['1d', 'Last day'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['90d', 'Last 90 days'],
+    ['tw', 'This week'], ['lw', 'Last week'], ['tm', 'This month'], ['lm', 'Last month'], ['all', 'All time'],
   ];
   // A real calendar day ("2025-13-01" is not one).
   const isDay = (s) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return false; const d = new Date(`${s}T12:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
   const state = { view: 'overview', app: '', os: '', preset: '30d', from: '', to: '', days: 30, metric: 'downloads', sort: {}, page: {}, q: {}, size: {} };
   function readHash() {
     const [v, q] = location.hash.slice(1).split('?');
-    state.view = v === 'alerts' ? 'opportunities' : VIEWS.includes(v) ? v : 'overview'; // old #alerts links land on Opportunités
+    state.view = v === 'alerts' ? 'opportunities' : VIEWS.includes(v) ? v : 'overview'; // old #alerts links land on Opportunities
     if (OFF.has(state.view)) state.view = 'overview';
     const p = new URLSearchParams(q || '');
     state.app = p.get('app') || '';
@@ -56,7 +56,7 @@
     }
     state.metric = p.get('m') || 'downloads';
     state.tab = p.get('tab') || ''; // sub-tab of the keywords view
-    state.xq = p.get('q') || ''; state.xc = p.get('c') || ''; // term and countries of the Explorateur view
+    state.xq = p.get('q') || ''; state.xc = p.get('c') || ''; // term and countries of the Explorer view
   }
   // Another view or another app is a step the browser's Back button undoes (a new history entry); period, metric, sort and
   // page only correct the address. The first draw, a Back/Forward and a redirect never add an entry (histReplace).
@@ -74,7 +74,7 @@
     if (location.hash !== h) {
       const [v, q] = location.hash.slice(1).split('?');
       const moved = (VIEWS.includes(v) ? v : 'overview') !== state.view || (new URLSearchParams(q || '').get('app') || '') !== state.app
-        || (state.view === 'explore' && (new URLSearchParams(q || '').get('q') || '') !== state.xq); // a new term in the Explorateur
+        || (state.view === 'explore' && (new URLSearchParams(q || '').get('q') || '') !== state.xq); // a new term in the Explorer
       history[moved && !histReplace ? 'pushState' : 'replaceState'](null, '', h);
     }
     histReplace = false;
@@ -178,12 +178,12 @@
 
   // ---------- small pieces ----------
   function delta(cur, prev, { goodIsUp = true } = {}) {
-    if (!prev && !cur) return el('span', { class: 'delta flat', text: '0 %' });
-    if (!prev) return el('span', { class: 'delta flat', text: 'nouveau' });
+    if (!prev && !cur) return el('span', { class: 'delta flat', text: '0%' });
+    if (!prev) return el('span', { class: 'delta flat', text: 'new' });
     const ch = cur / prev - 1;
     const good = goodIsUp ? ch >= 0 : ch <= 0;
     const cls = Math.abs(ch) < 0.005 ? 'flat' : good ? 'up' : 'down';
-    return el('span', { class: `delta ${cls}`, text: `${ch >= 0 ? '+' : '−'}${nf1.format(Math.abs(ch * 100))} %` });
+    return el('span', { class: `delta ${cls}`, text: `${ch >= 0 ? '+' : '−'}${nf1.format(Math.abs(ch * 100))}%` });
   }
   function spark(values, { w = 140, h = 28 } = {}) {
     const svg = d3.create('svg').attr('viewBox', `0 0 ${w} ${h}`).attr('preserveAspectRatio', 'none').attr('aria-hidden', 'true').attr('class', 'spark');
@@ -202,16 +202,16 @@
       const naText = gap ? '—' : k.naText, naNote = gap || k.naNote;
       return el('div', { class: 'kpi' },
         el('span', { class: 'kpi-l', text: k.label }),
-        el('span', { class: `kpi-v${na ? ' na' : ''}`, text: na ? naText || 'En attente' : k.format(k.cur) }),
-        el('span', { class: 'kpi-d' }, na ? el('span', { text: naNote || 'Apple livre ce rapport sous 1 à 2 jours' }) : [k.prev !== undefined ? delta(k.cur, k.prev, k) : null, k.note ? el('span', { text: k.note }) : el('span', { text: 'vs période précédente' })]),
+        el('span', { class: `kpi-v${na ? ' na' : ''}`, text: na ? naText || 'Pending' : k.format(k.cur) }),
+        el('span', { class: 'kpi-d' }, na ? el('span', { text: naNote || 'Apple delivers this report within 1 to 2 days' }) : [k.prev !== undefined ? delta(k.cur, k.prev, k) : null, k.note ? el('span', { text: k.note }) : el('span', { text: 'vs previous period' })]),
         !na && k.spark ? spark(k.spark) : null,
       );
     }));
   }
   function emptyState(host, title, text) { host.replaceChildren(el('div', { class: 'empty' }, el('strong', { text: title }), el('span', { text })) ); }
-  const NOT_YET = ['Apple n’a pas encore livré ce rapport', 'Les rapports Analytics ont été demandés le 9 novembre ; Apple les livre sous 1 à 2 jours. Cette zone se remplit à la mise à jour suivante, sans rien faire.'];
+  const NOT_YET = ['Apple has not delivered this report yet', 'Apple delivers Analytics reports one to two days after the request; this fills in at the next sync, nothing to do.'];
 
-  // ---------- platform filter (Tous / iOS / Android) ----------
+  // ---------- platform filter (All / iOS / Android) ----------
   // What Google Play reports (play.mjs). Every other measure (impressions, sessions, trials, subscribers, ratings, store
   // listing...) only exists on the App Store: with the Android filter it shows as "—", never as an App Store figure or a 0.
   const PLAY_METRICS = new Set(['pageViews', 'acquisitions', 'downloads', 'installs', 'deletions', 'installedBase', 'crashes', 'anrs', 'revenue', 'purchases', 'refunds']);
@@ -219,22 +219,22 @@
   // Under the Android filter, except on App Store-only views (they always show App Store figures, even on a later redraw).
   const android = () => state.os === 'android' && !(state.view in NO_OS);
   const playOpen = () => String(F?.play?.status?.stats || '').startsWith('ok');
-  const PLAY_CLOSED = ['Pas encore de chiffres Google Play', 'Google n’a pas encore ouvert les rapports groupés de la Play Console : cette zone se remplit dès que l’accès est actif, sans rien faire.'];
-  const STORE_ONLY = ['Pas de chiffre Android ici', 'Google Play ne fournit pas cette mesure : elle n’existe que pour l’App Store.'];
-  const NOT_ON_PLAY = ['Pas sur Google Play', 'Cette app n’existe que sur l’App Store : rien à montrer pour Android.'];
+  const PLAY_CLOSED = ['No Google Play figures yet', 'Google has not opened the Play Console bulk reports yet: this fills in as soon as access is active, nothing to do.'];
+  const STORE_ONLY = ['No Android figure here', 'Google Play does not report this measure: it exists only for the App Store.'];
+  const NOT_ON_PLAY = ['Not on Google Play', 'This app is only on the App Store: nothing to show for Android.'];
   // Why a measure has no value under the current filter (short text), or null when it has one.
   function osGap(m, app = state.app) {
     if (!android() || !m) return null;
-    if (!PLAY_METRICS.has(m)) return 'App Store uniquement';
-    if (app && !onPlay(app)) return 'pas sur Google Play';
-    if (!playOpen()) return 'rapports Google Play pas encore ouverts';
+    if (!PLAY_METRICS.has(m)) return 'App Store only';
+    if (app && !onPlay(app)) return 'not on Google Play';
+    if (!playOpen()) return 'Google Play reports not open yet';
     return null;
   }
   // Draws the reason in place of a chart when the measure has no value under the filter; true when it did.
   function chartGap(host, m) {
     const g = osGap(m);
     if (!g) return false;
-    emptyState(host, ...(!PLAY_METRICS.has(m) ? STORE_ONLY : g === 'pas sur Google Play' ? NOT_ON_PLAY : PLAY_CLOSED));
+    emptyState(host, ...(!PLAY_METRICS.has(m) ? STORE_ONLY : g === 'not on Google Play' ? NOT_ON_PLAY : PLAY_CLOSED));
     return true;
   }
   // Markers are App Store history (versions, events, prices): none on Android charts.
@@ -266,7 +266,7 @@
     if (!foot?.matches?.(`.tbl-pager[data-for="${id}"]`)) foot = null;
     const wantSearch = (search ?? rows.length > Math.min(pageSize, 8)) || !!state.q[id];
     if (wantSearch && !tools) {
-      const input = el('input', { type: 'search', class: 'tbl-search', placeholder: 'Rechercher dans le tableau', 'aria-label': 'Rechercher dans le tableau', autocomplete: 'off', spellcheck: 'false' });
+      const input = el('input', { type: 'search', class: 'tbl-search', placeholder: 'Search the table', 'aria-label': 'Search the table', autocomplete: 'off', spellcheck: 'false' });
       input.value = state.q[id] || '';
       input.addEventListener('input', () => { state.q[id] = input.value; state.page[id] = 0; table(host, id, tools._cols, tools._rows, tools._opts); });
       tools = el('div', { class: 'tbl-tools', 'data-for': id }, input, el('span', { class: 'tbl-count', 'aria-live': 'polite' }));
@@ -278,7 +278,7 @@
       if (tools) tools.hidden = true;
       if (foot) foot.hidden = true;
       host.replaceChildren(); const td = el('td', { colspan: cols.length });
-      emptyState(td, ...(android() && !playOpen() && opts.playEmpty !== false ? PLAY_CLOSED : empty || ['Rien sur cette période', 'Essayez une période plus longue ou une autre app.']));
+      emptyState(td, ...(android() && !playOpen() && opts.playEmpty !== false ? PLAY_CLOSED : empty || ['Nothing in this period', 'Try a longer period or another app.']));
       host.append(el('tbody', {}, el('tr', {}, td))); return;
     }
     const q = (state.q[id] || '').trim().toLowerCase();
@@ -301,9 +301,9 @@
       if (gap) td.textContent = '—';
       else if (c.cell) td.append(c.cell(r)); else td.textContent = r[c.key] == null ? '—' : (c.fmt ? c.fmt(r[c.key], r) : r[c.key]);
       return td;
-    }))) : el('tr', {}, el('td', { colspan: cols.length, class: 'tbl-none', text: `Aucune ligne ne contient « ${state.q[id].trim()} ».` })));
+    }))) : el('tr', {}, el('td', { colspan: cols.length, class: 'tbl-none', text: `No row contains "${state.q[id].trim()}".` })));
     host.replaceChildren(el('thead', {}, head), body);
-    if (tools) $('.tbl-count', tools).textContent = q ? `${nf.format(found.length)} sur ${nf.format(rows.length)}` : '';
+    if (tools) $('.tbl-count', tools).textContent = q ? `${nf.format(found.length)} of ${nf.format(rows.length)}` : '';
     // Pager: only when there is more than one page (or a page size other than the default was picked), unless the caller wants it always.
     const needPager = !!pager && (pager === 'always' || pages > 1 || (!!state.size[id] && sorted.length > Math.min(pageSize, PAGE_SIZES[0])));
     if (needPager && !foot) { foot = el('div', { class: 'tbl-pager', 'data-for': id }); wrap.after(foot); }
@@ -311,27 +311,27 @@
       foot.hidden = !needPager;
       if (needPager) {
         const go = (p) => { state.page[id] = p; redraw(); };
-        const prev = el('button', { type: 'button', class: 'pg', text: 'Précédent', disabled: page === 0 ? '' : null });
-        const next = el('button', { type: 'button', class: 'pg', text: 'Suivant', disabled: page >= pages - 1 ? '' : null });
+        const prev = el('button', { type: 'button', class: 'pg', text: 'Previous', disabled: page === 0 ? '' : null });
+        const next = el('button', { type: 'button', class: 'pg', text: 'Next', disabled: page >= pages - 1 ? '' : null });
         prev.addEventListener('click', () => go(page - 1)); next.addEventListener('click', () => go(page + 1));
-        const sel = el('select', { class: 'select pg-size', 'aria-label': 'Lignes par page' }, [...new Set([...PAGE_SIZES, pageSize, size])].sort((x, y) => x - y).map((n) => el('option', { value: n, text: `${n} par page`, selected: n === size ? '' : null })));
+        const sel = el('select', { class: 'select pg-size', 'aria-label': 'Rows per page' }, [...new Set([...PAGE_SIZES, pageSize, size])].sort((x, y) => x - y).map((n) => el('option', { value: n, text: `${n} per page`, selected: n === size ? '' : null })));
         sel.addEventListener('change', () => { state.size[id] = +sel.value; state.page[id] = 0; redraw(); });
         foot.replaceChildren(
-          el('span', { class: 'pg-info', text: `${nf.format(page * size + 1)}–${nf.format(Math.min(sorted.length, page * size + size))} sur ${nf.format(sorted.length)}` }),
-          el('span', { class: 'pg-nav' }, prev, el('span', { class: 'pg-page', text: `Page ${page + 1} sur ${pages}` }), next), sel);
+          el('span', { class: 'pg-info', text: `${nf.format(page * size + 1)}–${nf.format(Math.min(sorted.length, page * size + size))} of ${nf.format(sorted.length)}` }),
+          el('span', { class: 'pg-nav' }, prev, el('span', { class: 'pg-page', text: `Page ${page + 1} of ${pages}` }), next), sel);
       }
     }
   }
   const BENCH = { tap: [0.04, 0.08], page: [0.25, 0.35], trial: [0.08, 0.15], paid: [0.35, 0.5] };
   const rateCls = (v, k) => (v == null ? '' : v >= BENCH[k][1] ? 'rate ok' : v >= BENCH[k][0] ? 'rate warn' : 'rate bad');
   const div = (a, b) => (b > 0 ? a / b : null);
-  const minibar = (v, max) => { const w = max > 0 ? Math.max(2, (v / max) * 100) : 0; return el('div', { class: 'minibar', role: 'img', 'aria-label': `${Math.round(w)} % du maximum` }, Object.assign(el('i'), { style: `width:${w}%` })); };
+  const minibar = (v, max) => { const w = max > 0 ? Math.max(2, (v / max) * 100) : 0; return el('div', { class: 'minibar', role: 'img', 'aria-label': `${Math.round(w)}% of the maximum` }, Object.assign(el('i'), { style: `width:${w}%` })); };
 
   // ---------- line chart: current vs previous period ----------
   const tip = $('#tip');
 
   // ---------- markers: what changed and when (launch, version, new name, in-app event, price, trial) ----------
-  const MK = { launch: 'Lancement', version: 'Version', rename: 'Nom', event: 'Événement', price: 'Prix', trial: 'Essai', note: 'Note' };
+  const MK = { launch: 'Launch', version: 'Version', rename: 'Name', event: 'Event', price: 'Price', trial: 'Trial', note: 'Note' };
   const markersIn = (a, b, app = state.app) => (F.markers || []).filter((m) => m.date >= a && m.date <= b && (!app || m.app === app));
   // With every app on one chart, plain version releases would crowd it: they stay in the list under the chart only.
   const onChart = (ms) => (state.app ? ms : ms.filter((m) => m.kind !== 'version'));
@@ -347,7 +347,7 @@
       g.append('rect').attr('x', px - 3).attr('y', top - 3).attr('width', 6).attr('height', 6).attr('transform', `rotate(45 ${px} ${top})`);
     }
   }
-  const markerTip = (ms, date, withApp) => { const of = ms.filter((m) => m.date === date); return of.length ? '\n' + of.slice(0, 4).map((m) => `◆ ${markerText(m, withApp)}`).join('\n') + (of.length > 4 ? `\n… et ${of.length - 4} autres` : '') : ''; };
+  const markerTip = (ms, date, withApp) => { const of = ms.filter((m) => m.date === date); return of.length ? '\n' + of.slice(0, 4).map((m) => `◆ ${markerText(m, withApp)}`).join('\n') + (of.length > 4 ? `\n… and ${of.length - 4} more` : '') : ''; };
   // The same markers as a list under the chart, newest first, for touch screens and keyboards.
   function markerList(host, ms, withApp) {
     if (!host) return;
@@ -357,7 +357,7 @@
       el('span', { class: 'mk-kind', text: MK[m.kind] || MK.note }),
       withApp ? el('span', { class: 'mk-label' }, appTag(m.app), ` · ${m.label}`) : el('span', { class: 'mk-label', text: m.label }))));
     const more = sorted.length - 8;
-    if (more > 0) host.append(el('li', {}, el('span', { text: more === 1 ? 'et 1 autre changement plus ancien sur la période' : `et ${more} autres changements plus anciens sur la période` })));
+    if (more > 0) host.append(el('li', {}, el('span', { text: more === 1 ? 'and 1 older change in this period' : `and ${more} older changes in this period` })));
   }
 
   function lineChart(host, cur, prev, { money = false, label = '', markers = [] } = {}) {
@@ -366,7 +366,7 @@
     const max = Math.max(1, d3.max(cur, (d) => d.v) || 0, d3.max(prev || [], (d) => d.v) || 0);
     const x = d3.scaleLinear([0, cur.length - 1], [m.l, W - m.r]);
     const y = d3.scaleLinear([0, max], [H - m.b, m.t]).nice();
-    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `${label} par jour, période et période précédente`);
+    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `${label} per day, period and previous period`);
     const yTicks = y.ticks(4).filter((v) => Number.isInteger(v));
     svg.append('g').attr('class', 'grid').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues(yTicks).tickSize(-(W - m.l - m.r)).tickFormat((v) => (money ? eur0.format(v) : nf.format(v)))).call((g) => g.select('.domain').remove()).call((g) => g.selectAll('line').style('stroke', 'var(--color-grid)'));
     const tickN = Math.max(2, Math.min(cur.length, Math.floor(W / 90)));
@@ -388,7 +388,7 @@
         const [px] = d3.pointer(ev); const j = Math.max(0, Math.min(last, Math.round(x.invert(px))));
         focus.attr('x1', x(j)).attr('x2', x(j)).style('opacity', 1);
         tip.hidden = false;
-        tip.textContent = `${longDay(cur[j].date)} : ${f(cur[j].v)}${prev ? `   (avant : ${f(prev[j].v)})` : ''}${markerTip(markers, cur[j].date, !state.app)}`;
+        tip.textContent = `${longDay(cur[j].date)}: ${f(cur[j].v)}${prev ? `   (previous: ${f(prev[j].v)})` : ''}${markerTip(markers, cur[j].date, !state.app)}`;
         tip.style.left = `${Math.min(ev.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`; tip.style.top = `${ev.clientY - 36}px`;
       })
       .on('pointerleave', () => { tip.hidden = true; focus.style('opacity', 0); });
@@ -399,7 +399,7 @@
     const max = Math.max(1, d3.max(a, (d) => d.v) || 0, d3.max(b, (d) => d.v) || 0);
     const x = d3.scaleBand(a.map((d) => d.date), [m.l, W - m.r]).padding(0.25);
     const y = d3.scaleLinear([0, max], [H - m.b, m.t]).nice();
-    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `${la} et ${lb} par jour`);
+    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `${la} and ${lb} per day`);
     svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues(y.ticks(4).filter((v) => Number.isInteger(v))).tickSize(-(W - m.l - m.r)).tickFormat(nf.format)).call((g) => g.select('.domain').remove()).call((g) => g.selectAll('line').style('stroke', 'var(--color-grid)'));
     const bw = x.bandwidth() / 2;
     svg.append('g').selectAll('rect').data(a).join('rect').attr('x', (d) => x(d.date)).attr('width', bw).attr('y', (d) => y(d.v)).attr('height', (d) => H - m.b - y(d.v)).style('fill', 'var(--color-series)');
@@ -457,7 +457,7 @@
   }
   // The same items in the shape the overview lists: level, app, stage and text, plus everything an opportunity carries (appId, gain, view).
   const insights = (r) => opportunities(r).items.map((x) => ({ ...x, stage: x.title, text: `${x.evidence}. ${x.action}` }));
-  const PRIO = { high: 'Haute', medium: 'Moyenne', good: 'Opportunité', info: 'Info' };
+  const PRIO = { high: 'High', medium: 'Medium', good: 'Opportunity', info: 'Info' };
   const ACTIONS_PER_PAGE = 5;
   // Pager under a plain list (same look as a table's pager, without the page-size choice). The page lives in state.page[id].
   function listPager(list, id, page, pages, total, per, redraw) {
@@ -466,32 +466,32 @@
     if (pages < 2) { if (foot) foot.hidden = true; return; }
     if (!foot) { foot = el('div', { class: 'tbl-pager', 'data-for': id }); list.after(foot); }
     foot.hidden = false;
-    const prev = el('button', { type: 'button', class: 'pg', text: 'Précédent', disabled: page === 0 ? '' : null });
-    const next = el('button', { type: 'button', class: 'pg', text: 'Suivant', disabled: page >= pages - 1 ? '' : null });
+    const prev = el('button', { type: 'button', class: 'pg', text: 'Previous', disabled: page === 0 ? '' : null });
+    const next = el('button', { type: 'button', class: 'pg', text: 'Next', disabled: page >= pages - 1 ? '' : null });
     prev.addEventListener('click', () => { state.page[id] = page - 1; redraw(); }); next.addEventListener('click', () => { state.page[id] = page + 1; redraw(); });
     foot.replaceChildren(
-      el('span', { class: 'pg-info', text: `${nf.format(page * per + 1)}–${nf.format(Math.min(total, page * per + per))} sur ${nf.format(total)}` }),
-      el('span', { class: 'pg-nav' }, prev, el('span', { class: 'pg-page', text: `Page ${page + 1} sur ${pages}` }), next));
+      el('span', { class: 'pg-info', text: `${nf.format(page * per + 1)}–${nf.format(Math.min(total, page * per + per))} of ${nf.format(total)}` }),
+      el('span', { class: 'pg-nav' }, prev, el('span', { class: 'pg-page', text: `Page ${page + 1} of ${pages}` }), next));
   }
 
   // ---------- store state, to-do, calendar ----------
   // The newest App Store version of an app and what Apple says about it, in words.
   const VSTATE = {
-    READY_FOR_DISTRIBUTION: ['en ligne', 'ok'], READY_FOR_SALE: ['en ligne', 'ok'], ACCEPTED: ['validée', 'ok'],
-    PENDING_DEVELOPER_RELEASE: ['validée, à publier', 'info'], WAITING_FOR_REVIEW: ['en attente de revue', 'info'], IN_REVIEW: ['en revue', 'info'],
-    PROCESSING_FOR_DISTRIBUTION: ['en cours de publication', 'info'], PREPARE_FOR_SUBMISSION: ['en préparation', 'muted'],
-    REJECTED: ['refusée', 'bad'], METADATA_REJECTED: ['refusée', 'bad'], DEVELOPER_REJECTED: ['retirée de la revue', 'muted'], INVALID_BINARY: ['refusée', 'bad'],
+    READY_FOR_DISTRIBUTION: ['live', 'ok'], READY_FOR_SALE: ['live', 'ok'], ACCEPTED: ['approved', 'ok'],
+    PENDING_DEVELOPER_RELEASE: ['approved, ready to release', 'info'], WAITING_FOR_REVIEW: ['waiting for review', 'info'], IN_REVIEW: ['in review', 'info'],
+    PROCESSING_FOR_DISTRIBUTION: ['being released', 'info'], PREPARE_FOR_SUBMISSION: ['in preparation', 'muted'],
+    REJECTED: ['rejected', 'bad'], METADATA_REJECTED: ['rejected', 'bad'], DEVELOPER_REJECTED: ['withdrawn from review', 'muted'], INVALID_BINARY: ['rejected', 'bad'],
   };
   function versionsOf(id) {
     return (F.store?.[id]?.versions || []).map((v) => ({ ...v, label: VSTATE[v.state]?.[0] || (v.state || '').toLowerCase().replace(/_/g, ' '), tone: VSTATE[v.state]?.[1] || 'muted' }));
   }
   function storeChip(id) {
     const vs = versionsOf(id);
-    const live = vs.find((v) => v.tone === 'ok'), next = vs.find((v) => v !== live && v.tone !== 'ok' && !/préparation|retirée/.test(v.label));
+    const live = vs.find((v) => v.tone === 'ok'), next = vs.find((v) => v !== live && v.tone !== 'ok' && !/preparation|withdrawn/.test(v.label));
     const out = el('span', { class: 'chips' });
     if (live) out.append(el('span', { class: 'chip-s ok', text: live.version }));
     if (next) out.append(el('span', { class: `chip-s ${next.tone}`, text: `${next.version} ${next.label}` }));
-    if (!live && !next) out.append(el('span', { class: 'chip-s muted', text: vs[0] ? `${vs[0].version} ${vs[0].label}` : 'sans version' }));
+    if (!live && !next) out.append(el('span', { class: 'chip-s muted', text: vs[0] ? `${vs[0].version} ${vs[0].label}` : 'no version' }));
     return out;
   }
   const onPlay = (id) => Object.values(F.play?.apps || {}).includes(String(id));
@@ -502,18 +502,18 @@
     const named = new Set(out.map((x) => x.app));
     for (const a of F.apps) {
       for (const e of F.store?.[a.id]?.events || []) if (e.state === 'DRAFT' && (e.start || '').slice(0, 10) <= today && (e.end || '').slice(0, 10) >= today)
-        out.push({ who: 'toi', app: a.id, text: `Événement « ${e.name} » resté en brouillon alors qu’il devrait avoir commencé.` });
+        out.push({ who: 'toi', app: a.id, text: `Event "${e.name}" is still a draft but should have started.` });
       if (named.has(a.id)) continue;
       for (const v of versionsOf(a.id)) if (['WAITING_FOR_REVIEW', 'IN_REVIEW', 'PENDING_DEVELOPER_RELEASE'].includes(v.state) || v.tone === 'bad')
         out.push({ who: v.tone === 'bad' || v.state === 'PENDING_DEVELOPER_RELEASE' ? 'toi' : 'apple', app: a.id, text: `Version ${v.version} ${v.label}.` });
     }
     const st = F.play?.status || {};
-    if (F.play && String(st.stats || '').startsWith('error')) out.push({ who: 'google', app: null, text: 'Rapports d’installations et de ventes pas encore ouverts au compte de service.' });
+    if (F.play && String(st.stats || '').startsWith('error')) out.push({ who: 'google', app: null, text: 'Install and sales reports are not yet open to the service account.' });
     return out;
   }
-  const WHO = { toi: 'À toi', moi: 'Claude', apple: 'Apple', google: 'Google' };
-  // Apple's page types it leaves in English in the Analytics reports.
-  const PAGE_FR = { 'Developer page': 'Page développeur', 'App version history': 'Historique des versions', 'App privacy': 'Confidentialité de l’app', 'Media view': 'Captures en grand', 'App Store browse': 'Navigation App Store', 'App Store search': 'Recherche App Store', 'Ratings and reviews': 'Notes et avis', 'In-app event': 'Événement in-app', 'Product page': 'Fiche produit' };
+  const WHO = { toi: 'You', moi: 'Upsideboard', apple: 'Apple', google: 'Google' };
+  // Display names for the page types Apple reports (already in English in the Analytics reports).
+  const PAGE_FR = { 'Developer page': 'Developer page', 'App version history': 'Version history', 'App privacy': 'App privacy', 'Media view': 'Media view', 'App Store browse': 'App Store browse', 'App Store search': 'App Store search', 'Ratings and reviews': 'Ratings and reviews', 'In-app event': 'In-app event', 'Product page': 'Product page' };
   function todoList(host, items, empty) {
     host.replaceChildren(...(items.length ? items.map((x) => el('li', {},
       el('span', { class: `who ${x.who}`, text: x.date ? shortDate(x.date) : WHO[x.who] || x.who }),
@@ -544,68 +544,68 @@
         track.append(n);
       }
       track.style.height = `${Math.max(1, ends.length) * 32 - 4}px`;
-      for (const p of pins) { const n = el('span', { class: 'cal-pin', title: `${dayFmt(p.date)} : ${p.text}` }); n.style.left = `${x(p.date)}%`; track.append(n); }
+      for (const p of pins) { const n = el('span', { class: 'cal-pin', title: `${dayFmt(p.date)}: ${p.text}` }); n.style.left = `${x(p.date)}%`; track.append(n); }
       const t = el('span', { class: 'cal-today' }); t.style.left = `${x(today)}%`; track.append(t);
       return el('div', { class: 'cal-lane' }, appLink(a.id), track);
     });
-    $('#cal-lanes').replaceChildren(ticks, ...(rows.length ? rows : [el('p', { class: 'hint', text: 'Rien de prévu sur ces six semaines.' })]));
+    $('#cal-lanes').replaceChildren(ticks, ...(rows.length ? rows : [el('p', { class: 'hint', text: 'Nothing planned in these six weeks.' })]));
     const due = (F.calendar || []).filter((c) => c.date >= today).sort((p, q) => (p.date < q.date ? -1 : 1)).map((c) => ({ ...c, who: c.who === 'toi' ? 'toi' : 'moi' }));
-    todoList($('#cal-due'), [...todoItems().filter((t) => t.who === 'toi'), ...due], 'Aucune échéance.');
+    todoList($('#cal-due'), [...todoItems().filter((t) => t.who === 'toi'), ...due], 'No deadlines.');
   }
 
   function retention(r) {
     const c = agg('daily', r.start, r.end), p = agg('daily', r.pStart, r.pEnd);
     const live = analyticsLive();
     kpiStrip($('#kpi-ret'), [
-      { label: 'Premières installations', m: 'installs', cur: c.installs, prev: p.installs, format: fmt.int, na: !live },
-      { label: 'Suppressions', m: 'deletions', cur: c.deletions, prev: p.deletions, format: fmt.int, na: !live, goodIsUp: false },
-      { label: 'Suppressions pour 100 installations', m: 'deletions', cur: (div(c.deletions, c.installs) ?? 0) * 100, prev: (div(p.deletions, p.installs) ?? 0) * 100, format: fmt.dec, na: !live, goodIsUp: false },
-      { label: 'Sessions par appareil actif', m: 'sessions', cur: div(c.sessions, c.activeDevices) ?? 0, prev: div(p.sessions, p.activeDevices) ?? 0, format: fmt.dec, na: !live },
+      { label: 'First installs', m: 'installs', cur: c.installs, prev: p.installs, format: fmt.int, na: !live },
+      { label: 'Deletions', m: 'deletions', cur: c.deletions, prev: p.deletions, format: fmt.int, na: !live, goodIsUp: false },
+      { label: 'Deletions per 100 installs', m: 'deletions', cur: (div(c.deletions, c.installs) ?? 0) * 100, prev: (div(p.deletions, p.installs) ?? 0) * 100, format: fmt.dec, na: !live, goodIsUp: false },
+      { label: 'Sessions per active device', m: 'sessions', cur: div(c.sessions, c.activeDevices) ?? 0, prev: div(p.sessions, p.activeDevices) ?? 0, format: fmt.dec, na: !live },
     ]);
     const rows = [...agg('daily', r.start, r.end, (row, i) => row[i.app]).entries()].map(([id, v]) => ({ id, name: appName(id), installs: v.installs, deletions: v.deletions, ratio: div(v.deletions, v.installs), perDevice: div(v.sessions, v.activeDevices), devices: v.activeDevices }))
       .filter((x) => x.installs || x.deletions || x.devices);
     const pctOr = (v) => (v == null ? '—' : pct(v));
     table($('#t-ret-apps'), 'ret-apps', [
       { key: 'name', label: 'App', cell: (x) => appLink(x.id), text: (x) => x.name },
-      { key: 'installs', label: 'Installations', num: true, fmt: fmt.int },
-      { key: 'deletions', label: 'Suppressions', num: true, fmt: fmt.int },
-      { key: 'ratio', label: 'Supprimées', num: true, fmt: pctOr, cls: (x) => (x.ratio == null ? '' : x.ratio > 0.5 ? 'rate bad' : x.ratio > 0.3 ? 'rate warn' : 'rate ok') },
-      { key: 'devices', label: 'Appareils actifs', num: true, fmt: fmt.int },
-      { key: 'perDevice', label: 'Sessions par appareil', num: true, fmt: (v) => (v == null ? '—' : nf1.format(v)) },
-    ], rows, { defaultSort: { key: 'installs', dir: -1 }, empty: live ? ['Rien sur la période', 'Apple ne compte que les appareils qui partagent leurs données d’analyse.'] : NOT_YET });
+      { key: 'installs', label: 'Installs', num: true, fmt: fmt.int },
+      { key: 'deletions', label: 'Deletions', num: true, fmt: fmt.int },
+      { key: 'ratio', label: 'Deleted', num: true, fmt: pctOr, cls: (x) => (x.ratio == null ? '' : x.ratio > 0.5 ? 'rate bad' : x.ratio > 0.3 ? 'rate warn' : 'rate ok') },
+      { key: 'devices', label: 'Active devices', num: true, fmt: fmt.int },
+      { key: 'perDevice', label: 'Sessions per device', num: true, fmt: (v) => (v == null ? '—' : nf1.format(v)) },
+    ], rows, { defaultSort: { key: 'installs', dir: -1 }, empty: live ? ['Nothing in this period', 'Apple only counts devices that share their analytics data.'] : NOT_YET });
     const win = (a, b, label) => { const x = agg('daily', a, b); return { label, trials: x.trials, conversions: x.conversions, cancels: x.cancels, refunds: x.refunds, rate: div(x.conversions, x.trials) }; };
     table($('#t-ret-subs'), 'ret-subs', [
-      { key: 'label', label: 'Période', cls: () => 'nw' },
-      { key: 'trials', label: 'Essais', num: true, fmt: fmt.int },
-      { key: 'conversions', label: 'Convertis', num: true, fmt: fmt.int },
-      { key: 'rate', label: 'Taux', num: true, fmt: pctOr },
-      { key: 'cancels', label: 'Résiliations', num: true, fmt: fmt.int },
-      { key: 'refunds', label: 'Remboursements', num: true, fmt: fmt.int },
+      { key: 'label', label: 'Period', cls: () => 'nw' },
+      { key: 'trials', label: 'Trials', num: true, fmt: fmt.int },
+      { key: 'conversions', label: 'Converted', num: true, fmt: fmt.int },
+      { key: 'rate', label: 'Rate', num: true, fmt: pctOr },
+      { key: 'cancels', label: 'Cancellations', num: true, fmt: fmt.int },
+      { key: 'refunds', label: 'Refunds', num: true, fmt: fmt.int },
     ], [win(r.start, r.end, `${dayFmt(r.start)} – ${dayFmt(r.end)}`), win(r.pStart, r.pEnd, `${dayFmt(r.pStart)} – ${dayFmt(r.pEnd)}`)], { sortable: false });
   }
 
   // ---------- views ----------
   function overview(r) {
-    todoList($('#todo-list'), todoItems().filter((t) => !state.app || String(t.app) === String(state.app) || !t.app), 'Rien n’attend pour l’instant.');
+    todoList($('#todo-list'), todoItems().filter((t) => !state.app || String(t.app) === String(state.app) || !t.app), 'Nothing is waiting right now.');
     const c = agg('daily', r.start, r.end), p = agg('daily', r.pStart, r.pEnd);
     const live = analyticsLive();
     const s = (m) => series(m, r.start, r.end).map((d) => d.v);
     kpiStrip($('#kpi-overview'), [
       { label: 'Impressions', m: 'impressions', cur: shown(c, 'impressions'), prev: shown(p, 'impressions'), format: fmt.int, na: !live, spark: s(android() ? 'impressions' : 'impressionsTotal') },
-      { label: 'Vues de fiche', m: 'pageViews', cur: shown(c, 'pageViews'), prev: shown(p, 'pageViews'), format: fmt.int, na: !live, spark: s(android() ? 'pageViews' : 'pageViewsTotal') },
-      { label: 'Téléchargements', m: 'downloads', cur: c.downloads, prev: p.downloads, format: fmt.int, spark: s('downloads') },
+      { label: 'Product page views', m: 'pageViews', cur: shown(c, 'pageViews'), prev: shown(p, 'pageViews'), format: fmt.int, na: !live, spark: s(android() ? 'pageViews' : 'pageViewsTotal') },
+      { label: 'Downloads', m: 'downloads', cur: c.downloads, prev: p.downloads, format: fmt.int, spark: s('downloads') },
       { label: 'Sessions', m: 'sessions', cur: c.sessions, prev: p.sessions, format: fmt.int, na: !live, spark: s('sessions') },
-      { label: 'Essais', m: 'trials', cur: c.trials, prev: p.trials, format: fmt.int, spark: s('trials') },
-      { label: 'Revenus', m: 'revenue', cur: c.revenue, prev: p.revenue, format: fmt.eur, spark: s('revenue') },
+      { label: 'Trials', m: 'trials', cur: c.trials, prev: p.trials, format: fmt.int, spark: s('trials') },
+      { label: 'Revenue', m: 'revenue', cur: c.revenue, prev: p.revenue, format: fmt.eur, spark: s('revenue') },
     ]);
 
     // Funnel
     const steps = [
       { k: 'impressions', l: 'Impressions', v: c.impressions, bench: null },
-      { k: 'pageViews', l: 'Vues de fiche', v: c.pageViews, bench: 'tap' },
-      { k: 'downloads', l: 'Téléchargements', v: c.downloads, bench: 'page' },
-      { k: 'trials', l: 'Essais', v: c.trials, bench: 'trial' },
-      { k: 'conversions', l: 'Payants', v: c.conversions, bench: 'paid' },
+      { k: 'pageViews', l: 'Product page views', v: c.pageViews, bench: 'tap' },
+      { k: 'downloads', l: 'Downloads', v: c.downloads, bench: 'page' },
+      { k: 'trials', l: 'Trials', v: c.trials, bench: 'trial' },
+      { k: 'conversions', l: 'Paid', v: c.conversions, bench: 'paid' },
     ];
     const max = Math.max(1, ...steps.map((x) => x.v));
     const host = $('#funnel-chart');
@@ -614,20 +614,20 @@
       const rate = j && prevV > 0 ? (st.k === 'pageViews' ? iosOnly(c, 'pageViews') : st.v) / prevV : null;
       const waiting = !live && j < 2;
       const h = waiting ? 0 : st.v / max;
-      const col = el('div', { class: 'f-col', role: 'img', 'aria-label': `${st.l} : ${waiting ? 'en attente' : nf.format(st.v)}${rate != null ? `, ${pct(rate)} de l’étape précédente` : ''}` });
+      const col = el('div', { class: 'f-col', role: 'img', 'aria-label': `${st.l}: ${waiting ? 'pending' : nf.format(st.v)}${rate != null ? `, ${pct(rate)} of the previous step` : ''}` });
       const fill = el('div', { class: `f-fill${st.v === 0 ? ' muted' : ''}` });
       fill.style.height = '100%'; fill.style.transform = `scaleY(${Math.max(h, st.v ? 0.012 : 0)})`;
       col.append(fill);
       if (rate != null && !(waiting || (!live && j === 2))) col.append(el('span', { class: `f-rate ${st.bench ? rateCls(rate, st.bench).replace('rate ', '') : ''}`, text: pct(rate) }));
       return el('div', { class: 'f-step' }, el('span', { class: 'f-val', text: waiting ? '—' : nf.format(st.v) }), col, el('span', { class: 'f-lab', text: st.l }));
     }));
-    $('#funnel-hint').textContent = live ? 'Le taux sur chaque colonne est la part de l’étape précédente.' : 'Impressions et vues de fiche arrivent avec les rapports Analytics d’Apple.';
+    $('#funnel-hint').textContent = live ? 'The rate on each column is the share of the previous step.' : 'Impressions and product page views arrive with the Apple Analytics reports.';
 
     // Actions
     const ins = insights(r);
     const list = $('#actions-list');
     const aPages = Math.max(1, Math.ceil(ins.length / ACTIONS_PER_PAGE)), aPage = Math.min(state.page.actions || 0, aPages - 1);
-    if (!ins.length) list.replaceChildren(el('li', {}, el('span', { class: 'prio info', text: 'Rien' }), el('span', { class: 'a-text', text: 'Aucun écart notable sur cette période.' })));
+    if (!ins.length) list.replaceChildren(el('li', {}, el('span', { class: 'prio info', text: 'None' }), el('span', { class: 'a-text', text: 'No notable change in this period.' })));
     else list.replaceChildren(...ins.slice(aPage * ACTIONS_PER_PAGE, (aPage + 1) * ACTIONS_PER_PAGE).map((x) => {
       const id = x.appId ?? F.apps.find((a) => a.name === x.app)?.id;
       return el('li', {}, el('span', { class: `prio ${x.level}`, text: PRIO[x.level] }), el('span', { class: 'a-head' }, id != null ? appTag(id, x.app) : x.app, `, ${x.stage.toLowerCase()}`), el('span', { class: 'a-text', text: x.text }));
@@ -657,23 +657,23 @@
       return { id: a.id, name: a.name, model: a.model, downloads: c.downloads, dPrev: p.downloads, change: p.downloads ? c.downloads / p.downloads - 1 : null, revenue: c.revenue, trials: c.trials, sessions: c.sessions, crashes: c.crashes, crashRate: div(iosOnly(c, 'crashes'), c.sessions), subscribers: a.subscribers, activeTrials: a.activeTrials, version: us?.version || fr?.version || '—', rUS: us?.count ? us.rating : null, rUSn: us?.count || 0, rFR: fr?.count ? fr.rating : null, rFRn: fr?.count || 0, rW: a.ratingWorld?.count ? a.ratingWorld.rating : null, rWn: a.ratingWorld?.count || 0, spark: sp };
     });
     const storeCol = { key: 'store', label: 'App Store', m: 'store', cell: (x) => storeChip(x.id), sortable: false };
-    const playCol = { key: 'android', label: 'Google Play', cell: (x) => el('span', { class: `chip-s ${onPlay(x.id) ? 'ok' : 'muted'}`, text: onPlay(x.id) ? 'en ligne' : '—' }), sortable: false };
+    const playCol = { key: 'android', label: 'Google Play', cell: (x) => el('span', { class: `chip-s ${onPlay(x.id) ? 'ok' : 'muted'}`, text: onPlay(x.id) ? 'live' : '—' }), sortable: false };
     const cols = [
-      { key: 'name', label: 'App', cell: (x) => appLink(x.id, !mini && state.app === x.id ? 'Choisie dans l’en-tête' : undefined) },
-      ...(mini ? [android() ? playCol : storeCol] : [{ key: 'model', label: 'Modèle' }, storeCol, playCol, { key: 'rW', label: 'Note monde', m: 'rating', num: true, fmt: (v, x) => `${nf1.format(v)} (${nf.format(x.rWn)})` }, { key: 'rUS', label: 'Note US', m: 'rating', num: true, fmt: (v, x) => `${nf1.format(v)} (${nf.format(x.rUSn)})` }, { key: 'rFR', label: 'Note FR', m: 'rating', num: true, fmt: (v, x) => `${nf1.format(v)} (${nf.format(x.rFRn)})` }]),
-      { key: 'downloads', label: 'Téléchargements', num: true, fmt: fmt.int },
-      { key: 'change', label: 'vs avant', num: true, cell: (x) => (x.change == null ? document.createTextNode(x.downloads ? 'nouveau' : '—') : delta(x.downloads, x.dPrev)) },
-      { key: 'spark', label: 'Tendance', cell: (x) => spark(x.spark, { w: 96, h: 24 }) },
-      { key: 'trials', label: 'Essais', num: true, fmt: fmt.int },
-      { key: 'revenue', label: 'Revenus', num: true, fmt: fmt.eur },
-      ...(mini ? [] : [{ key: 'sessions', label: 'Sessions', num: true, fmt: (v) => (analyticsLive() ? nf.format(v) : '—') }, { key: 'crashes', label: 'Plantages', num: true, cell: (x) => document.createTextNode(analyticsLive() || android() ? (x.crashes ? `${nf.format(x.crashes)}${x.crashRate != null ? ` (${nf1.format(x.crashRate * 1000)} ‰)` : ''}` : '0') : '—') }, { key: 'subscribers', label: 'Abonnés', m: 'subscribers', num: true, fmt: fmt.int }, { key: 'activeTrials', label: 'Essais en cours', m: 'subscribers', num: true, fmt: fmt.int }]),
+      { key: 'name', label: 'App', cell: (x) => appLink(x.id, !mini && state.app === x.id ? 'Selected in the header' : undefined) },
+      ...(mini ? [android() ? playCol : storeCol] : [{ key: 'model', label: 'Model' }, storeCol, playCol, { key: 'rW', label: 'Rating worldwide', m: 'rating', num: true, fmt: (v, x) => `${nf1.format(v)} (${nf.format(x.rWn)})` }, { key: 'rUS', label: 'Rating US', m: 'rating', num: true, fmt: (v, x) => `${nf1.format(v)} (${nf.format(x.rUSn)})` }, { key: 'rFR', label: 'Rating FR', m: 'rating', num: true, fmt: (v, x) => `${nf1.format(v)} (${nf.format(x.rFRn)})` }]),
+      { key: 'downloads', label: 'Downloads', num: true, fmt: fmt.int },
+      { key: 'change', label: 'vs previous period', num: true, cell: (x) => (x.change == null ? document.createTextNode(x.downloads ? 'new' : '—') : delta(x.downloads, x.dPrev)) },
+      { key: 'spark', label: 'Trend', cell: (x) => spark(x.spark, { w: 96, h: 24 }) },
+      { key: 'trials', label: 'Trials', num: true, fmt: fmt.int },
+      { key: 'revenue', label: 'Revenue', num: true, fmt: fmt.eur },
+      ...(mini ? [] : [{ key: 'sessions', label: 'Sessions', num: true, fmt: (v) => (analyticsLive() ? nf.format(v) : '—') }, { key: 'crashes', label: 'Crashes', num: true, cell: (x) => document.createTextNode(analyticsLive() || android() ? (x.crashes ? `${nf.format(x.crashes)}${x.crashRate != null ? ` (${nf1.format(x.crashRate * 1000)} ‰)` : ''}` : '0') : '—') }, { key: 'subscribers', label: 'Subscribers', m: 'subscribers', num: true, fmt: fmt.int }, { key: 'activeTrials', label: 'Active trials', m: 'subscribers', num: true, fmt: fmt.int }]),
     ];
     if (!mini) {
       // Worldwide total over every app, next to the table.
       const n = F.apps.reduce((t, a) => t + (a.ratingWorld?.count || 0), 0);
       const sum = F.apps.reduce((t, a) => t + (a.ratingWorld?.count || 0) * (a.ratingWorld?.rating || 0), 0);
       const partial = F.apps.some((a) => a.ratingWorld?.partial);
-      $('#apps-ratings-total').textContent = n ? `Notes dans le monde, toutes apps : ${nf.format(n)}, moyenne ${nf1.format(sum / n)} ★${partial ? ' (certains pays n’ont pas répondu)' : ''}.` : '';
+      $('#apps-ratings-total').textContent = n ? `Ratings worldwide, all apps: ${nf.format(n)}, average ${nf1.format(sum / n)} ★${partial ? ' (some countries did not respond)' : ''}.` : '';
     }
     table(host, mini ? 'apps-mini' : 'apps', cols, rows, { defaultSort: { key: 'downloads', dir: -1 }, pageSize: mini ? 5 : 10, search: !mini });
   }
@@ -683,11 +683,11 @@
     const live = analyticsLive();
     kpiStrip($('#kpi-acq'), [
       { label: 'Impressions', m: 'impressions', cur: shown(c, 'impressions'), prev: shown(p, 'impressions'), format: fmt.int, na: !live },
-      { label: 'Vues de fiche', m: 'pageViews', cur: shown(c, 'pageViews'), prev: shown(p, 'pageViews'), format: fmt.int, na: !live },
-      { label: 'Taux d’ouverture de la fiche', m: 'impressions', cur: div(iosOnly(c, 'pageViews'), c.impressions) ?? 0, prev: div(iosOnly(p, 'pageViews'), p.impressions) ?? 0, na: !live, format: fmt.pct },
-      { label: 'Conversion de la fiche', m: 'pageViews', cur: div(c.downloads, c.pageViews) ?? 0, prev: div(p.downloads, p.pageViews) ?? 0, format: fmt.pct, na: !live },
-      { label: 'Téléchargements', m: 'downloads', cur: c.downloads, prev: p.downloads, format: fmt.int },
-      { label: 'Re-téléchargements', m: 'redownloads', cur: c.redownloads, prev: p.redownloads, format: fmt.int },
+      { label: 'Product page views', m: 'pageViews', cur: shown(c, 'pageViews'), prev: shown(p, 'pageViews'), format: fmt.int, na: !live },
+      { label: 'Product page open rate', m: 'impressions', cur: div(iosOnly(c, 'pageViews'), c.impressions) ?? 0, prev: div(iosOnly(p, 'pageViews'), p.impressions) ?? 0, na: !live, format: fmt.pct },
+      { label: 'Product page conversion', m: 'pageViews', cur: div(c.downloads, c.pageViews) ?? 0, prev: div(p.downloads, p.pageViews) ?? 0, format: fmt.pct, na: !live },
+      { label: 'Downloads', m: 'downloads', cur: c.downloads, prev: p.downloads, format: fmt.int },
+      { label: 'Redownloads', m: 'redownloads', cur: c.redownloads, prev: p.redownloads, format: fmt.int },
     ]);
     const src = [...agg('bySource', r.start, r.end, (row, i) => row[i.source]).entries()].map(([k, v]) => ({ name: k, ...withShown(v), tap: div(iosOnly(v, 'pageViews'), v.impressions), conv: div(v.downloads, v.pageViews) }));
     const shareKey = android() ? 'downloads' : 'impTot';
@@ -695,30 +695,30 @@
     table($('#t-sources'), 'sources', [
       { key: 'name', label: 'Source', cell: (x) => el('span', { class: 'name', text: x.name }) },
       { key: 'impTot', m: 'impressions', label: 'Impressions', num: true, fmt: fmt.int },
-      { key: 'share', label: 'Part', cell: (x) => minibar(x[shareKey], maxImp) },
-      { key: 'pageViews', label: 'Vues', num: true, fmt: fmt.int },
-      { key: 'downloads', label: 'Téléch.', num: true, fmt: fmt.int },
-      { key: 'conv', label: 'Fiche → téléch.', num: true, fmt: (v) => pct(v), cls: (x) => rateCls(x.conv, 'page') },
+      { key: 'share', label: 'Share', cell: (x) => minibar(x[shareKey], maxImp) },
+      { key: 'pageViews', label: 'Views', num: true, fmt: fmt.int },
+      { key: 'downloads', label: 'Downloads', num: true, fmt: fmt.int },
+      { key: 'conv', label: 'Page → download', num: true, fmt: (v) => pct(v), cls: (x) => rateCls(x.conv, 'page') },
     ], src, { defaultSort: { key: shareKey, dir: -1 }, empty: live ? undefined : NOT_YET });
     const pages = [...agg('byPage', r.start, r.end, (row, i) => row[i.pageType]).entries()].map(([k, v]) => ({ name: k, ...withShown(v), conv: div(v.downloads, v.pageViews) }));
     table($('#t-pages'), 'pages', [
-      { key: 'name', label: 'Type de page', cell: (x) => el('span', { class: 'name', text: PAGE_FR[x.name] || x.name }), text: (x) => PAGE_FR[x.name] || x.name },
+      { key: 'name', label: 'Page type', cell: (x) => el('span', { class: 'name', text: PAGE_FR[x.name] || x.name }), text: (x) => PAGE_FR[x.name] || x.name },
       { key: 'impTot', m: 'impressions', label: 'Impressions', num: true, fmt: fmt.int },
-      { key: 'pvTot', m: 'pageViews', label: 'Vues', num: true, fmt: fmt.int },
-      { key: 'downloads', label: 'Téléch.', num: true, fmt: fmt.int },
+      { key: 'pvTot', m: 'pageViews', label: 'Views', num: true, fmt: fmt.int },
+      { key: 'downloads', label: 'Downloads', num: true, fmt: fmt.int },
       { key: 'conv', label: 'Conversion', num: true, fmt: (v) => pct(v), cls: (x) => rateCls(x.conv, 'page') },
     ], pages, { empty: live ? undefined : NOT_YET });
     const refs = [...agg('byReferrer', r.start, r.end, (row, i) => `${row[i.source]}\u0001${row[i.referrer]}`).entries()].map(([k, v]) => { const [s, n] = k.split('\u0001'); return { name: n, source: s, ...v }; });
     table($('#t-referrers'), 'refs', [
-      { key: 'name', label: 'Référent', cell: (x) => { const own = F.apps.find((a) => a.name === x.name); return own ? appLink(own.id, x.source) : el('span', {}, el('span', { class: 'name', text: x.name }), el('br'), el('span', { class: 'sub', text: x.source })); }, text: (x) => `${x.name} ${x.source}` },
-      { key: 'downloads', label: 'Téléchargements', num: true, fmt: fmt.int },
-    ], refs, { empty: live ? ['Aucun référent sur la période', 'Apple ne nomme une app ou un site référent qu’au-delà d’un petit seuil de téléchargements.'] : NOT_YET });
+      { key: 'name', label: 'Referrer', cell: (x) => { const own = F.apps.find((a) => a.name === x.name); return own ? appLink(own.id, x.source) : el('span', {}, el('span', { class: 'name', text: x.name }), el('br'), el('span', { class: 'sub', text: x.source })); }, text: (x) => `${x.name} ${x.source}` },
+      { key: 'downloads', label: 'Downloads', num: true, fmt: fmt.int },
+    ], refs, { empty: live ? ['No referrers in this period', 'Apple only names a referring app or website above a small download threshold.'] : NOT_YET });
     const dev = [...agg('byDevice', r.start, r.end, (row, i) => row[i.device]).entries()].map(([k, v]) => ({ name: k, ...v }));
     const maxD = Math.max(0, ...dev.map((x) => x.downloads));
     table($('#t-devices'), 'devices', [
-      { key: 'name', label: 'Appareil', cell: (x) => el('span', { class: 'name', text: x.name }) },
-      { key: 'downloads', label: 'Téléch.', num: true, fmt: fmt.int },
-      { key: 'share', label: 'Part', cell: (x) => minibar(x.downloads, maxD) },
+      { key: 'name', label: 'Device', cell: (x) => el('span', { class: 'name', text: x.name }) },
+      { key: 'downloads', label: 'Downloads', num: true, fmt: fmt.int },
+      { key: 'share', label: 'Share', cell: (x) => minibar(x.downloads, maxD) },
       { key: 'sessions', label: 'Sessions', num: true, fmt: (v) => (live ? nf.format(v) : '—') },
     ], dev);
   }
@@ -729,26 +729,26 @@
     const days = state.days;
     kpiStrip($('#kpi-eng'), [
       { label: 'Sessions', m: 'sessions', cur: c.sessions, prev: p.sessions, format: fmt.int, na: !live },
-      { label: 'Appareils actifs par jour', m: 'activeDevices', cur: c.activeDevices / days, prev: p.activeDevices / days, format: fmt.dec, na: !live },
-      { label: 'Durée moyenne d’une session', m: 'sessions', cur: div(c.sessionSeconds, c.sessions) ?? 0, prev: div(p.sessionSeconds, p.sessions) ?? 0, format: fmt.dur, na: !live },
-      { label: 'Installations', m: 'installs', cur: c.installs, prev: p.installs, format: fmt.int, na: !live },
-      { label: 'Suppressions', m: 'deletions', cur: c.deletions, prev: p.deletions, format: fmt.int, na: !live, goodIsUp: false },
-      { label: 'Plantages', m: 'crashes', cur: c.crashes, prev: p.crashes, format: fmt.int, na: !live, goodIsUp: false },
+      { label: 'Active devices per day', m: 'activeDevices', cur: c.activeDevices / days, prev: p.activeDevices / days, format: fmt.dec, na: !live },
+      { label: 'Average session length', m: 'sessions', cur: div(c.sessionSeconds, c.sessions) ?? 0, prev: div(p.sessionSeconds, p.sessions) ?? 0, format: fmt.dur, na: !live },
+      { label: 'Installs', m: 'installs', cur: c.installs, prev: p.installs, format: fmt.int, na: !live },
+      { label: 'Deletions', m: 'deletions', cur: c.deletions, prev: p.deletions, format: fmt.int, na: !live, goodIsUp: false },
+      { label: 'Crashes', m: 'crashes', cur: c.crashes, prev: p.crashes, format: fmt.int, na: !live, goodIsUp: false },
     ]);
     if (android()) {
       chartGap($('#eng-chart'), 'sessions');
-      if (!chartGap($('#inst-chart'), 'installs')) dualBars($('#inst-chart'), series('installs', r.start, r.end), series('deletions', r.start, r.end), 'Installations', 'Suppressions');
+      if (!chartGap($('#inst-chart'), 'installs')) dualBars($('#inst-chart'), series('installs', r.start, r.end), series('deletions', r.start, r.end), 'Installs', 'Deletions');
     } else if (!live) { emptyState($('#eng-chart'), ...NOT_YET); emptyState($('#inst-chart'), ...NOT_YET); }
     else {
       lineChart($('#eng-chart'), series('sessions', r.start, r.end), series('sessions', r.pStart, r.pEnd), { label: 'Sessions', markers: onChart(periodMarkers(r.start, r.end)) });
-      dualBars($('#inst-chart'), series('installs', r.start, r.end), series('deletions', r.start, r.end), 'Installations', 'Suppressions');
+      dualBars($('#inst-chart'), series('installs', r.start, r.end), series('deletions', r.start, r.end), 'Installs', 'Deletions');
     }
     const ver = [...agg('byVersion', r.start, r.end, (row, i) => `${row[i.app]}\u0001${row[i.version]}`).entries()].map(([k, v]) => { const [a, n] = k.split('\u0001'); return { name: state.app ? n : `${appName(a)} ${n}`, appId: a, version: n, ...v, rate: div(iosOnly(v, 'crashes'), v.sessions) }; });
     table($('#t-versions'), 'versions', [
       { key: 'name', label: 'Version', cell: (x) => (state.app ? el('span', { class: 'name', text: x.name }) : appLink(x.appId, `Version ${x.version}`)), text: (x) => x.name },
       { key: 'sessions', label: 'Sessions', num: true, fmt: fmt.int },
-      { key: 'crashes', label: 'Plantages', num: true, fmt: fmt.int },
-      { key: 'rate', label: 'Pour 1 000 sessions', num: true, fmt: (v) => (v == null ? '—' : nf1.format(v * 1000)), cls: (x) => (x.rate == null ? '' : x.rate > 0.01 ? 'rate bad' : x.rate > 0.002 ? 'rate warn' : 'rate ok') },
+      { key: 'crashes', label: 'Crashes', num: true, fmt: fmt.int },
+      { key: 'rate', label: 'Per 1,000 sessions', num: true, fmt: (v) => (v == null ? '—' : nf1.format(v * 1000)), cls: (x) => (x.rate == null ? '' : x.rate > 0.01 ? 'rate bad' : x.rate > 0.002 ? 'rate warn' : 'rate ok') },
     ], ver, { pager: 'always', empty: live ? undefined : NOT_YET });
   }
 
@@ -762,33 +762,33 @@
     const apps = byKey('daily', r.start, r.end, (row, i) => row[i.app]).map((x) => ({ ...x, id: x.k, name: appName(x.k) }));
     const hit = (rows) => rows.filter((x) => x.crashes > 0).length;
     kpiStrip($('#kpi-crash'), [
-      { label: 'Plantages', m: 'crashes', cur: c.crashes, prev: p.crashes, format: fmt.int, na: !live, goodIsUp: false },
-      { label: 'Pour 1 000 sessions', m: 'sessions', cur: (rate(c) ?? 0) * 1000, prev: (rate(p) ?? 0) * 1000, format: fmt.dec, na: !live, goodIsUp: false },
-      { label: 'Apps touchées', m: 'crashes', cur: hit(apps), prev: hit(byKey('daily', r.pStart, r.pEnd, (row, i) => row[i.app])), format: fmt.int, na: !live, goodIsUp: false },
+      { label: 'Crashes', m: 'crashes', cur: c.crashes, prev: p.crashes, format: fmt.int, na: !live, goodIsUp: false },
+      { label: 'Per 1,000 sessions', m: 'sessions', cur: (rate(c) ?? 0) * 1000, prev: (rate(p) ?? 0) * 1000, format: fmt.dec, na: !live, goodIsUp: false },
+      { label: 'Apps affected', m: 'crashes', cur: hit(apps), prev: hit(byKey('daily', r.pStart, r.pEnd, (row, i) => row[i.app])), format: fmt.int, na: !live, goodIsUp: false },
     ]);
     if (chartGap($('#crash-chart'), 'crashes')) { /* the reason is drawn */ }
     else if (!live && !android()) emptyState($('#crash-chart'), ...NOT_YET);
-    else lineChart($('#crash-chart'), series('crashes', r.start, r.end), series('crashes', r.pStart, r.pEnd), { label: 'Plantages', markers: onChart(periodMarkers(r.start, r.end)) });
-    $('#crash-src').textContent = F.crashesSeededUntil && !android() ? `Relevé depuis App Store Connect (web) jusqu’au ${longDay(F.crashesSeededUntil)} : le rapport « App Crashes » de l’API d’Apple ne livre rien pour ces apps.` : '';
-    const none = android() ? ['Aucun plantage sur la période', 'Google Play ne compte que les plantages des appareils qui partagent leurs diagnostics.'] : live ? ['Aucun plantage sur la période', 'Apple ne compte que les appareils qui partagent leurs données d’analyse.'] : NOT_YET;
+    else lineChart($('#crash-chart'), series('crashes', r.start, r.end), series('crashes', r.pStart, r.pEnd), { label: 'Crashes', markers: onChart(periodMarkers(r.start, r.end)) });
+    $('#crash-src').textContent = F.crashesSeededUntil && !android() ? `Collected from App Store Connect (web) up to ${longDay(F.crashesSeededUntil)}: the "App Crashes" report of the Apple API returns nothing for these apps.` : '';
+    const none = android() ? ['No crashes in this period', 'Google Play only counts crashes from devices that share their diagnostics.'] : live ? ['No crashes in this period', 'Apple only counts devices that share their analytics data.'] : NOT_YET;
     const nums = [
       { key: 'sessions', label: 'Sessions', num: true, fmt: fmt.int },
-      { key: 'crashes', label: 'Plantages', num: true, fmt: fmt.int },
-      { key: 'rate', label: 'Pour 1 000 sessions', num: true, fmt: per1k, cls: rateCls },
+      { key: 'crashes', label: 'Crashes', num: true, fmt: fmt.int },
+      { key: 'rate', label: 'Per 1,000 sessions', num: true, fmt: per1k, cls: rateCls },
     ];
     table($('#t-crash-apps'), 'crash-apps', [{ key: 'name', label: 'App', cell: (x) => appLink(x.id), text: (x) => x.name }, ...nums], apps, { defaultSort: { key: 'crashes', dir: -1 }, empty: none });
     const ver = byKey('byVersion', r.start, r.end, (row, i) => `${row[i.app]}\u0001${row[i.version]}`).map((x) => { const [a, n] = x.k.split('\u0001'); return { ...x, appId: a, version: n, name: state.app ? n : `${appName(a)} ${n}` }; });
     table($('#t-crash-versions'), 'crash-versions', [{ key: 'name', label: 'Version', cell: (x) => (state.app ? el('span', { class: 'name', text: x.name }) : appLink(x.appId, `Version ${x.version}`)), text: (x) => x.name }, ...nums], ver, { defaultSort: { key: 'crashes', dir: -1 }, pager: 'always', empty: none });
     const dev = byKey('byDevice', r.start, r.end, (row, i) => row[i.device]).map((x) => ({ ...x, name: x.k }));
-    table($('#t-crash-devices'), 'crash-devices', [{ key: 'name', label: 'Appareil', cell: (x) => el('span', { class: 'name', text: x.name }) }, ...nums], dev, { defaultSort: { key: 'crashes', dir: -1 }, empty: none });
-    const ISSUE = { fixed: ['Corrigé', 'ok'], watch: ['À vérifier', 'info'], open: ['En cours', 'bad'] };
+    table($('#t-crash-devices'), 'crash-devices', [{ key: 'name', label: 'Device', cell: (x) => el('span', { class: 'name', text: x.name }) }, ...nums], dev, { defaultSort: { key: 'crashes', dir: -1 }, empty: none });
+    const ISSUE = { fixed: ['Fixed', 'ok'], watch: ['To check', 'info'], open: ['Open', 'bad'] };
     table($('#t-crash-issues'), 'crash-issues', [
       { key: 'cause', label: 'Cause' },
       { key: 'app', label: 'App', cell: (x) => appLink(x.app), text: (x) => appName(x.app) },
-      { key: 'reports', label: 'Rapports', num: true, fmt: fmt.int },
+      { key: 'reports', label: 'Reports', num: true, fmt: fmt.int },
       { key: 'versions', label: 'Versions' },
-      { key: 'state', label: 'État', cell: (x) => el('span', { class: `chip-s ${ISSUE[x.state]?.[1] || 'muted'}`, text: x.note || ISSUE[x.state]?.[0] || x.state }) },
-    ], (F.issues || []).filter((x) => !state.app || String(x.app) === String(state.app)), { defaultSort: { key: 'reports', dir: -1 }, empty: ['Aucune cause relevée', 'Les causes viennent des rapports de Xcode Organizer, une fois lus.'] });
+      { key: 'state', label: 'Status', cell: (x) => el('span', { class: `chip-s ${ISSUE[x.state]?.[1] || 'muted'}`, text: x.note || ISSUE[x.state]?.[0] || x.state }) },
+    ], (F.issues || []).filter((x) => !state.app || String(x.app) === String(state.app)), { defaultSort: { key: 'reports', dir: -1 }, empty: ['No causes recorded', 'Causes come from Xcode Organizer reports, once read.'] });
     // Android: Play Vitals rates (share of daily users hit), averaged over the period weighted by users, and Play's crash and ANR counts.
     const vit = $('#crash-vitals');
     vit.hidden = !F.play || state.os === 'ios';
@@ -806,15 +806,15 @@
         }
       }
       const rows = [...per.values()].map((o) => ({ ...o, crashRate: o.users ? o.cw / o.users : null, anrRate: o.users ? o.aw / o.users : null }));
-      const pct = (v) => (v == null ? '—' : `${(v * 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} %`);
+      const pct = (v) => (v == null ? '—' : `${(v * 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`);
       const cls = (lim, v) => (v == null ? '' : v > lim ? 'rate bad' : v > lim / 2 ? 'rate warn' : 'rate ok');
       table($('#t-crash-vitals'), 'crash-vitals', [
         { key: 'name', label: 'App', cell: (x) => appLink(x.id), text: (x) => x.name },
-        { key: 'crashes', label: 'Plantages', num: true, fmt: fmt.int },
+        { key: 'crashes', label: 'Crashes', num: true, fmt: fmt.int },
         { key: 'anrs', label: 'ANR', num: true, fmt: fmt.int },
-        { key: 'crashRate', label: 'Taux de plantage', num: true, fmt: pct, cls: (x) => cls(0.0109, x.crashRate) },
-        { key: 'anrRate', label: 'Taux d’ANR', num: true, fmt: pct, cls: (x) => cls(0.0047, x.anrRate) },
-      ], rows, { defaultSort: { key: 'crashes', dir: -1 }, playEmpty: false, empty: ['Rien de Google Play sur la période', String(F.play?.status?.stats || '').startsWith('error') ? 'Les rapports Play ne sont pas encore accessibles : il manque l’autorisation « rapports groupés » au compte de service.' : 'Google ne publie ces chiffres qu’au-dessus d’un nombre minimum d’utilisateurs.'] });
+        { key: 'crashRate', label: 'Crash rate', num: true, fmt: pct, cls: (x) => cls(0.0109, x.crashRate) },
+        { key: 'anrRate', label: 'ANR rate', num: true, fmt: pct, cls: (x) => cls(0.0047, x.anrRate) },
+      ], rows, { defaultSort: { key: 'crashes', dir: -1 }, playEmpty: false, empty: ['Nothing from Google Play in this period', String(F.play?.status?.stats || '').startsWith('error') ? 'Play reports are not accessible yet: the service account lacks the "bulk reports" permission.' : 'Google only publishes these figures above a minimum number of users.'] });
     }
   }
 
@@ -823,25 +823,25 @@
     const apps = scopedApps();
     const subs = apps.reduce((s, a) => s + (a.subscribers || 0), 0), act = apps.reduce((s, a) => s + (a.activeTrials || 0), 0);
     kpiStrip($('#kpi-rev'), [
-      { label: 'Revenus', m: 'revenue', cur: c.revenue, prev: p.revenue, format: fmt.eur },
-      { label: 'Achats', m: 'purchases', cur: c.purchases, prev: p.purchases, format: fmt.int },
-      { label: 'Essais lancés', m: 'trials', cur: c.trials, prev: p.trials, format: fmt.int },
-      { label: 'Passés au payant', m: 'conversions', cur: c.conversions, prev: p.conversions, format: fmt.int },
-      { label: 'Résiliations', m: 'cancels', cur: c.cancels, prev: p.cancels, format: fmt.int, goodIsUp: false },
-      { label: 'Revenu par téléchargement', m: 'revenue', cur: div(c.revenue, c.downloads) ?? 0, prev: div(p.revenue, p.downloads) ?? 0, format: fmt.eur },
+      { label: 'Revenue', m: 'revenue', cur: c.revenue, prev: p.revenue, format: fmt.eur },
+      { label: 'Purchases', m: 'purchases', cur: c.purchases, prev: p.purchases, format: fmt.int },
+      { label: 'Trials started', m: 'trials', cur: c.trials, prev: p.trials, format: fmt.int },
+      { label: 'Paid conversions', m: 'conversions', cur: c.conversions, prev: p.conversions, format: fmt.int },
+      { label: 'Cancellations', m: 'cancels', cur: c.cancels, prev: p.cancels, format: fmt.int, goodIsUp: false },
+      { label: 'Revenue per download', m: 'revenue', cur: div(c.revenue, c.downloads) ?? 0, prev: div(p.revenue, p.downloads) ?? 0, format: fmt.eur },
     ]);
-    if (!chartGap($('#rev-chart'), 'revenue')) lineChart($('#rev-chart'), series('revenue', r.start, r.end), series('revenue', r.pStart, r.pEnd), { money: true, label: 'Revenus', markers: onChart(periodMarkers(r.start, r.end)) });
+    if (!chartGap($('#rev-chart'), 'revenue')) lineChart($('#rev-chart'), series('revenue', r.start, r.end), series('revenue', r.pStart, r.pEnd), { money: true, label: 'Revenue', markers: onChart(periodMarkers(r.start, r.end)) });
     const prods = [...agg('byProduct', r.start, r.end, (row, i) => `${row[i.app]}\u0001${row[i.product]}`).entries()].map(([k, v]) => { const [a, n] = k.split('\u0001'); return { name: n, app: appName(a), appId: a, ...v }; });
     table($('#t-products'), 'products', [
-      { key: 'name', label: 'Produit', cell: (x) => el('span', {}, el('span', { class: 'name', text: x.name }), el('br'), el('span', { class: 'sub' }, appTag(x.appId))), text: (x) => `${x.name} ${x.app}` },
-      { key: 'purchases', label: 'Achats', num: true, fmt: fmt.int },
-      { key: 'revenue', label: 'Revenus', num: true, fmt: fmt.eur },
-    ], prods, { empty: ['Aucun achat sur la période', 'Les ventes et renouvellements apparaissent ici le lendemain.'] });
+      { key: 'name', label: 'Product', cell: (x) => el('span', {}, el('span', { class: 'name', text: x.name }), el('br'), el('span', { class: 'sub' }, appTag(x.appId))), text: (x) => `${x.name} ${x.app}` },
+      { key: 'purchases', label: 'Purchases', num: true, fmt: fmt.int },
+      { key: 'revenue', label: 'Revenue', num: true, fmt: fmt.eur },
+    ], prods, { empty: ['No purchases in this period', 'Sales and renewals show up here the next day.'] });
     table($('#t-subs'), 'subs', [
       { key: 'name', label: 'App', cell: (x) => appLink(x.id), text: (x) => x.name },
-      { key: 'subscribers', label: 'Abonnés payants', num: true, fmt: fmt.int },
-      { key: 'activeTrials', label: 'Essais en cours', num: true, fmt: fmt.int },
-    ], apps.filter((a) => a.model === 'Abonnement').map((a) => ({ id: a.id, name: a.name, subscribers: a.subscribers, activeTrials: a.activeTrials })), { empty: ['Aucune app à abonnement', 'Choisissez « Toutes les apps ».'] });
+      { key: 'subscribers', label: 'Paid subscribers', num: true, fmt: fmt.int },
+      { key: 'activeTrials', label: 'Active trials', num: true, fmt: fmt.int },
+    ], apps.filter((a) => a.model === 'Subscription').map((a) => ({ id: a.id, name: a.name, subscribers: a.subscribers, activeTrials: a.activeTrials })), { empty: ['No subscription apps', 'Choose "All apps".'] });
   }
 
   function countries(r) {
@@ -850,18 +850,18 @@
     const rows = [...agg('byCountry', r.start, r.end, (row, i) => row[i.country]).entries()].map(([cc, v]) => ({ cc, name: regionName(cc), ...withShown(v), conv: div(v.downloads, v.pageViews), paidRate: div(v.conversions, v.trials) }));
     const maxD = Math.max(0, ...rows.map((x) => x.downloads));
     table($('#t-countries'), 'countries', [
-      { key: 'name', label: 'Pays', cell: (x) => countryCell(x.cc), text: (x) => `${x.name} ${x.cc}` },
-      { key: 'downloads', label: 'Téléch.', num: true, fmt: fmt.int },
-      { key: 'share', label: 'Part', cell: (x) => minibar(x.downloads, maxD) },
-      ...(live ? [{ key: 'impTot', m: 'impressions', label: 'Impressions', num: true, fmt: fmt.int }, { key: 'pvTot', m: 'pageViews', label: 'Vues', num: true, fmt: fmt.int }, { key: 'conv', label: 'Fiche → téléch.', num: true, fmt: (v) => pct(v), cls: (x) => rateCls(x.conv, 'page') }, { key: 'sessions', label: 'Sessions', num: true, fmt: fmt.int }] : []),
-      { key: 'trials', label: 'Essais', num: true, fmt: fmt.int },
-      { key: 'conversions', label: 'Payants', num: true, fmt: fmt.int },
-      { key: 'revenue', label: 'Revenus', num: true, fmt: fmt.eur, cls: (x) => (!android() && state.app && F.apps.find((a) => a.id === state.app)?.model !== 'Gratuite' && x.downloads >= 10 && !x.trials && !x.revenue ? 'rate bad' : '') },
+      { key: 'name', label: 'Country', cell: (x) => countryCell(x.cc), text: (x) => `${x.name} ${x.cc}` },
+      { key: 'downloads', label: 'Downloads', num: true, fmt: fmt.int },
+      { key: 'share', label: 'Share', cell: (x) => minibar(x.downloads, maxD) },
+      ...(live ? [{ key: 'impTot', m: 'impressions', label: 'Impressions', num: true, fmt: fmt.int }, { key: 'pvTot', m: 'pageViews', label: 'Views', num: true, fmt: fmt.int }, { key: 'conv', label: 'Page → download', num: true, fmt: (v) => pct(v), cls: (x) => rateCls(x.conv, 'page') }, { key: 'sessions', label: 'Sessions', num: true, fmt: fmt.int }] : []),
+      { key: 'trials', label: 'Trials', num: true, fmt: fmt.int },
+      { key: 'conversions', label: 'Paid', num: true, fmt: fmt.int },
+      { key: 'revenue', label: 'Revenue', num: true, fmt: fmt.eur, cls: (x) => (!android() && state.app && F.apps.find((a) => a.id === state.app)?.model !== 'Free' && x.downloads >= 10 && !x.trials && !x.revenue ? 'rate bad' : '') },
     ], rows, { defaultSort: { key: 'downloads', dir: -1 } });
   }
 
 
-  // ---------- globe (Pays) ----------
+  // ---------- globe (Countries) ----------
   const CCN = Object.fromEntries('533:AW,4:AF,24:AO,660:AI,248:AX,8:AL,20:AD,784:AE,32:AR,51:AM,16:AS,10:AQ,260:TF,28:AG,36:AU,40:AT,31:AZ,108:BI,56:BE,204:BJ,854:BF,50:BD,100:BG,48:BH,44:BS,70:BA,652:BL,654:SH,112:BY,84:BZ,60:BM,68:BO,535:BQ,76:BR,52:BB,96:BN,64:BT,74:BV,72:BW,140:CF,124:CA,166:CC,756:CH,152:CL,156:CN,384:CI,120:CM,180:CD,178:CG,184:CK,170:CO,174:KM,132:CV,188:CR,192:CU,531:CW,162:CX,136:KY,196:CY,203:CZ,276:DE,262:DJ,212:DM,208:DK,214:DO,12:DZ,218:EC,818:EG,232:ER,732:EH,724:ES,233:EE,231:ET,246:FI,242:FJ,238:FK,250:FR,234:FO,583:FM,266:GA,826:GB,268:GE,831:GG,288:GH,292:GI,324:GN,312:GP,270:GM,624:GW,226:GQ,300:GR,308:GD,304:GL,320:GT,254:GF,316:GU,328:GY,344:HK,334:HM,340:HN,191:HR,332:HT,348:HU,360:ID,833:IM,356:IN,86:IO,372:IE,364:IR,368:IQ,352:IS,376:IL,380:IT,388:JM,832:JE,400:JO,392:JP,398:KZ,404:KE,417:KG,116:KH,296:KI,659:KN,410:KR,414:KW,418:LA,422:LB,430:LR,434:LY,662:LC,438:LI,144:LK,426:LS,440:LT,442:LU,428:LV,446:MO,663:MF,504:MA,492:MC,498:MD,450:MG,462:MV,484:MX,584:MH,807:MK,466:ML,470:MT,104:MM,499:ME,496:MN,580:MP,508:MZ,478:MR,500:MS,474:MQ,480:MU,454:MW,458:MY,175:YT,516:NA,540:NC,562:NE,574:NF,566:NG,558:NI,570:NU,528:NL,578:NO,524:NP,520:NR,554:NZ,512:OM,586:PK,591:PA,612:PN,604:PE,608:PH,585:PW,598:PG,616:PL,630:PR,408:KP,620:PT,600:PY,275:PS,258:PF,634:QA,638:RE,642:RO,643:RU,646:RW,682:SA,729:SD,686:SN,702:SG,239:GS,744:SJ,90:SB,694:SL,222:SV,674:SM,706:SO,666:PM,688:RS,728:SS,678:ST,740:SR,703:SK,705:SI,752:SE,748:SZ,534:SX,690:SC,760:SY,796:TC,148:TD,768:TG,764:TH,762:TJ,772:TK,795:TM,626:TL,776:TO,780:TT,788:TN,792:TR,798:TV,158:TW,834:TZ,800:UG,804:UA,581:UM,858:UY,840:US,860:UZ,336:VA,670:VC,862:VE,92:VG,850:VI,704:VN,548:VU,876:WF,882:WS,887:YE,710:ZA,894:ZM,716:ZW'.split(',').map((x) => x.split(':')));
   const G = { features: null, rot: [-10, -25, 0], sel: null, metric: 'downloads' };
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -883,25 +883,25 @@
     const total = [...vals.values()].reduce((a, b) => a + b, 0);
     const ranked = [...vals.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
     const max = ranked[0]?.[1] || 0;
-    $('#globe-total').replaceChildren(el('strong', { text: mapGap || (needsAnalytics && !total) ? '—' : f(total) }), `${label.toLowerCase()} dans ${nf.format(ranked.length)} pays`);
+    $('#globe-total').replaceChildren(el('strong', { text: mapGap || (needsAnalytics && !total) ? '—' : f(total) }), `${label.toLowerCase()} in ${nf.format(ranked.length)} ${ranked.length !== 1 ? 'countries' : 'country'}`);
     $('#globe-max').textContent = max ? f(max) : '';
     const list = $('#globe-list');
     if (mapGap) { const [t, s] = PLAY_METRICS.has(G.metric) ? PLAY_CLOSED : STORE_ONLY; list.replaceChildren(el('li', { class: 'empty' }, el('strong', { text: t }), el('span', { text: s }))); }
-    else if (needsAnalytics && !total) list.replaceChildren(el('li', { class: 'empty' }, el('strong', { text: NOT_YET[0] }), el('span', { text: 'Choisissez Téléchargements ou Revenus en attendant.' })));
-    else if (!ranked.length) list.replaceChildren(el('li', { class: 'empty', text: 'Rien sur cette période.' }));
+    else if (needsAnalytics && !total) list.replaceChildren(el('li', { class: 'empty' }, el('strong', { text: NOT_YET[0] }), el('span', { text: 'Choose Downloads or Revenue in the meantime.' })));
+    else if (!ranked.length) list.replaceChildren(el('li', { class: 'empty', text: 'Nothing in this period.' }));
     else list.replaceChildren(...ranked.slice(0, 10).map(([cc, v]) => {
       const b = el('button', { type: 'button', 'aria-pressed': String(G.sel === cc), 'data-cc': cc }, el('span', { class: 'gl-n', text: `${flag(cc)} ${regionName(cc)}`.trim() }), el('span', { class: 'gl-v', text: f(v) }), minibar(v, max));
       b.addEventListener('click', () => focusCountry(cc));
       return el('li', {}, b);
     }));
 
-    try { await loadWorld(); } catch { emptyState(host, 'La carte n’a pas pu se charger', 'Le fond de carte n’a pas répondu. Le classement à côté reste juste.'); return; }
+    try { await loadWorld(); } catch { emptyState(host, 'The map could not load', 'The base map did not respond. The ranking next to it is still correct.'); return; }
     const size = Math.max(260, Math.min(560, host.clientWidth || 480));
     const proj = d3.geoOrthographic().scale(size / 2 - 10).translate([size / 2, size / 2]).rotate(G.rot).clipAngle(90).precision(0.5);
     const path = d3.geoPath(proj);
     const color = (v) => (v > 0 && max > 0 ? `color-mix(in oklab, var(--color-series) ${Math.round(18 + 82 * Math.sqrt(v / max))}%, var(--color-paper-3))` : 'var(--color-paper-3)');
     host.replaceChildren();
-    const svg = d3.select(host).append('svg').attr('viewBox', `0 0 ${size} ${size}`).attr('role', 'img').attr('aria-label', `Globe : ${label.toLowerCase()} par pays. Les pays en tête sont listés à côté.`);
+    const svg = d3.select(host).append('svg').attr('viewBox', `0 0 ${size} ${size}`).attr('role', 'img').attr('aria-label', `Globe: ${label.toLowerCase()} by country. The top countries are listed next to it.`);
     const glow = svg.append('defs').append('radialGradient').attr('id', 'g-glow');
     glow.append('stop').attr('offset', '82%').style('stop-color', 'var(--color-series)').style('stop-opacity', 0.16);
     glow.append('stop').attr('offset', '100%').style('stop-color', 'var(--color-series)').style('stop-opacity', 0);
@@ -933,7 +933,7 @@
     countries.on('pointermove', (ev, d) => {
       const v = vals.get(d.cc) || 0;
       tip.hidden = false;
-      tip.textContent = `${d.cc ? `${flag(d.cc)} ${regionName(d.cc)}`.trim() : d.properties.name} : ${needsAnalytics && !total ? 'en attente' : f(v)}`;
+      tip.textContent = `${d.cc ? `${flag(d.cc)} ${regionName(d.cc)}`.trim() : d.properties.name}: ${needsAnalytics && !total ? 'pending' : f(v)}`;
       tip.style.left = `${Math.min(ev.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`; tip.style.top = `${ev.clientY - 36}px`;
     }).on('pointerleave', () => { tip.hidden = true; }).on('click', (ev, d) => d.cc && focusCountry(d.cc));
     svg.call(d3.drag().on('drag', (ev) => {
@@ -957,16 +957,16 @@
   }
 
 
-  // ---------- Fiche App Store: custom product pages, in-app events, product page tests ----------
-  const ST_PAGE = { PREPARE_FOR_SUBMISSION: ['Brouillon, jamais soumise', 'bad'], READY_FOR_REVIEW: ['Prête à soumettre', 'warn'], WAITING_FOR_REVIEW: ['En attente de revue', 'warn'], IN_REVIEW: ['En revue', 'warn'], ACCEPTED: ['En ligne', 'ok'], APPROVED: ['En ligne', 'ok'], READY_FOR_DISTRIBUTION: ['En ligne', 'ok'], REJECTED: ['Refusée', 'bad'] };
-  const ST_EVENT = { DRAFT: ['Brouillon', 'warn'], READY_FOR_REVIEW: ['Prêt à soumettre', 'warn'], WAITING_FOR_REVIEW: ['En attente de revue', 'warn'], IN_REVIEW: ['En revue', 'warn'], ACCEPTED: ['Accepté', 'ok'], APPROVED: ['Approuvé', 'ok'], PUBLISHED: ['Publié', 'ok'], PAST: ['Terminé', ''], ARCHIVED: ['Archivé', ''], REJECTED: ['Refusé', 'bad'] };
-  const ST_TEST = { PREPARE_FOR_SUBMISSION: ['Brouillon', 'warn'], READY_FOR_REVIEW: ['Prêt à soumettre', 'warn'], WAITING_FOR_REVIEW: ['En attente de revue', 'warn'], IN_REVIEW: ['En revue', 'warn'], ACCEPTED: ['Accepté', 'ok'], APPROVED: ['Approuvé', 'ok'], REJECTED: ['Refusé', 'bad'], COMPLETED: ['Terminé', ''], STOPPED: ['Arrêté', ''] };
-  const BADGE = { LIVE_EVENT: 'Événement en direct', PREMIERE: 'Première', CHALLENGE: 'Défi', COMPETITION: 'Compétition', NEW_SEASON: 'Nouvelle saison', MAJOR_UPDATE: 'Mise à jour majeure', SPECIAL_EVENT: 'Événement spécial' };
+  // ---------- App Store page: custom product pages, in-app events, product page tests ----------
+  const ST_PAGE = { PREPARE_FOR_SUBMISSION: ['Draft, never submitted', 'bad'], READY_FOR_REVIEW: ['Ready to submit', 'warn'], WAITING_FOR_REVIEW: ['Waiting for review', 'warn'], IN_REVIEW: ['In review', 'warn'], ACCEPTED: ['Live', 'ok'], APPROVED: ['Live', 'ok'], READY_FOR_DISTRIBUTION: ['Live', 'ok'], REJECTED: ['Rejected', 'bad'] };
+  const ST_EVENT = { DRAFT: ['Draft', 'warn'], READY_FOR_REVIEW: ['Ready to submit', 'warn'], WAITING_FOR_REVIEW: ['Waiting for review', 'warn'], IN_REVIEW: ['In review', 'warn'], ACCEPTED: ['Accepted', 'ok'], APPROVED: ['Approved', 'ok'], PUBLISHED: ['Published', 'ok'], PAST: ['Ended', ''], ARCHIVED: ['Archived', ''], REJECTED: ['Rejected', 'bad'] };
+  const ST_TEST = { PREPARE_FOR_SUBMISSION: ['Draft', 'warn'], READY_FOR_REVIEW: ['Ready to submit', 'warn'], WAITING_FOR_REVIEW: ['Waiting for review', 'warn'], IN_REVIEW: ['In review', 'warn'], ACCEPTED: ['Accepted', 'ok'], APPROVED: ['Approved', 'ok'], REJECTED: ['Rejected', 'bad'], COMPLETED: ['Completed', ''], STOPPED: ['Stopped', ''] };
+  const BADGE = { LIVE_EVENT: 'Live event', PREMIERE: 'Premiere', CHALLENGE: 'Challenge', COMPETITION: 'Competition', NEW_SEASON: 'New season', MAJOR_UPDATE: 'Major update', SPECIAL_EVENT: 'Special event' };
   const stateCell = (map, s) => { const [l, c] = map[s] || [s || '—', '']; return el('span', { class: c ? `rate ${c}` : null, text: l }); };
-  const shortDate = (iso) => (iso ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: '2-digit' }) : '—');
+  const shortDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: '2-digit' }) : '—');
 
   // Per page figures: the web export up to cov.seedUntil, Apple's reports after it (fetch side: pages.mjs). In the reports a
-  // custom page row under 5 is left out, so after the export a custom page's 0 is « not published », shown as —.
+  // custom page row under 5 is left out, so after the export a custom page's 0 is "not published", shown as —.
   const pageCov = (id) => F.pagesCoverage?.[id] || { until: F.pagesDataUntil || null, seedFrom: null, seedUntil: F.pagesDataUntil || null, discovery: null, downloads: null };
   function store(r) {
     const apps = scopedApps();
@@ -989,17 +989,17 @@
         const from = cov.seedUntil && !(cov.seedFrom && r.start < cov.seedFrom) ? cov.seedUntil : '';
         apiFrom = apiFrom == null ? from : from < apiFrom ? from : apiFrom;
       }
-      const pendingNote = 'pas encore publié par Apple';
-      const d = pageM.get(`${a.id}\u0001Fiche par défaut`) || { impressions: 0, pageViews: 0, downloads: 0 };
+      const pendingNote = 'not yet published by Apple';
+      const d = pageM.get(`${a.id}\u0001Default product page`) || { impressions: 0, pageViews: 0, downloads: 0 };
       const dv = pending ? NONE : d;
-      rows.push({ app: a.name, appId: a.id, name: 'Fiche par défaut', state: 'DEFAULT', ...dv, conv: pending ? null : div(d.downloads, d.pageViews), note: pending ? pendingNote : null });
+      rows.push({ app: a.name, appId: a.id, name: 'Default product page', state: 'DEFAULT', ...dv, conv: pending ? null : div(d.downloads, d.pageViews), note: pending ? pendingNote : null });
       const known = new Set(S.pages.map((p) => p.name));
       const treat = new Map((S.tests || []).flatMap((t) => (t.treatments || []).map((n) => [n, t.name])));
       const custom = S.pages.map((p) => ({ name: p.name, live: p.live, url: p.url, state: p.live ? (p.state && !['ACCEPTED', 'APPROVED', 'READY_FOR_DISTRIBUTION'].includes(p.state) ? `LIVE+${p.state}` : 'APPROVED') : p.state }));
       // Titles Apple counted that match no current page: a page deleted or renamed since, or a test treatment.
       for (const k of pageM.keys()) {
         const [id, name] = k.split('\u0001');
-        if (id === a.id && name !== 'Fiche par défaut' && !known.has(name)) custom.push({ name, live: true, state: 'OTHER', other: treat.has(name) ? `Traitement du test « ${treat.get(name)} »` : 'Page supprimée ou renommée depuis' });
+        if (id === a.id && name !== 'Default product page' && !known.has(name)) custom.push({ name, live: true, state: 'OTHER', other: treat.has(name) ? `Treatment of the test "${treat.get(name)}"` : 'Page deleted or renamed since' });
       }
       for (const p of custom) {
         const m = pageM.get(`${a.id}\u0001${p.name}`) || { impressions: 0, pageViews: 0, downloads: 0 };
@@ -1009,7 +1009,7 @@
         const hidden = !pending && p.live && api && [x.impressions, x.pageViews, x.downloads].some((y) => y == null);
         rows.push({ app: a.name, appId: a.id, name: p.name, state: p.state, url: p.url, ...x,
           conv: x.downloads != null && x.pageViews ? div(x.downloads, x.pageViews) : null,
-          note: p.other || (pending ? pendingNote : hidden ? (seedPart ? 'en partie masqué par Apple (moins de 5 par ligne)' : 'masqué par Apple : moins de 5 par ligne') : null) });
+          note: p.other || (pending ? pendingNote : hidden ? (seedPart ? 'partly hidden by Apple (under 5 per row)' : 'hidden by Apple: under 5 per row') : null) });
       }
     }
     const custom = rows.filter((x) => x.state !== 'DEFAULT');
@@ -1019,47 +1019,47 @@
     const tests = apps.flatMap((a) => (F.store?.[a.id]?.tests || []).map((t) => ({ app: a.name, appId: a.id, ...t })));
     const now = new Date().toISOString();
     kpiStrip($('#kpi-store'), [
-      { label: 'Pages personnalisées en ligne', cur: liveN, format: (v) => `${nf.format(v)} sur ${nf.format(custom.filter((x) => x.state !== 'OTHER').length)}`, note: 'les autres ne sont pas visibles' },
-      { label: 'Impressions des pages personnalisées', cur: cImp, format: fmt.int, note: allImp ? `${pct(div(cImp, allImp))} des impressions de fiche` : 'sur la période' },
-      { label: 'Événements in-app en cours', cur: events.filter((e) => e.state === 'PUBLISHED' && (!e.end || e.end > now) && (!e.start || e.start <= now)).length, format: fmt.int, note: `${nf.format(events.length)} au total` },
-      { label: 'Tests de fiche', cur: tests.filter((t) => ['APPROVED', 'ACCEPTED'].includes(t.state)).length, format: fmt.int, note: `${nf.format(tests.length)} au total` },
+      { label: 'Custom product pages live', cur: liveN, format: (v) => `${nf.format(v)} of ${nf.format(custom.filter((x) => x.state !== 'OTHER').length)}`, note: 'the others are not visible' },
+      { label: 'Custom product page impressions', cur: cImp, format: fmt.int, note: allImp ? `${pct(div(cImp, allImp))} of product page impressions` : 'in the period' },
+      { label: 'In-app events running', cur: events.filter((e) => e.state === 'PUBLISHED' && (!e.end || e.end > now) && (!e.start || e.start <= now)).length, format: fmt.int, note: `${nf.format(events.length)} in total` },
+      { label: 'Product page optimization tests', cur: tests.filter((t) => ['APPROVED', 'ACCEPTED'].includes(t.state)).length, format: fmt.int, note: `${nf.format(tests.length)} in total` },
     ]);
     const cppHint = $('#cpp-hint');
     if (cppHint) cppHint.textContent = [
-      pendingN ? `Apple n’a pas encore publié les chiffres par page de cette période${pendingN < apps.length ? ' pour une partie des apps' : ''} : ils arrivent avec 1 à 2 jours de retard.` : '',
-      partialUntil ? `Chiffres par page jusqu’au ${longDay(partialUntil)} ; Apple publie la suite avec 1 à 2 jours de retard.` : '',
-      apiFrom != null ? `${apiFrom ? `Après le ${longDay(apiFrom)}, les` : 'Les'} pages personnalisées viennent des rapports détaillés d’Apple, qui masquent chaque ligne de moins de 5 (pays, appareil, version d’iOS) : ce sont des minimums, et « — » veut dire qu’Apple n’a rien publié. La fiche par défaut reçoit le reste du trafic de l’app.` : '',
-      pendingN || partialUntil || apiFrom != null ? '' : 'Une page personnalisée ne reçoit du trafic qu’en ligne, avec des mots-clés ou une campagne Apple Ads.',
+      pendingN ? `Apple has not yet published the per-page figures for this period${pendingN < apps.length ? ' for some of the apps' : ''}: they arrive one to two days late.` : '',
+      partialUntil ? `Per-page figures up to ${longDay(partialUntil)}; Apple publishes the rest one to two days later.` : '',
+      apiFrom != null ? `${apiFrom ? `After ${longDay(apiFrom)}, the` : 'The'} custom product pages come from Apple's detailed reports, which hide every row under 5 (country, device, iOS version): these are minimums, and "—" means Apple published nothing. The default product page gets the rest of the app's traffic.` : '',
+      pendingN || partialUntil || apiFrom != null ? '' : 'A custom product page only gets traffic once it is live, through keywords or an Apple Ads campaign.',
     ].filter(Boolean).join(' ');
     table($('#t-cpp'), 'cpp', [
       { key: 'name', label: 'Page', cell: (x) => el('span', {}, el('span', { class: 'name', text: x.name }), el('br'), el('span', { class: 'sub' }, appTag(x.appId), x.note ? `, ${x.note}` : null)), text: (x) => `${x.name} ${x.app} ${x.note || ''}` },
-      { key: 'state', label: 'État', cell: (x) => (x.state === 'OTHER' ? el('span', { class: 'sub', text: 'Hors liste' }) : x.state === 'DEFAULT' ? el('span', { class: 'rate ok', text: 'En ligne' }) : String(x.state).startsWith('LIVE+') ? el('span', {}, el('span', { class: 'rate ok', text: 'En ligne' }), el('br'), el('span', { class: 'sub', text: `nouvelle version : ${(ST_PAGE[x.state.slice(5)] || [x.state.slice(5)])[0].toLowerCase()}` })) : stateCell(ST_PAGE, x.state)) },
+      { key: 'state', label: 'Status', cell: (x) => (x.state === 'OTHER' ? el('span', { class: 'sub', text: 'Not listed' }) : x.state === 'DEFAULT' ? el('span', { class: 'rate ok', text: 'Live' }) : String(x.state).startsWith('LIVE+') ? el('span', {}, el('span', { class: 'rate ok', text: 'Live' }), el('br'), el('span', { class: 'sub', text: `new version: ${(ST_PAGE[x.state.slice(5)] || [x.state.slice(5)])[0].toLowerCase()}` })) : stateCell(ST_PAGE, x.state)) },
       { key: 'impressions', label: 'Impressions', num: true, fmt: fmt.int },
-      { key: 'pageViews', label: 'Vues', num: true, fmt: fmt.int },
-      { key: 'downloads', label: 'Téléch.', num: true, fmt: fmt.int },
-      { key: 'conv', label: 'Vue → téléch.', num: true, fmt: (v) => pct(v), cls: (x) => rateCls(x.conv, 'page') },
+      { key: 'pageViews', label: 'Views', num: true, fmt: fmt.int },
+      { key: 'downloads', label: 'Downloads', num: true, fmt: fmt.int },
+      { key: 'conv', label: 'View → download', num: true, fmt: (v) => pct(v), cls: (x) => rateCls(x.conv, 'page') },
     ], rows, { defaultSort: { key: 'impressions', dir: -1 } });
-    const evImp = (appId) => { let s = 0; for (const [k, v] of typeM) if (k.startsWith(appId + '\u0001') && k.endsWith('Événement in-app')) s += v.impressions; return s; };
+    const evImp = (appId) => { let s = 0; for (const [k, v] of typeM) if (k.startsWith(appId + '\u0001') && k.endsWith('In-app event')) s += v.impressions; return s; };
     table($('#t-events'), 'events', [
-      { key: 'name', label: 'Événement', cell: (x) => el('span', {}, el('span', { class: 'name', text: x.name }), el('br'), el('span', { class: 'sub' }, appTag(x.appId), BADGE[x.badge] || x.badge ? `, ${BADGE[x.badge] || x.badge}` : null)), text: (x) => `${x.name} ${x.app} ${BADGE[x.badge] || x.badge || ''}` },
-      { key: 'state', label: 'État', cell: (x) => stateCell(ST_EVENT, x.end && x.end < now && x.state === 'PUBLISHED' ? 'PAST' : x.state) },
-      { key: 'start', label: 'Du', fmt: shortDate, cls: () => 'nw' },
-      { key: 'end', label: 'Au', fmt: shortDate, cls: () => 'nw' },
-      { key: 'imp', label: 'Impressions événements de l’app', num: true, cell: (x) => document.createTextNode(nf.format(evImp(x.appId))) },
-    ], events, { defaultSort: { key: 'start', dir: -1 }, empty: ['Aucun événement in-app', 'Créez-en un pour un vrai moment de l’app : nouvelle fonction, saison, défi.'] });
+      { key: 'name', label: 'Event', cell: (x) => el('span', {}, el('span', { class: 'name', text: x.name }), el('br'), el('span', { class: 'sub' }, appTag(x.appId), BADGE[x.badge] || x.badge ? `, ${BADGE[x.badge] || x.badge}` : null)), text: (x) => `${x.name} ${x.app} ${BADGE[x.badge] || x.badge || ''}` },
+      { key: 'state', label: 'Status', cell: (x) => stateCell(ST_EVENT, x.end && x.end < now && x.state === 'PUBLISHED' ? 'PAST' : x.state) },
+      { key: 'start', label: 'From', fmt: shortDate, cls: () => 'nw' },
+      { key: 'end', label: 'To', fmt: shortDate, cls: () => 'nw' },
+      { key: 'imp', label: 'In-app event impressions (app)', num: true, cell: (x) => document.createTextNode(nf.format(evImp(x.appId))) },
+    ], events, { defaultSort: { key: 'start', dir: -1 }, empty: ['No in-app events', 'Create one for a real moment in the app: a new feature, a season, a challenge.'] });
     table($('#t-tests'), 'tests', [
-      { key: 'name', label: 'Test', cell: (x) => el('span', {}, el('span', { class: 'name', text: x.name }), el('br'), el('span', { class: 'sub' }, appTag(x.appId), x.treatments?.length ? `, ${x.treatments.length > 1 ? 'traitements' : 'traitement'} : ${x.treatments.join(', ')}` : null)), text: (x) => `${x.name} ${x.app} ${(x.treatments || []).join(' ')}` },
-      { key: 'state', label: 'État', cell: (x) => stateCell(ST_TEST, x.state) },
-      { key: 'traffic', label: 'Trafic testé', num: true, fmt: (v) => (v == null ? '—' : `${v} %`) },
-      { key: 'start', label: 'Début', fmt: shortDate, cls: () => 'nw' },
-      { key: 'end', label: 'Fin prévue', fmt: shortDate, cls: () => 'nw' },
-    ], tests, { defaultSort: { key: 'start', dir: -1 }, empty: ['Aucun test de fiche', 'Testez la première capture quand l’app reçoit assez de visites.'] });
+      { key: 'name', label: 'Test', cell: (x) => el('span', {}, el('span', { class: 'name', text: x.name }), el('br'), el('span', { class: 'sub' }, appTag(x.appId), x.treatments?.length ? `, ${x.treatments.length !== 1 ? 'treatments' : 'treatment'}: ${x.treatments.join(', ')}` : null)), text: (x) => `${x.name} ${x.app} ${(x.treatments || []).join(' ')}` },
+      { key: 'state', label: 'Status', cell: (x) => stateCell(ST_TEST, x.state) },
+      { key: 'traffic', label: 'Traffic tested', num: true, fmt: (v) => (v == null ? '—' : `${v}%`) },
+      { key: 'start', label: 'Start', fmt: shortDate, cls: () => 'nw' },
+      { key: 'end', label: 'Planned end', fmt: shortDate, cls: () => 'nw' },
+    ], tests, { defaultSort: { key: 'start', dir: -1 }, empty: ['No product page optimization tests', 'Test the first screenshot once the app gets enough visits.'] });
   }
 
 
   // ---------- live: RevenueCat events, pushed by the server the second they arrive ----------
-  const LIVE_KIND = { refund: 'Remboursement', trial: 'Essai démarré', subscription: 'Nouvel abonnement', conversion: 'Essai devenu payant', renewal: 'Renouvellement', purchase: 'Achat', cancellation: 'Résiliation', uncancellation: 'Résiliation annulée', expiration: 'Abonnement expiré', billing: 'Problème de paiement' };
-  const LIVE_TOTALS = [['trial', 'Essais'], ['subscription', 'Abonnements'], ['conversion', 'Essais convertis'], ['renewal', 'Renouvellements'], ['cancellation', 'Résiliations'], ['revenue', 'Revenus']];
+  const LIVE_KIND = { refund: 'Refund', trial: 'Trial started', subscription: 'New subscription', conversion: 'Trial converted to paid', renewal: 'Renewal', purchase: 'Purchase', cancellation: 'Cancellation', uncancellation: 'Cancellation reversed', expiration: 'Subscription expired', billing: 'Billing issue' };
+  const LIVE_TOTALS = [['trial', 'Trials'], ['subscription', 'Subscriptions'], ['conversion', 'Paid conversions'], ['renewal', 'Renewals'], ['cancellation', 'Cancellations'], ['revenue', 'Revenue']];
   const MONEY_KINDS = ['subscription', 'conversion', 'renewal', 'purchase', 'refund'];
   const HOUR_KINDS = ['trial', 'subscription', 'conversion', 'renewal', 'purchase'];
   const bundleApp = (b) => F?.apps.find((a) => a.bundleId.split('.').pop() === b);
@@ -1087,7 +1087,7 @@
   const early = (k, make) => { const p = window.__early?.[k]; if (!p) return make(); delete window.__early[k]; return p.then((res) => res || make()); };
   const parisDay = (d) => new Date(d).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
   const parisHour = (d) => Number(new Date(d).toLocaleString('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hour12: false })) % 24;
-  const timeFmt = (d) => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const timeFmt = (d) => new Date(d).toLocaleString('en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   // RevenueCat says which store sold it: PLAY_STORE is Android, everything else (APP_STORE, MAC_APP_STORE, unknown) is Apple.
   const evOs = (x) => (x.store === 'PLAY_STORE' ? 'android' : 'ios');
   const liveEvents = () => (L?.events || []).filter((x) => (!state.app || evApp(x)?.id === state.app) && (!state.os || evOs(x) === state.os));
@@ -1102,7 +1102,7 @@
     el('time', { datetime: x.at, text: timeFmt(x.at) }),
     el('span', { class: 'lf-what' }, appIcon(evApp(x)?.id, 18), el('span', { text: liveWhat(x) })),
     el('span', { class: 'lf-eur', text: x.eur ? eur.format(x.eur) : '' }));
-  const FEED_EMPTY = 'Aucun événement reçu pour l’instant. Le premier achat ou essai apparaîtra ici dans la seconde.';
+  const FEED_EMPTY = 'No events received yet. The first purchase or trial will show up here within a second.';
 
   async function loadLive() {
     try {
@@ -1138,8 +1138,8 @@
     appActivity();
   }
   function setStreamState() {
-    const txt = streamOk ? 'Flux en direct connecté' : 'Flux en direct : reconnexion…';
-    const a = $('#lv-state-text'); if (a) a.textContent = streamOk ? 'Connecté : chaque événement s’affiche à la seconde' : 'Reconnexion au flux en cours…';
+    const txt = streamOk ? 'Live feed connected' : 'Live feed: reconnecting…';
+    const a = $('#lv-state-text'); if (a) a.textContent = streamOk ? 'Connected: every event shows up within a second' : 'Reconnecting to the feed…';
     $('#lv-dot')?.classList.toggle('on', streamOk);
     const s = $('#st-stream'); if (s) { s.textContent = txt; s.classList.toggle('warn', !streamOk); }
     const p = $('#nav-pulse'); if (p) p.hidden = !streamOk;
@@ -1152,7 +1152,7 @@
     const tNow = tally(all.filter((x) => parisDay(x.at) === today));
     // Yesterday up to the same time of day, so the comparison is fair at 10 in the morning too.
     const tPrev = tally(all.filter((x) => parisDay(x.at) === yday && Date.parse(x.at) <= now - 864e5));
-    const k = (label, key, extra = {}) => ({ label, cur: tNow[key] || 0, prev: tPrev[key] || 0, format: key === 'revenue' ? fmt.eur : fmt.int, note: 'vs hier à la même heure', ...extra });
+    const k = (label, key, extra = {}) => ({ label, cur: tNow[key] || 0, prev: tPrev[key] || 0, format: key === 'revenue' ? fmt.eur : fmt.int, note: 'vs yesterday at the same time', ...extra });
     // Downloads: Apple publishes them once a day, so the last published day and the 30 days up to it.
     const last = android() ? (playOpen() ? F.play.statsUntil : null) : F.latestSalesDate;
     const dayBefore = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
@@ -1169,13 +1169,13 @@
       if (!n || d < from30 || d > last || (state.app && r[ci.app] !== state.app)) continue;
       dl.countries.set(r[ci.country], (dl.countries.get(r[ci.country]) || 0) + n);
     }
-    const dlLabel = last ? `Téléch. ${dayFmt(last)}` : 'Téléch. dernier jour';
+    const dlLabel = last ? `Downloads ${dayFmt(last)}` : 'Downloads, last day';
     kpiStrip($('#kpi-live'), [
-      { label: last ? `Téléchargements, ${dayFmt(last)}` : 'Téléchargements', m: 'downloads', cur: dl.last, prev: dl.prev, format: fmt.int, note: 'vs la veille', na: !last },
-      k('Essais démarrés', 'trial'), k('Nouveaux abonnements', 'subscription'), k('Essais devenus payants', 'conversion'),
-      k('Renouvellements', 'renewal'), k('Résiliations', 'cancellation', { goodIsUp: false }), k('Revenus du jour', 'revenue'),
+      { label: last ? `Downloads, ${dayFmt(last)}` : 'Downloads', m: 'downloads', cur: dl.last, prev: dl.prev, format: fmt.int, note: 'vs the day before', na: !last },
+      k('Trials started', 'trial'), k('New subscriptions', 'subscription'), k('Trials converted to paid', 'conversion'),
+      k('Renewals', 'renewal'), k('Cancellations', 'cancellation', { goodIsUp: false }), k('Revenue today', 'revenue'),
     ]);
-    $('#lv-last').textContent = !L ? 'Le flux en direct n’est pas disponible pour le moment.' : all[0] ? `Dernier événement : ${timeFmt(all[0].at)}.` : 'En attente du premier événement.';
+    $('#lv-last').textContent = !L ? 'The live feed is not available right now.' : all[0] ? `Last event: ${timeFmt(all[0].at)}.` : 'Waiting for the first event.';
     $('#lv-feed').replaceChildren(...(all.length ? all.slice(0, 14).map(feedItem) : [el('li', { class: 'empty' }, el('span', { text: FEED_EMPTY }))]));
 
     // Hour by hour, Paris time: today against yesterday.
@@ -1190,31 +1190,31 @@
     const group = (keyFn) => { const m = new Map(); for (const x of all) { const key = keyFn(x); const g = m.get(key) ?? m.set(key, { key, n: 0, t: { revenue: 0 } }).get(key); g.n++; g.t[x.kind] = (g.t[x.kind] || 0) + 1; if (MONEY_KINDS.includes(x.kind)) g.t.revenue += x.eur || 0; } return [...m.values()]; };
     const num = (key, label) => ({ key, label, num: true, fmt: fmt.int });
     const flat = (g) => ({ n: g.n, trial: g.t.trial || 0, paid: (g.t.subscription || 0) + (g.t.conversion || 0) + (g.t.purchase || 0), renewal: g.t.renewal || 0, cancellation: g.t.cancellation || 0, refund: g.t.refund || 0, revenue: g.t.revenue });
-    const none = ['Aucun événement sur 30 jours', 'Les achats et essais apparaissent ici dès que RevenueCat les envoie.'];
+    const none = ['No events in 30 days', 'Purchases and trials show up here as soon as RevenueCat sends them.'];
     const zero = { n: 0, trial: 0, paid: 0, renewal: 0, cancellation: 0, refund: 0, revenue: 0 };
-    const byApp = new Map(group((x) => evApp(x)?.id || '').map((g) => [g.key, { id: g.key || undefined, name: g.key ? appName(g.key) : 'App non reconnue', d30: 0, dLast: 0, ...flat(g) }]));
+    const byApp = new Map(group((x) => evApp(x)?.id || '').map((g) => [g.key, { id: g.key || undefined, name: g.key ? appName(g.key) : 'Unrecognized app', d30: 0, dLast: 0, ...flat(g) }]));
     for (const [id, a] of dl.apps) byApp.set(id, { id, name: appName(id), ...zero, ...byApp.get(id), ...a });
     const byCountry = new Map(group((x) => x.country || '').map((g) => [g.key, { country: g.key, d30: 0, ...flat(g) }]));
     for (const [cc, n] of dl.countries) byCountry.set(cc, { country: cc, ...zero, ...byCountry.get(cc), d30: n });
     table($('#t-lv-apps'), 'lv-apps', [
       { key: 'name', label: 'App', cell: (x) => (x.id ? appLink(x.id) : document.createTextNode(x.name)), text: (x) => x.name },
-      num('dLast', dlLabel), num('d30', 'Téléch. 30 j'),
-      num('trial', 'Essais'), num('paid', 'Nouveaux payants'), num('renewal', 'Renouvellements'), num('cancellation', 'Résiliations'), num('refund', 'Remboursements'),
+      num('dLast', dlLabel), num('d30', 'Downloads 30 d'),
+      num('trial', 'Trials'), num('paid', 'New paying'), num('renewal', 'Renewals'), num('cancellation', 'Cancellations'), num('refund', 'Refunds'),
       { key: 'revenue', label: 'Revenus', num: true, fmt: fmt.eur },
     ], [...byApp.values()], { defaultSort: { key: 'd30', dir: -1 }, pageSize: 10, empty: none });
     table($('#t-lv-countries'), 'lv-countries', [
-      { key: 'country', label: 'Pays', cell: (x) => (x.country ? countryCell(x.country) : document.createTextNode('Inconnu')), text: (x) => (x.country ? `${regionName(x.country)} ${x.country}` : 'Inconnu') },
-      num('d30', 'Téléch. 30 j'), num('n', 'Événements'), num('trial', 'Essais'), num('paid', 'Nouveaux payants'),
+      { key: 'country', label: 'Country', cell: (x) => (x.country ? countryCell(x.country) : document.createTextNode('Unknown')), text: (x) => (x.country ? `${regionName(x.country)} ${x.country}` : 'Unknown') },
+      num('d30', 'Downloads 30 d'), num('n', 'Events'), num('trial', 'Trials'), num('paid', 'New paying'),
       { key: 'revenue', label: 'Revenus', num: true, fmt: fmt.eur },
     ], [...byCountry.values()], { defaultSort: { key: 'd30', dir: -1 }, pageSize: 10, empty: none });
     table($('#t-lv-log'), 'lv-log', [
       { key: 'at', label: 'Date', fmt: (v) => timeFmt(v) },
       { key: 'appName', label: 'App', cell: (x) => (x.appId ? appCell(x.appId) : document.createTextNode(x.appName)), text: (x) => x.appName },
-      { key: 'what', label: 'Événement' },
-      { key: 'country', label: 'Pays', cell: (x) => (x.country ? countryCell(x.country) : document.createTextNode('—')), text: (x) => (x.country ? `${regionName(x.country)} ${x.country}` : '') },
-      { key: 'product', label: 'Produit', fmt: (v) => String(v).split('.').slice(-2).join('.') },
-      { key: 'eur', label: 'Montant', num: true, fmt: (v) => (v ? eur.format(v) : '—') },
-    ], all.map((x) => ({ at: x.at, appId: evApp(x)?.id, appName: evName(x) || 'App non reconnue', what: LIVE_KIND[x.kind] || x.kind, country: x.country || '', product: x.product || '', eur: x.eur })), { defaultSort: { key: 'at', dir: -1 }, pageSize: 25, empty: none });
+      { key: 'what', label: 'Event' },
+      { key: 'country', label: 'Country', cell: (x) => (x.country ? countryCell(x.country) : document.createTextNode('—')), text: (x) => (x.country ? `${regionName(x.country)} ${x.country}` : '') },
+      { key: 'product', label: 'Product', fmt: (v) => String(v).split('.').slice(-2).join('.') },
+      { key: 'eur', label: 'Amount', num: true, fmt: (v) => (v ? eur.format(v) : '—') },
+    ], all.map((x) => ({ at: x.at, appId: evApp(x)?.id, appName: evName(x) || 'Unrecognized app', what: LIVE_KIND[x.kind] || x.kind, country: x.country || '', product: x.product || '', eur: x.eur })), { defaultSort: { key: 'at', dir: -1 }, pageSize: 25, empty: none });
   }
   function hoursChart(host, hours, nowHour) {
     host.replaceChildren();
@@ -1223,18 +1223,18 @@
     const x = d3.scaleBand(hours.map((d) => d.h), [m.l, W - m.r]).padding(0.2);
     const y = d3.scaleLinear([0, max], [H - m.b, m.t]).nice();
     const total = d3.sum(hours, (d) => d.cur);
-    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `Événements par heure aujourd’hui : ${total} au total, comparés à hier`);
+    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `Events per hour today: ${total} in total, compared with yesterday`);
     svg.append('g').attr('class', 'grid').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(3).tickSize(-(W - m.l - m.r)).tickFormat(d3.format('d'))).call((g) => g.select('.domain').remove());
     const bw = x.bandwidth() / 2;
     svg.append('g').selectAll('rect').data(hours).join('rect').attr('x', (d) => x(d.h)).attr('width', bw).attr('y', (d) => y(d.prev)).attr('height', (d) => H - m.b - y(d.prev)).style('fill', 'var(--color-series-2)');
     svg.append('g').selectAll('rect').data(hours.filter((d) => d.h <= nowHour)).join('rect').attr('x', (d) => x(d.h) + bw).attr('width', bw).attr('y', (d) => y(d.cur)).attr('height', (d) => H - m.b - y(d.cur)).style('fill', 'var(--color-series)');
-    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(hours.map((d) => d.h).filter((h) => h % (W < 420 ? 6 : 3) === 0)).tickFormat((h) => `${h} h`).tickSizeOuter(0));
+    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(hours.map((d) => d.h).filter((h) => h % (W < 420 ? 6 : 3) === 0)).tickFormat((h) => `${h}:00`).tickSizeOuter(0));
     // "Now" marker.
     svg.append('line').attr('x1', x(nowHour) + x.bandwidth()).attr('x2', x(nowHour) + x.bandwidth()).attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--color-rule-2)').style('stroke-dasharray', '2 3');
     svg.append('g').selectAll('rect').data(hours).join('rect').attr('x', (d) => x(d.h) - x.step() * 0.1).attr('width', x.step()).attr('y', m.t).attr('height', H - m.t - m.b).style('fill', 'transparent')
       .on('pointermove', (ev, d) => {
         tip.hidden = false;
-        tip.textContent = `${d.h} h – ${d.h + 1} h\nAujourd’hui : ${d.h <= nowHour ? d.cur : 'à venir'}\nHier : ${d.prev}`;
+        tip.textContent = `${d.h}:00 – ${d.h + 1}:00\nToday: ${d.h <= nowHour ? d.cur : 'not yet'}\nYesterday: ${d.prev}`;
         tip.style.left = `${Math.min(ev.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`; tip.style.top = `${ev.clientY - 56}px`;
       })
       .on('pointerleave', () => { tip.hidden = true; });
@@ -1289,15 +1289,15 @@
     if (OFF.has('keywords')) { KW = null; return; }
     try { const res = await fetch('data/keywords.json', { cache: 'no-store' }); KW = res.ok ? await res.json() : null; } catch { KW = null; }
   }
-  const KW_CLS = { Cible: 'rate ok', Possible: 'rate warn', Difficile: 'rate bad', Marque: 'kw-brand', 'À vérifier': 'kw-brand' };
+  const KW_CLS = { Target: 'rate ok', Possible: 'rate warn', Hard: 'rate bad', Brand: 'kw-brand', 'To check': 'kw-brand' };
   const KW_TABS = ['positions', 'viser', 'explorer'];
   const kwTab = () => (KW_TABS.includes(state.tab) ? state.tab : 'positions');
   const kwGo = (tab) => { state.tab = tab === 'positions' ? '' : tab; render(); };
   const kwRows = () => (KW?.rows || []).filter((r) => !state.app || String(r.appId) === String(state.app));
-  const KW_VERDICTS = [['top', 'Cible + Possible', (r) => r.verdict === 'Cible' || r.verdict === 'Possible'], ['Cible', 'Cible'], ['Possible', 'Possible'], ['Difficile', 'Difficile'], ['Marque', 'Marque'], ['À vérifier', 'À vérifier'], ['', 'Tous', () => true]];
-  const KW_LEGEND = [['Cible', 'nom peu pris, première app encore petite'], ['Possible', 'jouable, la place n’est pas vide'], ['Difficile', 'nom saturé ou première app très installée'], ['Marque', 'c’est le nom d’une app'], ['À vérifier', 'contient un mot hors de la niche de l’app : souvent une marque, un organisme ou un lieu']];
+  const KW_VERDICTS = [['top', 'Target + Possible', (r) => r.verdict === 'Target' || r.verdict === 'Possible'], ['Target', 'Target'], ['Possible', 'Possible'], ['Hard', 'Hard'], ['Brand', 'Brand'], ['To check', 'To check'], ['', 'All', () => true]];
+  const KW_LEGEND = [['Target', 'name rarely taken, top app still small'], ['Possible', 'doable, but the spot is not empty'], ['Hard', 'name crowded or top app widely installed'], ['Brand', 'this is the name of an app'], ['To check', 'contains a word outside the app niche: often a brand, an organization or a place']];
   const ccTag = (c) => el('span', { class: 'kw-cc' }, el('span', { class: 'cc-flag', 'aria-hidden': 'true', text: flag(c) }), el('span', { text: regionName(c) }));
-  const verdictTag = (v, unknown) => el('span', { class: `chip ${KW_CLS[v] || ''}`, text: v, title: unknown ? `Mot hors de la niche de l’app : « ${unknown} »` : null });
+  const verdictTag = (v, unknown) => el('span', { class: `chip ${KW_CLS[v] || ''}`, text: v, title: unknown ? `Word outside the app's niche: "${unknown}"` : null });
   // A row of radio buttons in a groove, redrawn with its counts; the focus stays on the picked one.
   function radioBar(host, items, cur, onPick) {
     const had = host.contains(document.activeElement);
@@ -1316,10 +1316,10 @@
     if (OFF.has('keywords')) { RK = null; return; }
     try { const res = await fetch('data/ranks.json', { cache: 'no-store' }); RK = res.ok ? await res.json() : null; } catch { RK = null; }
   }
-  const RK_SRC = { name: 'Nom de l’app', nextName: 'Nom à venir', keyword: 'Mot-clé cible', manual: 'Ajouté à la main' };
+  const RK_SRC = { name: 'App name', nextName: 'Upcoming name', keyword: 'Target keyword', manual: 'Added manually' };
   const rkKey = (r) => `${r.appId}|${r.country}|${r.term}`;
   const rkDepth = () => RK?.depth || 200;
-  const rkText = (v) => (v == null ? '—' : v === 0 ? `hors top ${rkDepth()}` : `n° ${v}`);
+  const rkText = (v) => (v == null ? '—' : v === 0 ? `not in top ${rkDepth()}` : `#${v}`);
   // "Not in the first 200" counts as one place below the last one when two days are compared.
   const rkEff = (v) => (v === 0 ? rkDepth() + 1 : v);
   // First day of the whole record: a term is "new" only when the record is older than the term.
@@ -1347,24 +1347,24 @@
       };
   }
   const rkRows = () => (RK?.rows || []).filter((r) => r.tracked && r.ranks?.length && (!state.app || String(r.appId) === String(state.app))).map(rkRow);
-  const RK_FILTERS = [['all', 'Tous', () => true], ['top10', 'Top 10', (x) => x.cur > 0 && x.cur <= 10], ['mid', '11 à 50', (x) => x.cur > 10 && x.cur <= 50], ['far', 'Au-delà', (x) => x.cur === 0 || x.cur > 50], ['moving', 'En mouvement', (x) => !!x.change]];
+  const RK_FILTERS = [['all', 'All', () => true], ['top10', 'Top 10', (x) => x.cur > 0 && x.cur <= 10], ['mid', '11 to 50', (x) => x.cur > 10 && x.cur <= 50], ['far', 'Beyond 50', (x) => x.cur === 0 || x.cur > 50], ['moving', 'Moving', (x) => !!x.change]];
   // Movement over 7 days: ▲ +3, ▼ −5, entered, left, new, stable.
   function rkMove(x) {
     const tag = (cls, text, label) => el('span', { class: `delta ${cls}`, text, 'aria-label': label, title: label });
-    if (x.isNew) return tag('flat', 'nouveau', 'Suivi depuis moins de 7 jours');
+    if (x.isNew) return tag('flat', 'new', 'Tracked for less than 7 days');
     if (x.change == null || (x.cur === 0 && x.weekAgo === 0)) return document.createTextNode('—');
-    if (x.entered) return tag('up', '▲ entré', `Hors top ${rkDepth()} il y a 7 jours, ${rkText(x.cur)} aujourd’hui`);
-    if (x.left) return tag('down', '▼ sorti', `${rkText(x.weekAgo)} il y a 7 jours, hors top ${rkDepth()} aujourd’hui`);
-    if (x.change === 0) return tag('flat', 'stable', `${rkText(x.cur)}, comme il y a 7 jours`);
-    const n = Math.abs(x.change), s = n > 1 ? 's' : '';
-    return x.change > 0 ? tag('up', `▲ +${nf.format(n)}`, `${nf.format(n)} place${s} gagnée${s} en 7 jours (${rkText(x.weekAgo)} avant)`) : tag('down', `▼ −${nf.format(n)}`, `${nf.format(n)} place${s} perdue${s} en 7 jours (${rkText(x.weekAgo)} avant)`);
+    if (x.entered) return tag('up', '▲ entered', `Not in top ${rkDepth()} 7 days ago, ${rkText(x.cur)} today`);
+    if (x.left) return tag('down', '▼ left', `${rkText(x.weekAgo)} 7 days ago, not in top ${rkDepth()} today`);
+    if (x.change === 0) return tag('flat', 'stable', `${rkText(x.cur)}, same as 7 days ago`);
+    const n = Math.abs(x.change), s = n !== 1 ? 's' : '';
+    return x.change > 0 ? tag('up', `▲ +${nf.format(n)}`, `${nf.format(n)} place${s} gained in 7 days (${rkText(x.weekAgo)} before)`) : tag('down', `▼ −${nf.format(n)}`, `${nf.format(n)} place${s} lost in 7 days (${rkText(x.weekAgo)} before)`);
   }
   // Thirty days of positions in a cell: the best place is at the top, days outside the ranking sit on the bottom line.
   function rkSpark(x) {
     const pts = x.last30, w = 96, h = 24;
     if (!pts.length) return document.createTextNode('—');
     const ranked = pts.filter((p) => p[1] > 0).map((p) => p[1]);
-    const label = ranked.length ? `30 jours : entre ${rkText(Math.min(...ranked))} et ${rkText(Math.max(...ranked))}${ranked.length < pts.length ? `, ${pts.length - ranked.length} jour${pts.length - ranked.length > 1 ? 's' : ''} hors classement` : ''}` : `30 jours : toujours ${rkText(0)}`;
+    const label = ranked.length ? `30 days: between ${rkText(Math.min(...ranked))} and ${rkText(Math.max(...ranked))}${ranked.length < pts.length ? `, ${pts.length - ranked.length} day${pts.length - ranked.length !== 1 ? 's' : ''} unranked` : ''}` : `30 days: ${rkText(0)} every day`;
     const svg = d3.create('svg').attr('viewBox', `0 0 ${w} ${h}`).attr('width', w).attr('height', h).attr('class', 'rk-spark').attr('role', 'img').attr('aria-label', label);
     svg.append('title').text(label);
     const day0 = addDays(x.lastDay, -29), dx = (d) => Math.round((Date.parse(d) - Date.parse(day0)) / 864e5);
@@ -1396,12 +1396,12 @@
     const x = btn && rkRows().find((r) => r.key === rkSel);
     if (!x) return;
     const tr = btn.closest('tr');
-    const close = el('button', { type: 'button', class: 'linkbtn', text: 'Fermer' });
+    const close = el('button', { type: 'button', class: 'linkbtn', text: 'Close' });
     close.addEventListener('click', () => { rkSel = null; rkInline(); btn.focus(); });
     const chart = el('div', { class: 'chart small' }), marks = el('ul', { class: 'markers' });
-    const facts = [['Aujourd’hui', rkText(x.cur)], ['Il y a 7 jours', rkText(x.weekAgo)], ['Meilleure', rkText(x.best)], ['Relevés', `${nf.format(x.ranks.length)} jour${x.ranks.length > 1 ? 's' : ''}`]];
+    const facts = [['Today', rkText(x.cur)], ['7 days ago', rkText(x.weekAgo)], ['Best', rkText(x.best)], ['Checked', `${nf.format(x.ranks.length)} day${x.ranks.length !== 1 ? 's' : ''}`]];
     const box = el('div', { class: 'rk-inline' },
-      el('div', { class: 'rk-detail-h' }, el('h3', {}, `« ${x.term} »`, el('span', { class: 'sub' }, appTag(String(x.appId), x.app), ccTag(x.country))), close),
+      el('div', { class: 'rk-detail-h' }, el('h3', {}, `"${x.term}"`, el('span', { class: 'sub' }, appTag(String(x.appId), x.app), ccTag(x.country))), close),
       el('dl', { class: 'rk-facts' }, facts.map(([l, v]) => el('div', {}, el('dt', { text: l }), el('dd', { text: v })))),
       chart, marks);
     tr.after(el('tr', { class: 'rk-inline-row' }, el('td', { colspan: tr.children.length }, box)));
@@ -1415,29 +1415,29 @@
       bar.hidden = true;
       if (!rkTried) { skelTable(host, 'ranks'); return; }
       tableReset(host, 'ranks'); host.replaceChildren(); const td = el('td');
-      emptyState(td, 'Positions pas encore relevées', 'Le serveur les relève une fois par jour, après les mots-clés. Le premier relevé prend 20 à 30 minutes ; la courbe se construit ensuite jour après jour.');
+      emptyState(td, 'Rankings not checked yet', 'The server checks them once a day, after the keywords. The first check takes 20 to 30 minutes; the chart then builds up day by day.');
       host.append(el('tbody', {}, el('tr', {}, td))); return;
     }
     const n = rows.length, days = new Set((RK.rows || []).flatMap((r) => (r.ranks || []).map((x) => x[0]))).size;
     $('#rk-hint').textContent = n
-      ? `Dernier relevé le ${longDay(RK.lastDay || rows[0].lastDay)}, ${nf.format(days)} jour${days > 1 ? 's' : ''} d’historique.${days < 8 ? ' La comparaison sur 7 jours apparaît après une semaine de relevés.' : ''}`
-      : 'Place de chaque app dans la recherche, pour le terme de son nom et pour ses mots-clés cibles, relevée chaque jour.';
+      ? `Last checked on ${longDay(RK.lastDay || rows[0].lastDay)}, ${nf.format(days)} day${days !== 1 ? 's' : ''} of history.${days < 8 ? ' The 7-day comparison appears after a week of checks.' : ''}`
+      : 'Where each app ranks in search, for the term in its name and for its target keywords, checked every day.';
     if (!RK_FILTERS.some(([k]) => k === rkFilter)) rkFilter = 'all';
     bar.hidden = !n;
     radioBar(bar, RK_FILTERS.map(([k, label, f]) => [k, label, rows.filter(f).length]), rkFilter, (k) => { rkFilter = k; state.page.ranks = 0; render(); });
     const keep = RK_FILTERS.find(([k]) => k === rkFilter)[2];
     table(host, 'ranks', [
-      { key: 'term', label: 'Terme', cell: (x) => el('span', {}, el('button', { type: 'button', class: 'term', 'data-rk': x.key, 'aria-expanded': String(rkSel === x.key), title: 'Voir la courbe', text: x.term }), el('br'), el('span', { class: 'kw-src', text: RK_SRC[x.source] || x.source })), text: (x) => `${x.term} ${RK_SRC[x.source] || ''}` },
+      { key: 'term', label: 'Term', cell: (x) => el('span', {}, el('button', { type: 'button', class: 'term', 'data-rk': x.key, 'aria-expanded': String(rkSel === x.key), title: 'Show chart', text: x.term }), el('br'), el('span', { class: 'kw-src', text: RK_SRC[x.source] || x.source })), text: (x) => `${x.term} ${RK_SRC[x.source] || ''}` },
       { key: 'app', label: 'App', cell: (x) => (appById(x.appId) ? appLink(String(x.appId)) : document.createTextNode(x.app || '—')) },
-      { key: 'countryName', label: 'Pays', cell: (x) => countryCell(x.country) },
-      { key: 'pos', label: 'Position', num: true, cell: (x) => el('span', { class: x.cur > 0 ? 'rk-pos' : 'rk-pos out', text: rkText(x.cur) }), cls: (x) => (x.cur > 0 && x.cur <= 10 ? 'rate ok' : '') },
-      { key: 'change', label: 'Sur 7 jours', num: true, cell: rkMove },
-      { key: 'best', label: 'Meilleure', num: true, fmt: (v) => rkText(v) },
-      { key: 'trend30', label: '30 jours', cell: rkSpark },
-    ], rows.filter(keep).map((x) => ({ ...x, countryName: regionName(x.country) })), { defaultSort: { key: 'pos', dir: 1 }, limit: 400, pageSize: 10, search: true, empty: n ? ['Aucun terme dans ce groupe', 'Choisissez un autre filtre au-dessus du tableau.'] : ['Aucun terme suivi pour cette app', 'Les termes viennent du nom de l’app dans chaque langue et de ses mots-clés cibles.'] });
+      { key: 'countryName', label: 'Country', cell: (x) => countryCell(x.country) },
+      { key: 'pos', label: 'Rank', num: true, cell: (x) => el('span', { class: x.cur > 0 ? 'rk-pos' : 'rk-pos out', text: rkText(x.cur) }), cls: (x) => (x.cur > 0 && x.cur <= 10 ? 'rate ok' : '') },
+      { key: 'change', label: 'Over 7 days', num: true, cell: rkMove },
+      { key: 'best', label: 'Best', num: true, fmt: (v) => rkText(v) },
+      { key: 'trend30', label: '30 days', cell: rkSpark },
+    ], rows.filter(keep).map((x) => ({ ...x, countryName: regionName(x.country) })), { defaultSort: { key: 'pos', dir: 1 }, limit: 400, pageSize: 10, search: true, empty: n ? ['No terms in this group', 'Pick another filter above the table.'] : ['No tracked terms for this app', 'Terms come from the app name in each language and from its target keywords.'] });
     rkInline();
   }
-  // Position over time: n° 1 at the top, "not in the first 200" drawn as hollow dots on the bottom line.
+  // Rank over time: #1 at the top, "not in the first 200" drawn as hollow dots on the bottom line.
   function rankChart(host, r, ms) {
     host.replaceChildren();
     const first = r.ranks[0][0], lastDay = r.ranks[r.ranks.length - 1][0];
@@ -1449,11 +1449,11 @@
     const x = d3.scaleLinear([0, Math.max(1, daysList.length - 1)], [m.l, W - m.r]);
     const y = d3.scaleLinear([1, worst], [m.t, H - m.b - 14]);
     const out = H - m.b; // the "not in the first 200" line
-    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `Position par jour pour « ${r.term} », ${r.app}, ${regionName(r.country)}. Dernière position : ${rkText(r.cur)}.`);
-    // n° 1, the worst position seen, and a few round values that sit clear of both labels.
+    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `Rank by day for "${r.term}", ${r.app}, ${regionName(r.country)}. Latest rank: ${rkText(r.cur)}.`);
+    // #1, the worst rank seen, and a few round values that sit clear of both labels.
     const yt = [...new Set([1, ...y.ticks(3).filter((v) => Number.isInteger(v) && v > 1 + worst * 0.12 && v < worst * 0.85), worst])];
-    svg.append('g').attr('class', 'grid').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues(yt).tickSize(-(W - m.l - m.r)).tickFormat((v) => `n° ${v}`)).call((g) => g.select('.domain').remove());
-    svg.append('text').attr('x', m.l - 9).attr('y', out + 4).attr('text-anchor', 'end').text('hors top');
+    svg.append('g').attr('class', 'grid').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues(yt).tickSize(-(W - m.l - m.r)).tickFormat((v) => `#${v}`)).call((g) => g.select('.domain').remove());
+    svg.append('text').attr('x', m.l - 9).attr('y', out + 4).attr('text-anchor', 'end').text('not in top');
     svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', out).attr('y2', out).style('stroke', 'var(--color-rule-2)');
     const tickN = Math.max(2, Math.min(daysList.length, Math.floor(W / 90)));
     const step = Math.max(1, Math.round((daysList.length - 1) / (tickN - 1)));
@@ -1468,7 +1468,7 @@
         const [px] = d3.pointer(ev);
         const p = pts.reduce((a, b) => (Math.abs(x(b.j) - px) < Math.abs(x(a.j) - px) ? b : a));
         tip.hidden = false;
-        tip.textContent = `${longDay(p.d)} : ${rkText(p.v)}${markerTip(ms, p.d, false)}`;
+        tip.textContent = `${longDay(p.d)}: ${rkText(p.v)}${markerTip(ms, p.d, false)}`;
         tip.style.left = `${Math.min(ev.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`; tip.style.top = `${ev.clientY - 36}px`;
       })
       .on('pointerleave', () => { tip.hidden = true; });
@@ -1484,26 +1484,26 @@
     };
     const wait = (label) => el('div', { class: 'kpi' }, el('span', { class: 'kpi-l', text: label }), el('span', { class: 'skel', style: 'height:30px;width:64px' }), el('span', { class: 'kpi-d' }));
     const toFilter = (k) => () => { rkFilter = k; state.page.ranks = 0; kwGo('positions'); };
-    const labels = ['Termes suivis', 'Dans le top 10', 'De 11 à 50', `Hors top ${rkDepth()}`, 'Sur 7 jours'];
+    const labels = ['Tracked terms', 'In the top 10', 'From 11 to 50', `Not in top ${rkDepth()}`, 'Over 7 days'];
     const tiles = [];
     if (!RK && !rkTried) tiles.push(...labels.map(wait));
-    else if (!RK || !rows.length) tiles.push(...labels.map((l) => tile(l, '—', RK ? 'aucun terme suivi' : 'pas encore relevé', toFilter('all'), 'na')));
+    else if (!RK || !rows.length) tiles.push(...labels.map((l) => tile(l, '—', RK ? 'no tracked terms' : 'not checked yet', toFilter('all'), 'na')));
     else {
       const n = rows.length, c = (f) => rows.filter(f).length;
       const top = c((x) => x.cur > 0 && x.cur <= 10), mid = c((x) => x.cur > 10 && x.cur <= 50), out = c((x) => x.cur === 0), deep = c((x) => x.cur > 50);
       const up = c((x) => x.change > 0), down = c((x) => x.change < 0), compared = rows.some((x) => x.change != null);
       const apps = new Set(rows.map((x) => String(x.appId))).size, ccs = new Set(rows.map((x) => x.country)).size;
       tiles.push(
-        tile(labels[0], nf.format(n), `${nf.format(apps)} app${apps > 1 ? 's' : ''}, ${nf.format(ccs)} pays`, toFilter('all')),
-        tile(labels[1], nf.format(top), `${pct(top / n, 0)} des termes`, toFilter('top10'), top ? 'rate ok' : ''),
-        tile(labels[2], nf.format(mid), 'à portée du top 10', toFilter('mid')),
-        tile(labels[3], nf.format(out), deep ? `et ${nf.format(deep)} entre 51 et ${rkDepth()}` : 'non classés', toFilter('far')),
-        tile(labels[4], compared ? [el('span', { class: 'rate ok', text: `▲ ${nf.format(up)}` }), ' ', el('span', { class: 'rate bad', text: `▼ ${nf.format(down)}` })] : '—', compared ? 'termes en hausse, en baisse' : 'après 7 jours de relevés', toFilter('moving'), compared ? 'kw-updown' : 'na'));
+        tile(labels[0], nf.format(n), `${nf.format(apps)} app${apps !== 1 ? 's' : ''}, ${nf.format(ccs)} ${ccs !== 1 ? 'countries' : 'country'}`, toFilter('all')),
+        tile(labels[1], nf.format(top), `${pct(top / n, 0)} of terms`, toFilter('top10'), top ? 'rate ok' : ''),
+        tile(labels[2], nf.format(mid), 'within reach of the top 10', toFilter('mid')),
+        tile(labels[3], nf.format(out), deep ? `and ${nf.format(deep)} between 51 and ${rkDepth()}` : 'unranked', toFilter('far')),
+        tile(labels[4], compared ? [el('span', { class: 'rate ok', text: `▲ ${nf.format(up)}` }), ' ', el('span', { class: 'rate bad', text: `▼ ${nf.format(down)}` })] : '—', compared ? 'terms up, down' : 'after 7 days of checks', toFilter('moving'), compared ? 'kw-updown' : 'na'));
     }
-    const toTargets = () => { kwVerdict = 'Cible'; state.page.keywords = 0; state.sort.keywords = { key: 'rankSort', dir: -1 }; kwGo('viser'); };
-    if (!KW && !kwTried) tiles.push(wait('Cibles à prendre'));
-    else if (!KW) tiles.push(tile('Cibles à prendre', '—', 'pas encore calculé', toTargets, 'na'));
-    else { const free = kwRows().filter((r) => r.verdict === 'Cible' && r.ourRank == null).length; tiles.push(tile('Cibles à prendre', nf.format(free), 'verdict Cible, pas encore classé', toTargets)); }
+    const toTargets = () => { kwVerdict = 'Target'; state.page.keywords = 0; state.sort.keywords = { key: 'rankSort', dir: -1 }; kwGo('viser'); };
+    if (!KW && !kwTried) tiles.push(wait('Open targets'));
+    else if (!KW) tiles.push(tile('Open targets', '—', 'not computed yet', toTargets, 'na'));
+    else { const free = kwRows().filter((r) => r.verdict === 'Target' && r.ourRank == null).length; tiles.push(tile('Open targets', nf.format(free), 'Target verdict, not ranked yet', toTargets)); }
     host.replaceChildren(...tiles);
   }
   // What should I do: at most three lines, each with the action that follows.
@@ -1513,13 +1513,13 @@
     const who = (x) => el('span', { class: 'kw-who' }, appTag(String(x.appId), x.app), ccTag(x.country));
     const first = (list, better) => list.reduce((a, b) => (a && !better(b, a) ? a : b), null);
     const drop = first(rows.filter((x) => x.change < 0), (b, a) => b.change < a.change);
-    if (drop) items.push(['high', 'Baisse', `« ${drop.term} »`, who(drop), `${rkText(drop.weekAgo)} il y a 7 jours, ${rkText(drop.cur)} aujourd’hui.`, act('Voir la courbe', () => rkShow(drop.key, 'moving', { key: 'change', dir: 1 }))]);
+    if (drop) items.push(['high', 'Drop', `"${drop.term}"`, who(drop), `${rkText(drop.weekAgo)} 7 days ago, ${rkText(drop.cur)} today.`, act('Show chart', () => rkShow(drop.key, 'moving', { key: 'change', dir: 1 }))]);
     const near = first(rows.filter((x) => x.cur > 10 && x.cur <= 20), (b, a) => b.cur < a.cur);
-    if (near) items.push(['medium', 'Près du top 10', `« ${near.term} »`, who(near), `${rkText(near.cur)} : à ${nf.format(near.cur - 10)} place${near.cur - 10 > 1 ? 's' : ''} de la première page de résultats.`, act('Voir la courbe', () => rkShow(near.key, 'mid', { key: 'pos', dir: 1 }))]);
-    const free = first(kwRows().filter((r) => r.verdict === 'Cible' && r.ourRank == null), (b, a) => b.popularity > a.popularity);
-    if (free) items.push(['good', 'Cible libre', `« ${free.term} »`, who(free), `Popularité ${nf.format(free.popularity)} sur 100, ${nf.format(free.startsWith)} nom${free.startsWith > 1 ? 's' : ''} sur ce terme, et vous n’y êtes pas classé.`, act('Explorer', () => kwsOpen(free.term, free.country, String(free.appId)))]);
+    if (near) items.push(['medium', 'Near the top 10', `"${near.term}"`, who(near), `${rkText(near.cur)}: ${nf.format(near.cur - 10)} place${near.cur - 10 !== 1 ? 's' : ''} from the first page of results.`, act('Show chart', () => rkShow(near.key, 'mid', { key: 'pos', dir: 1 }))]);
+    const free = first(kwRows().filter((r) => r.verdict === 'Target' && r.ourRank == null), (b, a) => b.popularity > a.popularity);
+    if (free) items.push(['good', 'Open target', `"${free.term}"`, who(free), `Popularity ${nf.format(free.popularity)} out of 100, ${nf.format(free.startsWith)} name${free.startsWith !== 1 ? 's' : ''} on this term, and you are not ranked for it.`, act('Explore', () => kwsOpen(free.term, free.country, String(free.appId)))]);
     const rise = items.length < 3 ? first(rows.filter((x) => x.change > 0), (b, a) => b.change > a.change) : null;
-    if (rise) items.splice(drop ? 1 : 0, 0, ['good', 'Hausse', `« ${rise.term} »`, who(rise), `${rkText(rise.weekAgo)} il y a 7 jours, ${rkText(rise.cur)} aujourd’hui.`, act('Voir la courbe', () => rkShow(rise.key, 'moving', { key: 'change', dir: -1 }))]);
+    if (rise) items.splice(drop ? 1 : 0, 0, ['good', 'Rise', `"${rise.term}"`, who(rise), `${rkText(rise.weekAgo)} 7 days ago, ${rkText(rise.cur)} today.`, act('Show chart', () => rkShow(rise.key, 'moving', { key: 'change', dir: -1 }))]);
     box.hidden = !items.length;
     $('#kw-next').replaceChildren(...items.map(([lvl, tag, term, whoEl, text, btn]) => el('li', {}, el('span', { class: `prio ${lvl}`, text: tag }), el('span', { class: 'kw-next-t' }, el('strong', { text: term }), whoEl, el('span', { class: 'kw-next-d', text })), btn)));
   }
@@ -1530,7 +1530,7 @@
       tools.hidden = legend.hidden = true;
       if (!kwTried) { skelTable(host, 'keywords'); return; }
       tableReset(host, 'keywords'); host.replaceChildren(); const td = el('td');
-      emptyState(td, 'Mots-clés pas encore calculés', 'Le serveur les calcule une fois par jour quand la clé Apple Ads est configurée. La première passe prend environ 30 minutes.');
+      emptyState(td, 'Keywords not computed yet', 'The server computes them once a day when the Apple Ads key is set up. The first pass takes about 30 minutes.');
       host.append(el('tbody', {}, el('tr', {}, td))); return;
     }
     tools.hidden = legend.hidden = false;
@@ -1538,25 +1538,25 @@
     const countries = [...new Set((KW.rows || []).map((r) => r.country))].sort((a, b) => regionName(a).localeCompare(regionName(b)));
     if (csel.options.length !== countries.length + 1) {
       const keep = csel.value;
-      csel.replaceChildren(el('option', { value: '', text: 'Tous les pays' }), ...countries.map((c) => el('option', { value: c, text: `${flag(c)} ${regionName(c)}` })));
+      csel.replaceChildren(el('option', { value: '', text: 'All countries' }), ...countries.map((c) => el('option', { value: c, text: `${flag(c)} ${regionName(c)}` })));
       csel.value = countries.includes(keep) ? keep : '';
     }
-    if (KW.week) $('#kw-hint').textContent = `Recherches les plus fréquentes de l’App Store (Apple Ads), semaine du ${longDay(KW.week.start)} au ${longDay(KW.week.end)}, dans la niche de chaque app.`;
+    if (KW.week) $('#kw-hint').textContent = `Most frequent App Store searches (Apple Ads), week of ${longDay(KW.week.start)} to ${longDay(KW.week.end)}, in each app's niche.`;
     const inCountry = all.filter((r) => !csel.value || r.country === csel.value);
     const test = (k) => KW_VERDICTS.find(([v]) => v === k)?.[2] || ((r) => r.verdict === k);
     radioBar($('#kw-verdict-bar'), KW_VERDICTS.map(([k, label]) => [k, label, inCountry.filter(test(k)).length]), kwVerdict, (k) => { kwVerdict = k; state.page.keywords = 0; render(); });
     if (!legend.childElementCount) legend.replaceChildren(...KW_LEGEND.map(([v, text]) => el('li', {}, verdictTag(v), el('span', { text }))));
     const genre = (x) => GENRE_FR[x.genre] || x.genre || '';
     table(host, 'keywords', [
-      { key: 'term', label: 'Terme', cell: (x) => el('span', {}, el('span', { class: 'name', text: x.term }), el('br'), el('span', { class: 'sub', title: 'Catégorie Apple Ads et rang du terme dans cette catégorie', text: [genre(x), x.rankInGenre ? `n° ${nf.format(x.rankInGenre)}` : ''].filter(Boolean).join(' · ') })), text: (x) => `${x.term} ${genre(x)}` },
-      { key: 'app', label: 'App et pays', cell: (x) => (appById(x.appId) ? appLink(String(x.appId), ccLabel(x.country)) : countryCell(x.country, x.app)), text: (x) => `${x.app} ${x.countryName}` },
-      { key: 'popularity', label: 'Popularité /100', num: true, cell: (x) => popCell(x.popularity) },
-      { key: 'startsWith', label: 'Noms pris', num: true, fmt: (v) => nf.format(v) },
-      { key: 'top1Ratings', label: 'Notes de la n° 1', num: true, cell: (x) => el('span', {}, x.top1Ratings == null ? '—' : nf.format(x.top1Ratings), x.top1Name ? [el('br'), el('span', { class: 'sub kw-top1', title: x.top1Name, text: x.top1Name })] : null), text: (x) => x.top1Name || '' },
-      { key: 'rankSort', label: 'Notre position', num: true, cell: (x) => el('span', { class: x.ourRank == null ? 'rk-pos out' : 'rk-pos', text: x.ourRank == null ? 'hors top 25' : `n° ${x.ourRank}` }), cls: (x) => (x.ourRank != null && x.ourRank <= 10 ? 'rate ok' : '') },
+      { key: 'term', label: 'Term', cell: (x) => el('span', {}, el('span', { class: 'name', text: x.term }), el('br'), el('span', { class: 'sub', title: 'Apple Ads category and rank of the term in that category', text: [genre(x), x.rankInGenre ? `#${nf.format(x.rankInGenre)}` : ''].filter(Boolean).join(' · ') })), text: (x) => `${x.term} ${genre(x)}` },
+      { key: 'app', label: 'App and country', cell: (x) => (appById(x.appId) ? appLink(String(x.appId), ccLabel(x.country)) : countryCell(x.country, x.app)), text: (x) => `${x.app} ${x.countryName}` },
+      { key: 'popularity', label: 'Popularity /100', num: true, cell: (x) => popCell(x.popularity) },
+      { key: 'startsWith', label: 'Names taken', num: true, fmt: (v) => nf.format(v) },
+      { key: 'top1Ratings', label: 'Ratings of #1', num: true, cell: (x) => el('span', {}, x.top1Ratings == null ? '—' : nf.format(x.top1Ratings), x.top1Name ? [el('br'), el('span', { class: 'sub kw-top1', title: x.top1Name, text: x.top1Name })] : null), text: (x) => x.top1Name || '' },
+      { key: 'rankSort', label: 'Your rank', num: true, cell: (x) => el('span', { class: x.ourRank == null ? 'rk-pos out' : 'rk-pos', text: x.ourRank == null ? 'not in top 25' : `#${x.ourRank}` }), cls: (x) => (x.ourRank != null && x.ourRank <= 10 ? 'rate ok' : '') },
       { key: 'verdict', label: 'Verdict', cell: (x) => verdictTag(x.verdict, x.unknown) },
-      { key: 'live', label: 'En direct', cell: (x) => { const b = el('button', { type: 'button', class: 'btn kw-act', text: 'Explorer', 'aria-label': `Explorer « ${x.term} », ${regionName(x.country)}` }); b.addEventListener('click', () => kwsOpen(x.term, x.country, String(x.appId))); return b; } },
-    ], inCountry.filter(test(kwVerdict)).map((x) => ({ ...x, countryName: regionName(x.country), rankSort: x.ourRank ?? 999 })), { defaultSort: { key: 'popularity', dir: -1 }, limit: 300, pageSize: 10, search: true, empty: ['Aucun terme pour ce filtre', 'Essayez un autre verdict, un autre pays ou une autre app. Seules les 500 recherches les plus fréquentes de chaque catégorie sont connues.'] });
+      { key: 'live', label: 'Live', cell: (x) => { const b = el('button', { type: 'button', class: 'btn kw-act', text: 'Explore', 'aria-label': `Explore "${x.term}", ${regionName(x.country)}` }); b.addEventListener('click', () => kwsOpen(x.term, x.country, String(x.appId))); return b; } },
+    ], inCountry.filter(test(kwVerdict)).map((x) => ({ ...x, countryName: regionName(x.country), rankSort: x.ourRank ?? 999 })), { defaultSort: { key: 'popularity', dir: -1 }, limit: 300, pageSize: 10, search: true, empty: ['No terms for this filter', 'Try another verdict, country or app. Only the 500 most frequent searches in each category are known.'] });
   }
   function kwSetup() {
     if (kwSetup.done) return;
@@ -1597,7 +1597,7 @@
     if (open) { $(pop).hidden = false; $(btn).setAttribute('aria-expanded', 'true'); onOpen?.(); }
   }
   function drawAppPicker() {
-    $('#f-app-val').replaceChildren(...(state.app ? [appIcon(state.app, 20), el('span', { text: appName(state.app) })] : [el('span', { text: 'Toutes les apps' })]));
+    $('#f-app-val').replaceChildren(...(state.app ? [appIcon(state.app, 20), el('span', { text: appName(state.app) })] : [el('span', { text: 'All apps' })]));
     const q = $('#app-q').value.trim().toLowerCase();
     const apps = [...F.apps].sort((a, b) => a.name.localeCompare(b.name)).filter((a) => !q || `${a.name} ${a.storeName || ''}`.toLowerCase().includes(q));
     // The way back to every app, next to the name: shown only when an app is chosen.
@@ -1609,9 +1609,9 @@
       return b;
     };
     $('#app-list').replaceChildren(
-      ...([item('', [el('span', { class: 'app-ic app-ic-all', 'aria-hidden': 'true', text: '∑' }), el('span', { class: 'pop-name', text: 'Toutes les apps' })])]),
-      ...apps.map((a) => item(a.id, [appIcon(a.id, 24), el('span', { class: 'pop-name' }, a.name, el('span', { class: 'sub', text: a.icon ? a.model : `${a.model}, pas encore en ligne` }))])),
-      ...(apps.length ? [] : [el('p', { class: 'hint', text: 'Aucune app ne correspond.' })]));
+      ...([item('', [el('span', { class: 'app-ic app-ic-all', 'aria-hidden': 'true', text: '∑' }), el('span', { class: 'pop-name', text: 'All apps' })])]),
+      ...apps.map((a) => item(a.id, [appIcon(a.id, 24), el('span', { class: 'pop-name' }, a.name, el('span', { class: 'sub', text: a.icon ? a.model : `${a.model}, not live yet` }))])),
+      ...(apps.length ? [] : [el('p', { class: 'hint', text: 'No app matches.' })]));
   }
   // Choose an app (or all of them, id '') from the header. On an app's own page, "all" means the list of apps.
   function pickApp(id) {
@@ -1632,13 +1632,13 @@
     if (!$('#range-pop').contains(document.activeElement) || $('#range-pop').hidden) {
       $('#r-from').value = r.start; $('#r-to').value = r.end; $('#r-day').value = r.start === r.end ? r.start : '';
     }
-    $('#r-hint').textContent = `Données du ${longDay(first)} au ${longDay(last)}. La période est comparée à la même durée juste avant.`;
+    $('#r-hint').textContent = `Data from ${longDay(first)} to ${longDay(last)}. The period is compared with the same length of time just before.`;
   }
   function applyDates(from, to) {
     const { first, last } = bounds();
-    if (!isDay(from) || !isDay(to)) { $('#r-hint').textContent = 'Choisissez deux dates.'; return; }
+    if (!isDay(from) || !isDay(to)) { $('#r-hint').textContent = 'Pick two dates.'; return; }
     if (from > to) [from, to] = [to, from];
-    if (to < first || from > last) { $('#r-hint').textContent = `Aucune donnée sur ces dates : les données vont du ${longDay(first)} au ${longDay(last)}.`; return; }
+    if (to < first || from > last) { $('#r-hint').textContent = `No data for these dates: data runs from ${longDay(first)} to ${longDay(last)}.`; return; }
     state.preset = ''; state.from = from < first ? first : from; state.to = to > last ? last : to;
     resetPages(); closePops(); $('#f-range-btn').focus(); render();
   }
@@ -1652,7 +1652,7 @@
   // Answers are kept for the session (KWS.cache), so coming back to a term asks Apple nothing new.
   const KWS = { seq: 0, ready: false, cache: new Map() };
   const KW_COUNTRIES = ['US', 'GB', 'FR', 'DE', 'CA', 'AU', 'ES', 'IT', 'NL', 'JP', 'KR', 'BR', 'MX', 'IN', 'SA', 'AE', 'TR', 'ID'];
-  const GENRE_FR = { BUSINESS: 'Économie', EDUCATION: 'Éducation', ENTERTAINMENT: 'Divertissement', FINANCE: 'Finance', FOOD_DRINK: 'Cuisine', GAMES: 'Jeux', HEALTH_FITNESS: 'Forme et santé', LIFESTYLE: 'Style de vie', NEW_PUBLICATION: 'Presse', PHOTO_VIDEO: 'Photo et vidéo', PRODUCTIVITY_UTILITIES: 'Productivité', SHOPPING: 'Shopping', SOCIAL_NETWORKING: 'Réseaux sociaux', SPORTS: 'Sports', TRAVEL: 'Voyages' };
+  const GENRE_FR = { BUSINESS: 'Business', EDUCATION: 'Education', ENTERTAINMENT: 'Entertainment', FINANCE: 'Finance', FOOD_DRINK: 'Food & Drink', GAMES: 'Games', HEALTH_FITNESS: 'Health & Fitness', LIFESTYLE: 'Lifestyle', NEW_PUBLICATION: 'News', PHOTO_VIDEO: 'Photo & Video', PRODUCTIVITY_UTILITIES: 'Productivity', SHOPPING: 'Shopping', SOCIAL_NETWORKING: 'Social Networking', SPORTS: 'Sports', TRAVEL: 'Travel' };
   const onStore = () => F.apps.filter((a) => a.icon);
   const ccLabel = (c) => `${flag(c)} ${regionName(c)}`.trim();
   function kwsSetup() {
@@ -1675,16 +1675,16 @@
   }
   function kwsIdeasTitle() {
     const sel = $('#kws-app'), key = `${sel.value}|${$('#kws-country').value}`;
-    $('#kws-ideas-h').replaceChildren(...(sel.value ? ['Idées d’Apple pour ', appTag(sel.value), `, ${ccLabel($('#kws-country').value)}`] : ['Idées d’Apple']));
+    $('#kws-ideas-h').replaceChildren(...(sel.value ? ['Ideas from Apple for ', appTag(sel.value), `, ${ccLabel($('#kws-country').value)}`] : ['Ideas from Apple']));
     // The list on screen belongs to another app or country: drop it, so the heading never sits above someone else's rows.
     if (KWS.ideasFor && KWS.ideasFor !== key) { KWS.ideasFor = null; KWS.iseq = (KWS.iseq || 0) + 1; tableReset($('#t-kws-ideas'), 'kws-ideas'); $('#t-kws-ideas').replaceChildren(); }
   }
   async function kwsFetch(what, params) {
     const res = await fetch(`api/kw/${what}?${new URLSearchParams(params)}`, { cache: 'no-store' });
-    if (res.status === 429) throw new Error('Trop de recherches en une minute. Réessayez dans un instant.');
-    if (!res.ok) throw new Error('Apple n’a pas répondu pour cette partie. Réessayez.');
+    if (res.status === 429) throw new Error('Too many searches in one minute. Try again in a moment.');
+    if (!res.ok) throw new Error('Apple did not answer for this part. Try again.');
     const j = await res.json();
-    if (j.unavailable) throw new Error('La clé Apple Ads n’est pas configurée sur le serveur.');
+    if (j.unavailable) throw new Error('The Apple Ads key is not set up on the server.');
     return j;
   }
   // One request per question and per session; a failed one is forgotten, so the next try asks again.
@@ -1700,7 +1700,7 @@
   const failTable = (host, e, id) => { if (id) tableReset(host, id); host.replaceChildren(el('tbody', {}, el('tr', {}, el('td', {}, el('p', { class: 'empty error', text: e.message }))))); };
   const termBtn = (t) => { const b = el('button', { type: 'button', class: 'term', text: t }); b.addEventListener('click', () => kwsRun(t)); return b; };
   const popCell = (v) => (v == null ? document.createTextNode('—') : el('span', { class: 'pop-cell' }, el('span', { text: nf.format(v) }), minibar(v, 100)));
-  const VERDICT_TXT = { Cible: 'Peu de concurrence sur le nom et une première app encore petite.', Possible: 'Jouable, mais la place n’est pas vide.', Difficile: 'Beaucoup d’apps portent déjà ce terme, ou la première est très installée.', Marque: 'C’est le nom d’une app : les gens cherchent celle-là.', Libre: 'Aucune app ne ressort sur ce terme.' };
+  const VERDICT_TXT = { Target: 'Little competition on the name, and the top app is still small.', Possible: 'Doable, but the spot is not empty.', Hard: 'Many apps already carry this term, or the top app is well established.', Brand: 'This is the name of an app: people are looking for that one.', Libre: 'No app shows up for this term.' };
   // Our own apps stand out in the rankings: tinted row, and the icon and name we use everywhere else.
   const oursCols = (cols, isOurs) => cols.map((c) => ({ ...c, cls: (x) => [c.cls ? c.cls(x) : '', isOurs(x) ? 'is-ours' : ''].join(' ').trim() }));
 
@@ -1716,12 +1716,12 @@
     const host = $('#kws-recent'), list = given || kwsRecentList();
     const chip = (x) => { const b = el('button', { type: 'button', class: 'chip-btn', 'aria-label': `${x.term}, ${regionName(x.country)}` }, el('span', { class: 'cc-flag', 'aria-hidden': 'true', text: flag(x.country) }), ` ${x.term}`); b.addEventListener('click', () => kwsOpen(x.term, x.country, x.app)); return b; };
     if (list.length) {
-      const clear = el('button', { type: 'button', class: 'linkbtn', text: 'Effacer' });
+      const clear = el('button', { type: 'button', class: 'linkbtn', text: 'Clear' });
       clear.addEventListener('click', () => { try { localStorage.removeItem(KWS_RECENT); } catch { /* nothing stored */ } kwsRecent([]); $('#kws-q').focus(); });
-      host.replaceChildren(el('span', { class: 'kws-recent-l', text: 'Recherches récentes' }), el('div', { class: 'chips' }, list.map(chip)), clear);
+      host.replaceChildren(el('span', { class: 'kws-recent-l', text: 'Recent searches' }), el('div', { class: 'chips' }, list.map(chip)), clear);
     } else {
-      const seen = new Set(), start = kwRows().filter((r) => r.verdict === 'Cible').sort((a, b) => b.popularity - a.popularity).filter((r) => !seen.has(`${r.term}|${r.country}`) && seen.add(`${r.term}|${r.country}`)).slice(0, 6);
-      host.replaceChildren(...(start.length ? [el('span', { class: 'kws-recent-l', text: 'Pour commencer, vos cibles' }), el('div', { class: 'chips' }, start.map((r) => chip({ term: r.term, country: r.country, app: String(r.appId) })))] : []));
+      const seen = new Set(), start = kwRows().filter((r) => r.verdict === 'Target').sort((a, b) => b.popularity - a.popularity).filter((r) => !seen.has(`${r.term}|${r.country}`) && seen.add(`${r.term}|${r.country}`)).slice(0, 6);
+      host.replaceChildren(...(start.length ? [el('span', { class: 'kws-recent-l', text: 'To start, your targets' }), el('div', { class: 'chips' }, start.map((r) => chip({ term: r.term, country: r.country, app: String(r.appId) })))] : []));
     }
     host.hidden = !host.childElementCount;
   }
@@ -1767,24 +1767,24 @@
       const wait = (label) => el('div', {}, el('dt', { text: label }), el('dd', {}, el('span', { class: 'skel kws-wait' })), el('p', { class: 'sub' }));
       const fail = (label, e) => el('div', {}, el('dt', { text: label }), el('dd', { class: 'na', text: '—' }), el('p', { class: 'sub error', text: e.message }));
       const stats = [];
-      if (parts.popErr) stats.push(fail('Popularité', parts.popErr));
-      else if (parts.pop === undefined) stats.push(wait('Popularité'));
-      else stats.push(slot('Popularité', [el('span', { class: 'kws-pop-n', text: parts.pop == null ? '—' : nf.format(parts.pop) }), parts.pop == null ? null : el('span', { class: 'sub', text: 'sur 100' })], parts.pop == null ? 'Apple ne donne aucune popularité pour ce terme : trop rare, ou inconnu.' : parts.pop <= 5 ? 'Le plancher d’Apple : presque personne ne tape ce terme.' : 'Popularité Apple Ads, dernière semaine.'));
+      if (parts.popErr) stats.push(fail('Popularity', parts.popErr));
+      else if (parts.pop === undefined) stats.push(wait('Popularity'));
+      else stats.push(slot('Popularity', [el('span', { class: 'kws-pop-n', text: parts.pop == null ? '—' : nf.format(parts.pop) }), parts.pop == null ? null : el('span', { class: 'sub', text: 'out of 100' })], parts.pop == null ? 'Apple gives no popularity for this term: too rare, or unknown.' : parts.pop <= 5 ? 'The Apple floor: almost nobody types this term.' : 'Apple Ads popularity, last week.'));
       const c = parts.comp;
-      if (parts.compErr) stats.push(fail('Difficulté', parts.compErr), fail('Verdict sur le nom', parts.compErr), fail('Votre meilleure app', parts.compErr));
-      else if (c === undefined) stats.push(wait('Difficulté'), wait('Verdict sur le nom'), wait('Votre meilleure app'));
+      if (parts.compErr) stats.push(fail('Difficulty', parts.compErr), fail('Name verdict', parts.compErr), fail('Your best app', parts.compErr));
+      else if (c === undefined) stats.push(wait('Difficulty'), wait('Name verdict'), wait('Your best app'));
       else {
         const d = c.difficulty, ours = [...(c.ours || [])].sort((a, b) => a.pos - b.pos);
         stats.push(d
-          ? slot('Difficulté', [el('span', { class: `kws-pop-n ${DIFF_CLS[d.level] || ''}`, text: nf.format(d.score) }), el('span', { class: `chip ${DIFF_CLS[d.level] || ''}`, text: d.level })], 'Sur 100 : 0 = facile. Détail plus bas.')
-          : slot('Difficulté', el('span', { class: 'kws-pop-n', text: '—' }), 'Aucune app classée : le terme est libre.'));
-        stats.push(slot('Verdict sur le nom', el('span', { class: `chip kws-verdict ${KW_CLS[c.verdict] || ''}`, text: c.verdict }), `${VERDICT_TXT[c.verdict] || ''} ${nf.format(c.startsWith)} nom${c.startsWith > 1 ? 's' : ''} sur les 25 premiers commence${c.startsWith > 1 ? 'nt' : ''} par ce terme.`.trim()));
+          ? slot('Difficulty', [el('span', { class: `kws-pop-n ${DIFF_CLS[d.level] || ''}`, text: nf.format(d.score) }), el('span', { class: `chip ${DIFF_CLS[d.level] || ''}`, text: d.level })], 'Out of 100: 0 = easy. Details below.')
+          : slot('Difficulty', el('span', { class: 'kws-pop-n', text: '—' }), 'No ranked apps: the term is free.'));
+        stats.push(slot('Name verdict', el('span', { class: `chip kws-verdict ${KW_CLS[c.verdict] || ''}`, text: c.verdict }), `${VERDICT_TXT[c.verdict] || ''} ${nf.format(c.startsWith)} name${c.startsWith !== 1 ? 's' : ''} in the top 25 start${c.startsWith !== 1 ? '' : 's'} with this term.`.trim()));
         stats.push(ours.length
-          ? slot('Votre meilleure app', [appTag(String(ours[0].id)), el('span', { class: 'kws-pos', text: `n° ${ours[0].pos}` })], ours.length > 1 ? `Aussi : ${ours.slice(1, 4).map((o) => `${appName(o.id)} n° ${o.pos}`).join(', ')}.` : `Sur ${nf.format(c.total)} apps classées.`)
-          : slot('Votre meilleure app', el('span', { class: 'kws-none', text: 'Non classée' }), `Aucune de vos apps dans les ${nf.format(c.total)} premiers résultats.`));
+          ? slot('Your best app', [appTag(String(ours[0].id)), el('span', { class: 'kws-pos', text: `#${ours[0].pos}` })], ours.length > 1 ? `Also: ${ours.slice(1, 4).map((o) => `${appName(o.id)} #${o.pos}`).join(', ')}.` : `Out of ${nf.format(c.total)} ranked apps.`)
+          : slot('Your best app', el('span', { class: 'kws-none', text: 'Not ranked' }), `None of your apps in the top ${nf.format(c.total)} results.`));
       }
       head.replaceChildren(
-        el('div', { class: 'kws-head-t' }, el('p', { class: 'kws-term', text: `« ${term} »` }), el('p', { class: 'sub' }, ccTag(country), app ? [' · vu depuis ', appTag(app)] : null)),
+        el('div', { class: 'kws-head-t' }, el('p', { class: 'kws-term', text: `"${term}"` }), el('p', { class: 'sub' }, ccTag(country), app ? [' · seen from ', appTag(app)] : null)),
         el('dl', { class: 'kws-stats' }, stats));
     };
     drawHead();
@@ -1792,88 +1792,88 @@
     if (app) ask('related', { q: term, country, app }, (j) => {
       parts.pop = j.exact; drawHead();
       table($('#t-kws-related'), 'kws-related', [
-        { key: 'term', label: 'Terme', cell: (x) => termBtn(x.term) },
-        { key: 'popularity', label: 'Popularité /100', num: true, cell: (x) => popCell(x.popularity) },
-      ], j.rows, { defaultSort: { key: 'popularity', dir: -1 }, ...noneYet('Aucune recherche liée', 'Apple Ads ne relie aucun autre terme à celui-ci dans ce pays.') });
+        { key: 'term', label: 'Term', cell: (x) => termBtn(x.term) },
+        { key: 'popularity', label: 'Popularity /100', num: true, cell: (x) => popCell(x.popularity) },
+      ], j.rows, { defaultSort: { key: 'popularity', dir: -1 }, ...noneYet('No related searches', 'Apple Ads links no other term to this one in this country.') });
     }, (e) => { parts.popErr = e; drawHead(); failTable($('#t-kws-related'), e, 'kws-related'); });
-    else { parts.popErr = new Error('Aucune de vos apps n’est en ligne : Apple Ads ne peut pas donner la popularité.'); drawHead(); failTable($('#t-kws-related'), parts.popErr, 'kws-related'); }
+    else { parts.popErr = new Error('None of your apps is live: Apple Ads cannot give the popularity.'); drawHead(); failTable($('#t-kws-related'), parts.popErr, 'kws-related'); }
     ask('popular', { q: term, country }, (j) => {
       table($('#t-kws-popular'), 'kws-popular', [
-        { key: 'term', label: 'Terme', cell: (x) => termBtn(x.term) },
-        { key: 'genreLabel', label: 'Catégorie' },
-        { key: 'rankInGenre', label: 'Rang', num: true, fmt: (v) => `n° ${nf.format(v)}` },
-        { key: 'popularity', label: 'Popularité /100', num: true, cell: (x) => popCell(x.popularity) },
-      ], j.rows.map((x) => ({ ...x, genreLabel: GENRE_FR[x.genre] || x.genre })), { defaultSort: { key: 'popularity', dir: -1 }, ...noneYet('Aucune recherche très populaire ne contient ce terme', 'Seules les 500 recherches les plus fréquentes de chaque catégorie sont classées, sur la dernière semaine complète.') });
+        { key: 'term', label: 'Term', cell: (x) => termBtn(x.term) },
+        { key: 'genreLabel', label: 'Category' },
+        { key: 'rankInGenre', label: 'Rank', num: true, fmt: (v) => `#${nf.format(v)}` },
+        { key: 'popularity', label: 'Popularity /100', num: true, cell: (x) => popCell(x.popularity) },
+      ], j.rows.map((x) => ({ ...x, genreLabel: GENRE_FR[x.genre] || x.genre })), { defaultSort: { key: 'popularity', dir: -1 }, ...noneYet('No very popular search contains this term', 'Only the 500 most frequent searches in each category are ranked, over the last full week.') });
     }, (e) => failTable($('#t-kws-popular'), e, 'kws-popular'));
     ask('hints', { q: term, country }, (j) => {
       hintsBox.replaceChildren(j.supported === false
-        ? el('p', { class: 'sub', text: 'Les suggestions ne sont pas disponibles pour ce pays.' })
+        ? el('p', { class: 'sub', text: 'Suggestions are not available for this country.' })
         : j.rows.length ? el('div', { class: 'chips' }, j.rows.map((t) => { const b = termBtn(t); b.className = 'chip-btn'; return b; }))
-          : el('p', { class: 'sub', text: 'Aucune suggestion : l’App Store ne complète pas ce terme.' }));
+          : el('p', { class: 'sub', text: 'No suggestions: the App Store does not autocomplete this term.' }));
     }, (e) => failIn(hintsBox, e));
     ask('competition', { q: term, country }, (j) => {
       parts.comp = j; drawHead();
       const mine = (x) => !!x.ours && !!appById(x.id);
       table($('#t-kws-comp'), 'kws-comp', oursCols([
-        { key: 'pos', label: 'Position', num: true, fmt: (v) => `n° ${v}` },
-        { key: 'name', label: 'App', cell: (x) => (mine(x) ? appLink(String(x.id), 'Votre app') : el('span', { class: 'app-cell' }, x.icon ? el('img', { class: 'app-ic', src: x.icon, alt: '', width: 22, height: 22, loading: 'lazy', referrerpolicy: 'no-referrer' }) : null, el('span', {}, el('span', { class: 'name', text: x.name }), el('br'), el('span', { class: 'sub', text: x.ours ? 'Votre app' : x.seller || '' })))), text: (x) => `${x.name} ${x.ours ? 'Votre app' : x.seller || ''}` },
-        { key: 'ratings', label: 'Notes', num: true, fmt: fmt.int },
-        { key: 'rating', label: 'Moyenne', num: true, fmt: (v) => nf1.format(v) },
-        { key: 'updated', label: 'Mise à jour', fmt: (v) => shortDate(v) },
-        { key: 'title', label: 'Terme dans le nom', fmt: (v) => TITLE_FR[v] || '—', cls: (x) => (x.title ? 'rate warn' : '') },
-      ], (x) => x.ours), j.list || j.top, { defaultSort: { key: 'pos', dir: 1 }, search: true, limit: 200, empty: ['Aucune app classée', 'L’App Store ne renvoie aucun résultat pour ce terme dans ce pays.'] });
+        { key: 'pos', label: 'Rank', num: true, fmt: (v) => `#${v}` },
+        { key: 'name', label: 'App', cell: (x) => (mine(x) ? appLink(String(x.id), 'Your app') : el('span', { class: 'app-cell' }, x.icon ? el('img', { class: 'app-ic', src: x.icon, alt: '', width: 22, height: 22, loading: 'lazy', referrerpolicy: 'no-referrer' }) : null, el('span', {}, el('span', { class: 'name', text: x.name }), el('br'), el('span', { class: 'sub', text: x.ours ? 'Your app' : x.seller || '' })))), text: (x) => `${x.name} ${x.ours ? 'Your app' : x.seller || ''}` },
+        { key: 'ratings', label: 'Ratings', num: true, fmt: fmt.int },
+        { key: 'rating', label: 'Average', num: true, fmt: (v) => nf1.format(v) },
+        { key: 'updated', label: 'Updated', fmt: (v) => shortDate(v) },
+        { key: 'title', label: 'Term in name', fmt: (v) => TITLE_FR[v] || '—', cls: (x) => (x.title ? 'rate warn' : '') },
+      ], (x) => x.ours), j.list || j.top, { defaultSort: { key: 'pos', dir: 1 }, search: true, limit: 200, empty: ['No ranked apps', 'The App Store returns no results for this term in this country.'] });
       kwsDifficulty(j.difficulty);
       // Asked after the ranking: that lookup is what records today's first ten.
       ask('history', { q: term, country }, (h) => kwsHistory(h, j.ours), (e) => { $('#kws-hist-note').textContent = e.message; failTable($('#t-kws-hist'), e, 'kws-hist'); });
     }, (e) => { parts.compErr = e; drawHead(); failTable($('#t-kws-comp'), e, 'kws-comp'); failIn($('#kws-diff'), e); failTable($('#t-kws-hist'), e, 'kws-hist'); });
   }
-  const TITLE_FR = { start: 'Au début', in: 'Dans le nom' };
+  const TITLE_FR = { start: 'At the start', in: 'In the name' };
   const DIFF_CLS = { Facile: 'rate ok', Moyenne: 'rate warn', Élevée: 'rate bad' };
-  const levelOf = (v) => (v < 35 ? 'Faible' : v < 65 ? 'Moyen' : 'Élevé');
+  const levelOf = (v) => (v < 35 ? 'Low' : v < 65 ? 'Medium' : 'High');
   // Why the term is hard: the overall score, its four parts, and the figures behind them.
   function kwsDifficulty(d) {
     const host = $('#kws-diff');
-    if (!d) { host.replaceChildren(el('p', { class: 'empty', text: 'Aucune app classée : rien à analyser, le terme est libre.' })); return; }
+    if (!d) { host.replaceChildren(el('p', { class: 'empty', text: 'No ranked apps: nothing to analyze, the term is free.' })); return; }
     const rows = [
-      ['ratings', 'Elles ont beaucoup de notes', `médiane : ${nf.format(d.medianRatings)} notes`],
-      ['title', 'Elles mettent le terme dans leur nom', `${nf.format(d.titled)} sur ${nf.format(d.analyzed)}, dont ${nf.format(d.startsWith)} au début`],
-      ['rating', 'Elles sont bien notées', d.avgRating == null ? 'pas assez de notes pour une moyenne' : `moyenne : ${nf1.format(d.avgRating)} sur 5`],
-      ['freshness', 'Elles sont mises à jour souvent', `${nf.format(d.fresh)} sur ${nf.format(d.dated)} depuis 90 jours`],
+      ['ratings', 'They have many ratings', `median: ${nf.format(d.medianRatings)} ratings`],
+      ['title', 'They put the term in their name', `${nf.format(d.titled)} of ${nf.format(d.analyzed)}, ${nf.format(d.startsWith)} of them at the start`],
+      ['rating', 'They are well rated', d.avgRating == null ? 'not enough ratings for an average' : `average: ${nf1.format(d.avgRating)} out of 5`],
+      ['freshness', 'They are updated often', `${nf.format(d.fresh)} of ${nf.format(d.dated)} in the last 90 days`],
     ];
     const weak = d.weak
-      ? `n° ${d.weak.pos}, ${d.weak.name} : ${d.weak.why === 'ratings' ? `${nf.format(d.weak.ratings)} note${d.weak.ratings > 1 ? 's' : ''} seulement` : `pas de mise à jour depuis le ${shortDate(d.weak.updated)}`}`
-      : 'aucun : les dix premières ont au moins 500 notes et une mise à jour de moins d’un an';
+      ? `#${d.weak.pos}, ${d.weak.name}: ${d.weak.why === 'ratings' ? `only ${nf.format(d.weak.ratings)} rating${d.weak.ratings !== 1 ? 's' : ''}` : `no update since ${shortDate(d.weak.updated)}`}`
+      : 'none: the top ten all have at least 500 ratings and an update less than a year old';
     host.replaceChildren(
       el('div', { class: 'kws-diff-score' },
         el('span', { class: `kws-pop-n ${DIFF_CLS[d.level] || ''}`, text: nf.format(d.score) }),
-        el('span', {}, el('span', { class: `chip ${DIFF_CLS[d.level] || ''}`, text: `Difficulté ${d.level.toLowerCase()}` }), el('br'), el('span', { class: 'sub', text: 'sur 100, 0 = facile' }))),
+        el('span', {}, el('span', { class: `chip ${DIFF_CLS[d.level] || ''}`, text: `Difficulty: ${d.level.toLowerCase()}` }), el('br'), el('span', { class: 'sub', text: 'out of 100, 0 = easy' }))),
       el('ul', { class: 'kws-diff-rows' }, rows.map(([k, label, detail]) => {
         const v = d.scores[k];
         return el('li', {},
           el('span', { class: 'kws-diff-l', text: label }),
           el('span', { class: 'sub', text: detail }),
-          el('span', { class: 'kws-diff-bar', role: 'img', 'aria-label': `${levelOf(v)}, ${v} sur 100` }, Object.assign(el('i', { class: v < 35 ? 'lo' : v < 65 ? 'mid' : 'hi' }), { style: `width:${Math.max(3, v)}%` })),
+          el('span', { class: 'kws-diff-bar', role: 'img', 'aria-label': `${levelOf(v)}, ${v} out of 100` }, Object.assign(el('i', { class: v < 35 ? 'lo' : v < 65 ? 'mid' : 'hi' }), { style: `width:${Math.max(3, v)}%` })),
           el('span', { class: 'kws-diff-v', text: `${levelOf(v)} · ${nf.format(v)}` }));
       })),
-      el('p', { class: 'sub' }, el('strong', { text: 'Point faible du top 10 : ' }), weak));
+      el('p', { class: 'sub' }, el('strong', { text: 'Weak spot in the top 10: ' }), weak));
   }
   // Who entered and who left the first ten over the measured days.
   function kwsHistory(h, ours) {
     const note = $('#kws-hist-note'), stats = $('#kws-hist-stats'), mine = new Set((ours || []).map((o) => String(o.id)));
-    if (!h.days) { note.textContent = 'Pas encore de relevé pour ce terme.'; stats.replaceChildren(); tableReset($('#t-kws-hist'), 'kws-hist'); $('#t-kws-hist').replaceChildren(); return; }
+    if (!h.days) { note.textContent = 'No snapshot yet for this term.'; stats.replaceChildren(); tableReset($('#t-kws-hist'), 'kws-hist'); $('#t-kws-hist').replaceChildren(); return; }
     note.textContent = h.days === 1
-      ? `Premier relevé aujourd’hui. ${h.tracked ? 'Ce terme est suivi : un relevé par jour.' : 'Ce terme n’est pas suivi : un relevé s’ajoute chaque jour où vous le cherchez.'} Entrées et sorties apparaissent à partir du deuxième relevé.`
-      : `Relevés du ${dayFmt(h.first)} au ${dayFmt(h.last)} (${nf.format(h.days)} jours mesurés). ${h.tracked ? 'Terme suivi : un relevé par jour.' : 'Terme non suivi : un relevé par jour de recherche.'}`;
-    stats.replaceChildren(...[['Jours mesurés', nf.format(h.days)], ['Entrées', nf.format(h.entries)], ['Sorties', nf.format(h.exits)], ['Changements de n° 1', nf.format(h.leaderChanges)], ['Stabilité du n° 1', h.leaderShare == null ? '—' : `${nf.format(h.leaderShare)} %`]]
+      ? `First snapshot today. ${h.tracked ? 'This term is tracked: one snapshot per day.' : 'This term is not tracked: a snapshot is added each day you search for it.'} Entries and exits show up from the second snapshot.`
+      : `Snapshots from ${dayFmt(h.first)} to ${dayFmt(h.last)} (${nf.format(h.days)} days measured). ${h.tracked ? 'Tracked term: one snapshot per day.' : 'Untracked term: one snapshot per day you search.'}`;
+    stats.replaceChildren(...[['Days measured', nf.format(h.days)], ['Entries', nf.format(h.entries)], ['Exits', nf.format(h.exits)], ['Changes at #1', nf.format(h.leaderChanges)], ['#1 stability', h.leaderShare == null ? '—' : `${nf.format(h.leaderShare)}%`]]
       .map(([l, v]) => el('div', {}, el('dt', { text: l }), el('dd', {}, el('span', { text: v })))));
     const isMine = (x) => mine.has(String(x.id));
     table($('#t-kws-hist'), 'kws-hist', oursCols([
-      { key: 'name', label: 'App', cell: (x) => (isMine(x) && appById(x.id) ? appLink(String(x.id), 'Votre app') : el('span', {}, el('span', { class: 'name', text: x.name }), isMine(x) ? [el('br'), el('span', { class: 'sub', text: 'Votre app' })] : null)) },
-      { key: 'posN', label: 'Dernier relevé', num: true, fmt: (_, x) => (x.pos ? `n° ${x.pos}` : 'sortie'), cls: (x) => (x.pos ? '' : 'rate bad') },
-      { key: 'best', label: 'Meilleure', num: true, fmt: (v) => `n° ${v}` },
-      { key: 'daysIn', label: 'Jours dans le top 10', num: true, fmt: (v) => `${nf.format(v)} sur ${nf.format(h.days)}` },
-      { key: 'move', label: 'Mouvement', fmt: (v) => v || '—', cls: (x) => (x.left ? 'rate bad' : x.entered ? 'rate ok' : '') },
-    ], isMine), h.apps.map((x) => ({ ...x, posN: x.pos ?? 99, move: x.left ? 'sortie du top 10' : x.entered ? `entrée le ${dayFmt(x.entered)}` : '' })), { defaultSort: { key: 'posN', dir: 1 }, search: false, pageSize: 10 });
+      { key: 'name', label: 'App', cell: (x) => (isMine(x) && appById(x.id) ? appLink(String(x.id), 'Your app') : el('span', {}, el('span', { class: 'name', text: x.name }), isMine(x) ? [el('br'), el('span', { class: 'sub', text: 'Your app' })] : null)) },
+      { key: 'posN', label: 'Last snapshot', num: true, fmt: (_, x) => (x.pos ? `#${x.pos}` : 'out'), cls: (x) => (x.pos ? '' : 'rate bad') },
+      { key: 'best', label: 'Best', num: true, fmt: (v) => `#${v}` },
+      { key: 'daysIn', label: 'Days in the top 10', num: true, fmt: (v) => `${nf.format(v)} of ${nf.format(h.days)}` },
+      { key: 'move', label: 'Movement', fmt: (v) => v || '—', cls: (x) => (x.left ? 'rate bad' : x.entered ? 'rate ok' : '') },
+    ], isMine), h.apps.map((x) => ({ ...x, posN: x.pos ?? 99, move: x.left ? 'left the top 10' : x.entered ? `entered ${dayFmt(x.entered)}` : '' })), { defaultSort: { key: 'posN', dir: 1 }, search: false, pageSize: 10 });
   }
   function kwsIdeas() {
     const app = $('#kws-app').value, country = $('#kws-country').value, host = $('#t-kws-ideas');
@@ -1883,15 +1883,15 @@
     skelTable(host, 'kws-ideas');
     kwsApi('ideas', { country, app })
       .then((j) => seq === KWS.iseq && table(host, 'kws-ideas', [
-        { key: 'term', label: 'Terme', cell: (x) => termBtn(x.term) },
-        { key: 'popularity', label: 'Popularité /100', num: true, cell: (x) => popCell(x.popularity) },
-      ], j.rows, { defaultSort: { key: 'popularity', dir: -1 }, empty: ['Apple ne propose rien pour cette app ici', 'Essayez un autre pays, ou cherchez un terme à la main.'] }))
+        { key: 'term', label: 'Term', cell: (x) => termBtn(x.term) },
+        { key: 'popularity', label: 'Popularity /100', num: true, cell: (x) => popCell(x.popularity) },
+      ], j.rows, { defaultSort: { key: 'popularity', dir: -1 }, empty: ['Apple suggests nothing for this app here', 'Try another country, or search for a term by hand.'] }))
       .catch((e) => seq === KWS.iseq && failTable(host, e, 'kws-ideas'));
   }
 
   // ---------- alerts and the weekly summary ----------
   let AL = null, WK = null, alLevel = '', wkSel = 0;
-  const AL_LABEL = { high: 'Urgente', medium: 'À surveiller', good: 'Bonne nouvelle', info: 'Info' };
+  const AL_LABEL = { high: 'Urgent', medium: 'To watch', good: 'Good news', info: 'Info' };
   const getJson = async (path) => { try { const res = await fetch(path, { cache: 'no-store' }); return res.ok ? await res.json() : null; } catch { return null; } };
   async function loadAlerts() {
     const [a, w] = OFF.has('opportunities') ? [null, null] : await Promise.all([getJson('data/alerts.json'), getJson('data/weekly.json')]);
@@ -1904,11 +1904,11 @@
     const n = (AL || []).filter((x) => x.level !== 'info' && x.at > seenAt()).length;
     const b = $('#nav-alerts-n');
     b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n);
-    b.setAttribute('aria-label', `${n} alerte${n > 1 ? 's' : ''} non lue${n > 1 ? 's' : ''}`);
+    b.setAttribute('aria-label', `${n} unread alert${n !== 1 ? 's' : ''}`);
   }
-  // ---------- the Opportunités view: opportunities by app, then what changed and the weekly summary ----------
-  const IMPACT = { high: 'Fort', medium: 'Moyen', watch: 'À surveiller' };
-  const OP_VIEW = { acquisition: 'Acquisition', store: 'Fiche App Store', keywords: 'Mots-clés', countries: 'Pays', revenue: 'Monétisation', engagement: 'Engagement' };
+  // ---------- the Opportunities view: opportunities by app, then what changed and the weekly summary ----------
+  const IMPACT = { high: 'High', medium: 'Medium', watch: 'To watch' };
+  const OP_VIEW = { acquisition: 'Acquisition', store: 'App Store page', keywords: 'Keywords', countries: 'Countries', revenue: 'Monetization', engagement: 'Engagement' };
   let opLoad = null; // keywords and positions on their way: the list waits for them, so it is drawn once and in its final order
   // Puts a text on the clipboard and says so on the button for two seconds.
   async function copyText(btn, text) {
@@ -1920,7 +1920,7 @@
       t.remove();
     }
     const label = btn.dataset.label || (btn.dataset.label = btn.textContent);
-    btn.textContent = ok ? 'Copié' : 'Copie impossible : sélectionnez le texte';
+    btn.textContent = ok ? 'Copied' : 'Could not copy: select the text';
     btn.classList.toggle('done', ok);
     clearTimeout(btn._t); btn._t = setTimeout(() => { btn.textContent = label; btn.classList.remove('done'); }, 2000);
   }
@@ -1928,62 +1928,62 @@
   const copyBtn = (label, items, cls = 'btn kw-act') => { const b = el('button', { type: 'button', class: cls, text: label }); b.addEventListener('click', () => copyText(b, opPrompt(items))); return b; };
   let opPeriod = '';
   function opRow(x) {
-    const link = el('a', { class: 'linkbtn', href: `#${x.view}?app=${encodeURIComponent(x.appId)}`, text: `Voir ${OP_VIEW[x.view]}` });
+    const link = el('a', { class: 'linkbtn', href: `#${x.view}?app=${encodeURIComponent(x.appId)}`, text: `See ${OP_VIEW[x.view]}` });
     link.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return; ev.preventDefault(); go(x.view, x.appId); });
     return el('li', { class: 'op' },
       el('span', { class: `prio ${x.level}`, text: IMPACT[x.impact] }),
       el('div', { class: 'op-main' },
         el('h3', { class: 'op-title', text: x.title }),
         el('p', { class: 'op-ev', text: `${x.evidence}.` }),
-        el('p', { class: 'op-act' }, el('strong', { text: 'À faire : ' }), x.action),
+        el('p', { class: 'op-act' }, el('strong', { text: 'To do: ' }), x.action),
         el('details', { class: 'op-prompt' },
-          el('summary', { text: 'Prompt prêt à coller' }),
+          el('summary', { text: 'Ready-to-paste prompt' }),
           el('pre', { class: 'op-prompt-text', tabindex: '0', text: opPrompt(x) }))),
       el('div', { class: 'op-side' },
-        x.gain ? el('p', { class: 'op-gain', title: `Estimation. ${x.gain.how}` }, el('span', { class: 'op-gain-v', text: `≈ +${nf.format(x.gain.value)} ${x.gain.unit}` }), el('span', { class: 'sub', text: `estimation sur la période, ${x.gain.when}` })) : null,
-        copyBtn('Copier le prompt', x),
+        x.gain ? el('p', { class: 'op-gain', title: `Estimate. ${x.gain.how}` }, el('span', { class: 'op-gain-v', text: `≈ +${nf.format(x.gain.value)} ${x.gain.unit}` }), el('span', { class: 'sub', text: `estimate for the period, ${x.gain.when}` })) : null,
+        copyBtn('Copy prompt', x),
         link));
   }
-  // « Opportunités mots-clés »: per app, the terms it can still win, best expected gain first, each with its prompt.
-  const KW_WHERE = { name: 'Début du nom', subtitle: 'Sous-titre', keywords: 'Champ mots-clés', launch: 'Nom, à la sortie' };
+  // "Keyword opportunities": per app, the terms it can still win, best expected gain first, each with its prompt.
+  const KW_WHERE = { name: 'Start of name', subtitle: 'Subtitle', keywords: 'Keyword field', launch: 'Name, at launch' };
   const KW_PER_APP = 6;
   function kwOppRow(x) {
-    const link = el('a', { class: 'linkbtn', href: `#keywords?app=${encodeURIComponent(x.appId)}`, text: 'Voir Mots-clés' });
+    const link = el('a', { class: 'linkbtn', href: `#keywords?app=${encodeURIComponent(x.appId)}`, text: 'See Keywords' });
     link.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return; ev.preventDefault(); go('keywords', x.appId); });
     const fact = (k, v) => el('div', {}, el('dt', { text: k }), el('dd', { text: v }));
     return el('li', { class: 'op' },
-      el('span', { class: `prio ${x.level}`, text: `Gain ${x.gainLabel}` }),
+      el('span', { class: `prio ${x.level}`, text: `Gain: ${x.gainLabel}` }),
       el('div', { class: 'op-main' },
         el('h3', { class: 'op-title', text: `${x.term}` }),
         el('dl', { class: 'kwo-facts' },
-          fact('Pays', regionName(x.country)),
-          fact('Position', x.rank > 0 ? `n° ${nf.format(x.rank)}` : x.rank === 0 ? `hors top ${nf.format(RK?.depth || 200)}` : '—'),
-          fact('Popularité', x.popularity != null ? `${nf.format(x.popularity)} / 100` : 'inconnue'),
-          fact('Concurrence', x.startsWith == null ? 'pas mesurée' : `${x.startsWith ? `${nf.format(x.startsWith)} nom${x.startsWith > 1 ? 's' : ''} commen${x.startsWith > 1 ? 'cent' : 'ce'}` : 'aucun nom ne commence'} par le terme${x.top1Ratings != null ? ` ; n° 1 : ${nf.format(x.top1Ratings)} notes` : ''}`),
-          fact('Où', KW_WHERE[x.where])),
-        el('p', { class: 'op-act' }, el('strong', { text: 'À faire : ' }), x.action),
+          fact('Country', regionName(x.country)),
+          fact('Rank', x.rank > 0 ? `#${nf.format(x.rank)}` : x.rank === 0 ? `outside top ${nf.format(RK?.depth || 200)}` : '—'),
+          fact('Popularity', x.popularity != null ? `${nf.format(x.popularity)} / 100` : 'unknown'),
+          fact('Competition', x.startsWith == null ? 'not measured' : `${x.startsWith ? `${nf.format(x.startsWith)} name${x.startsWith !== 1 ? 's' : ''} start${x.startsWith !== 1 ? '' : 's'}` : 'no name starts'} with the term${x.top1Ratings != null ? `; #1: ${nf.format(x.top1Ratings)} ratings` : ''}`),
+          fact('Where', KW_WHERE[x.where])),
+        el('p', { class: 'op-act' }, el('strong', { text: 'To do: ' }), x.action),
         el('details', { class: 'op-prompt' },
-          el('summary', { text: 'Prompt prêt à coller' }),
+          el('summary', { text: 'Ready-to-paste prompt' }),
           el('pre', { class: 'op-prompt-text', tabindex: '0', text: opPrompt(x) }))),
-      el('div', { class: 'op-side' }, copyBtn('Copier le prompt', x), link));
+      el('div', { class: 'op-side' }, copyBtn('Copy prompt', x), link));
   }
   function kwOppsPanel() {
     const host = $('#op-kw');
     if (!host) return;
-    if (!KW && !RK) { host.replaceChildren(el('p', { class: 'hint', text: 'Mots-clés et positions pas encore calculés.' })); return; }
+    if (!KW && !RK) { host.replaceChildren(el('p', { class: 'hint', text: 'Keywords and rankings not computed yet.' })); return; }
     const stale = KW && !(KW.rules >= 3);
     const per = scopedApps().map((a) => ({ a, ...Opportunities.keywordOpps({ id: a.id, name: a.name, live: !!a.icon, ...kwInputs(a.id) }, { depth: RK?.depth, fmt: { nf: (v) => nf.format(v), region: regionName } }) }))
       .filter((x) => x.items.length || x.dropped.length)
       .sort((u, v) => (v.items[0]?.score ?? -1) - (u.items[0]?.score ?? -1));
     const total = per.reduce((t, x) => t + x.items.length, 0);
-    $('#op-kw-hint').textContent = `${total ? `${nf.format(total)} terme${total > 1 ? 's' : ''} à travailler` : 'Aucun terme à travailler pour l’instant'}, du plus grand gain attendu au plus petit. Écartés : termes déjà dans le nom ou le sous-titre du pays, marques d’autres apps, termes hors sujet, pays non servis, termes que 5 apps du top ou plus mettent en tête de nom, termes tenus par les apps d’Apple.${stale ? ' Le fichier de mots-clés date d’avant ces règles : seuls les termes suivis comptent jusqu’au prochain calcul quotidien.' : ''}`;
+    $('#op-kw-hint').textContent = `${total ? `${nf.format(total)} term${total !== 1 ? 's' : ''} to work on` : 'No terms to work on for now'}, from the largest expected gain to the smallest. Set aside: terms already in the name or subtitle for that country, other apps' brands, off-topic terms, countries not served, terms that 5 or more top apps put at the start of their name, terms held by Apple apps.${stale ? ' The keyword file predates these rules: only tracked terms count until the next daily run.' : ''}`;
     host.replaceChildren(...per.map((x) => el('article', { class: 'panel op-app' },
       el('header', { class: 'panel-h' }, el('h2', {}, appLink(x.a.id)), el('span', { class: 'op-app-side' },
-        el('span', { class: 'hint', text: `${nf.format(x.items.length)} terme${x.items.length > 1 ? 's' : ''}${x.items.length > KW_PER_APP ? `, les ${KW_PER_APP} premiers ici` : ''}` }),
-        x.items.length > 1 ? copyBtn('Copier tout pour cette app', x.items.slice(0, KW_PER_APP)) : null)),
-      x.items.length ? el('ol', { class: 'op-rows' }, x.items.slice(0, KW_PER_APP).map(kwOppRow)) : el('p', { class: 'op-note', text: 'Aucun terme ouvert : tous ceux relevés sont écartés.' }),
+        el('span', { class: 'hint', text: `${nf.format(x.items.length)} term${x.items.length !== 1 ? 's' : ''}${x.items.length > KW_PER_APP ? `, the first ${KW_PER_APP} here` : ''}` }),
+        x.items.length > 1 ? copyBtn('Copy all for this app', x.items.slice(0, KW_PER_APP)) : null)),
+      x.items.length ? el('ol', { class: 'op-rows' }, x.items.slice(0, KW_PER_APP).map(kwOppRow)) : el('p', { class: 'op-note', text: 'No open terms: all the ones found were set aside.' }),
       x.dropped.length ? el('details', { class: 'kwo-dropped' },
-        el('summary', { text: `${nf.format(x.dropped.length)} terme${x.dropped.length > 1 ? 's' : ''} écarté${x.dropped.length > 1 ? 's' : ''}` }),
+        el('summary', { text: `${nf.format(x.dropped.length)} term${x.dropped.length !== 1 ? 's' : ''} set aside` }),
         el('ul', {}, x.dropped.map((d) => el('li', { text: `${d.term} (${regionName(d.country)}) : ${d.reason}` })))) : null)));
   }
   function opportunitiesView(r) {
@@ -1993,22 +1993,22 @@
       opLoad = Promise.all([KW || kwTried ? null : loadKeywords(), RK || rkTried ? null : loadRanks()]).then(done, done);
     }
     if (opLoad) {
-      count.textContent = 'Calcul en cours…';
+      count.textContent = 'Computing…';
       if (!$('.skel', host)) host.replaceChildren(...[0, 1, 2].map(() => el('article', { class: 'panel op-app', 'aria-hidden': 'true' }, el('div', { class: 'skel', style: 'height:22px;width:220px' }), el('div', { class: 'skel', style: 'height:132px' }))));
     } else {
       const { apps, items } = opportunities(r);
       opPeriod = rangeLabel(r).toLowerCase();
       const full = apps.filter((x) => x.items.length), calm = apps.filter((x) => !x.items.length);
       const strong = items.filter((x) => x.impact === 'high').length;
-      const missing = [analyticsLive() ? '' : 'Les rapports Analytics d’Apple ne sont pas encore arrivés : la recherche et la fiche ne sont pas jugées.', KW ? '' : 'Mots-clés pas encore calculés.', RK ? '' : 'Positions pas encore relevées.'].filter(Boolean).join(' ');
-      count.textContent = `${items.length ? `${nf.format(items.length)} opportunité${items.length > 1 ? 's' : ''} sur ${nf.format(full.length)} app${full.length > 1 ? 's' : ''}${strong ? `, dont ${nf.format(strong)} à fort impact` : ''}, ${rangeLabel(r).toLowerCase()}.` : `Aucune opportunité relevée, ${rangeLabel(r).toLowerCase()}.`}${missing ? ` ${missing}` : ''}`;
-      const sub = (x) => `${appById(x.appId)?.model || ''} · ${nf.format(x.downloads)} téléchargement${x.downloads > 1 ? 's' : ''} sur la période`;
+      const missing = [analyticsLive() ? '' : 'Apple Analytics reports have not arrived yet: search and the product page are not assessed.', KW ? '' : 'Keywords not computed yet.', RK ? '' : 'Rankings not collected yet.'].filter(Boolean).join(' ');
+      count.textContent = `${items.length ? `${nf.format(items.length)} opportunit${items.length !== 1 ? 'ies' : 'y'} across ${nf.format(full.length)} app${full.length !== 1 ? 's' : ''}${strong ? `, ${nf.format(strong)} of them high impact` : ''}, ${rangeLabel(r).toLowerCase()}.` : `No opportunities found, ${rangeLabel(r).toLowerCase()}.`}${missing ? ` ${missing}` : ''}`;
+      const sub = (x) => `${appById(x.appId)?.model || ''} · ${nf.format(x.downloads)} download${x.downloads !== 1 ? 's' : ''} in the period`;
       host.replaceChildren(
         ...full.map((x) => el('article', { class: 'panel op-app' },
-          el('header', { class: 'panel-h' }, el('h2', {}, appLink(x.appId, sub(x))), el('span', { class: 'op-app-side' }, el('span', { class: 'hint', text: `${nf.format(x.items.length)} opportunité${x.items.length > 1 ? 's' : ''}` }), x.items.length > 1 ? copyBtn('Copier tout pour cette app', x.items) : null)),
+          el('header', { class: 'panel-h' }, el('h2', {}, appLink(x.appId, sub(x))), el('span', { class: 'op-app-side' }, el('span', { class: 'hint', text: `${nf.format(x.items.length)} opportunit${x.items.length !== 1 ? 'ies' : 'y'}` }), x.items.length > 1 ? copyBtn('Copy all for this app', x.items) : null)),
           el('ol', { class: 'op-rows' }, x.items.map(opRow)))),
         calm.length ? el('article', { class: 'panel op-app op-calm' },
-          el('header', { class: 'panel-h' }, el('h2', { text: full.length ? 'Sans opportunité sur la période' : 'Rien à signaler sur la période' })),
+          el('header', { class: 'panel-h' }, el('h2', { text: full.length ? 'No opportunities in the period' : 'Nothing to report in the period' })),
           el('ul', { class: 'op-rows' }, calm.map((x) => el('li', { class: 'op-quiet' }, appLink(x.appId), el('span', { class: 'op-note', text: x.note }))))) : '');
       kwOppsPanel();
     }
@@ -2019,37 +2019,37 @@
     $$('#al-level button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.l === alLevel)));
     const rows = AL.filter((x) => (!alLevel || x.level === alLevel) && (!state.app || !x.app || String(x.app) === String(state.app)));
     const unread = seenAt();
-    $('#al-hint').textContent = AL.length ? `${nf.format(AL.length)} changement${AL.length > 1 ? 's' : ''} relevé${AL.length > 1 ? 's' : ''} par le serveur, les plus récents d’abord.` : 'Rien pour l’instant : la première passe a servi de point de départ, seules les nouveautés s’ajoutent ici.';
+    $('#al-hint').textContent = AL.length ? `${nf.format(AL.length)} change${AL.length !== 1 ? 's' : ''} detected by the server, newest first.` : 'Nothing yet: the first pass served as the baseline, only new changes are added here.';
     table($('#t-alerts'), 'alerts', [
       { key: 'at', label: 'Date', fmt: (v) => timeFmt(v) },
-      { key: 'level', label: 'Niveau', cell: (x) => el('span', { class: `prio ${x.level}`, text: AL_LABEL[x.level] || x.level }), text: (x) => AL_LABEL[x.level] || '' },
-      { key: 'title', label: 'Changement', cell: (x) => el('span', { class: `al-what${x.at > unread && x.level !== 'info' ? ' al-new' : ''}` }, el('span', { class: 'name wrap-ok', text: x.title }), el('span', { class: 'sub wrap-ok' }, x.app && appById(x.app) ? [appTag(x.app), ' · '] : null, x.text)), text: (x) => `${x.title} ${x.text}` },
-    ], rows.map((x) => ({ ...x, appName: x.app ? appName(x.app) : 'Toutes' })), { defaultSort: { key: 'at', dir: -1 }, pageSize: 10, search: false, empty: ['Aucun changement ici', 'Changez de niveau ou d’app, ou revenez après la prochaine mise à jour.'] });
+      { key: 'level', label: 'Level', cell: (x) => el('span', { class: `prio ${x.level}`, text: AL_LABEL[x.level] || x.level }), text: (x) => AL_LABEL[x.level] || '' },
+      { key: 'title', label: 'Change', cell: (x) => el('span', { class: `al-what${x.at > unread && x.level !== 'info' ? ' al-new' : ''}` }, el('span', { class: 'name wrap-ok', text: x.title }), el('span', { class: 'sub wrap-ok' }, x.app && appById(x.app) ? [appTag(x.app), ' · '] : null, x.text)), text: (x) => `${x.title} ${x.text}` },
+    ], rows.map((x) => ({ ...x, appName: x.app ? appName(x.app) : 'All' })), { defaultSort: { key: 'at', dir: -1 }, pageSize: 10, search: false, empty: ['No changes here', 'Change the level or the app, or come back after the next update.'] });
     // Opening the view marks everything as read.
     if (AL[0]) { try { localStorage.setItem('stats.alertsSeen', AL.reduce((m, x) => (x.at > m ? x.at : m), '')); } catch { /* private mode */ } drawBell(); }
 
     const pick = $('#wk-pick'), body = $('#wk-body');
     pick.hidden = WK.length < 2;
-    if (pick.options.length !== WK.length) pick.replaceChildren(...WK.map((w, i) => el('option', { value: i, text: `Semaine du ${dayFmt(w.start)} au ${dayFmt(w.end)}` })));
+    if (pick.options.length !== WK.length) pick.replaceChildren(...WK.map((w, i) => el('option', { value: i, text: `Week of ${dayFmt(w.start)} to ${dayFmt(w.end)}` })));
     if (wkSel >= WK.length) wkSel = 0;
     pick.value = String(wkSel);
     const w = WK[wkSel];
-    if (!w) { body.replaceChildren(el('div', { class: 'empty' }, el('strong', { text: 'Pas encore de résumé' }), el('span', { text: 'Le premier arrive dès qu’une semaine complète, du lundi au dimanche, est couverte par les rapports d’Apple.' }))); return; }
-    const T_ = [['downloads', 'Téléchargements', fmt.int], ['revenue', 'Revenus', fmt.eur], ['trials', 'Essais', fmt.int], ['conversions', 'Payants', fmt.int], ['impressions', 'Impressions', fmt.int], ['sessions', 'Sessions', fmt.int]];
+    if (!w) { body.replaceChildren(el('div', { class: 'empty' }, el('strong', { text: 'No summary yet' }), el('span', { text: 'The first one arrives as soon as a full week, Monday to Sunday, is covered by Apple reports.' }))); return; }
+    const T_ = [['downloads', 'Downloads', fmt.int], ['revenue', 'Revenue', fmt.eur], ['trials', 'Trials', fmt.int], ['conversions', 'Paid conversions', fmt.int], ['impressions', 'Impressions', fmt.int], ['sessions', 'Sessions', fmt.int]];
     body.replaceChildren(
-      el('p', { class: 'sub', text: `Du ${longDay(w.start)} au ${longDay(w.end)}, comparé à la semaine d’avant.` }),
+      el('p', { class: 'sub', text: `From ${longDay(w.start)} to ${longDay(w.end)}, vs the week before.` }),
       el('dl', { class: 'wk-totals' }, T_.filter(([k]) => w.totals?.[k]).map(([k, l, f]) => el('div', {}, el('dt', { text: l }), el('dd', {}, el('span', { text: f(w.totals[k].cur) }), delta(w.totals[k].cur, w.totals[k].prev))))),
       el('p', { class: 'wk-text', text: w.text || '' }));
   }
 
   // ---------- one app's own page: everything about it in one place ----------
   const RATE_ROWS = [
-    ['tap', 'Impression → vue de la fiche', 'pageViews', 'impressions', true],
-    ['page', 'Vue de la fiche → téléchargement', 'downloads', 'pageViews', true],
-    ['trial', 'Téléchargement → essai', 'trials', 'downloads', false],
-    ['paid', 'Essai → payant', 'conversions', 'trials', false],
+    ['tap', 'Impression → product page view', 'pageViews', 'impressions', true],
+    ['page', 'Product page view → download', 'downloads', 'pageViews', true],
+    ['trial', 'Download → trial', 'trials', 'downloads', false],
+    ['paid', 'Trial → paid', 'conversions', 'trials', false],
   ];
-  const AP_MORE = [['acquisition', 'Acquisition'], ['store', 'Fiche et événements'], ['engagement', 'Engagement'], ['retention', 'Rétention'], ['crashes', 'Qualité'], ['revenue', 'Monétisation'], ['countries', 'Pays'], ['keywords', 'Mots-clés'], ['opportunities', 'Opportunités']];
+  const AP_MORE = [['acquisition', 'Acquisition'], ['store', 'App Store page and events'], ['engagement', 'Engagement'], ['retention', 'Retention'], ['crashes', 'Quality'], ['revenue', 'Monetization'], ['countries', 'Countries'], ['keywords', 'Keywords'], ['opportunities', 'Opportunities']];
   let apOpen = '';
   // Google Play reviews of the app (kept by the server, since Google returns the last 7 days only).
   function playReviews(a, r) {
@@ -2057,10 +2057,10 @@
     box.hidden = !F.play || state.os === 'ios' || !Object.values(F.play.apps || {}).includes(String(a.id));
     if (box.hidden) return;
     const inRange = list.filter((x) => x.date >= r.start && x.date <= r.end);
-    $('#ap-play-hint').textContent = list.length ? `${nf.format(inRange.length)} sur la période, ${nf.format(list.length)} gardés en tout.` : 'Aucun avis reçu depuis que le tableau les relève (Google ne garde que 7 jours).';
+    $('#ap-play-hint').textContent = list.length ? `${nf.format(inRange.length)} in the period, ${nf.format(list.length)} kept in total.` : 'No reviews received since the dashboard started collecting them (Google keeps only 7 days).';
     $('#ap-play-list').replaceChildren(...inRange.slice(0, 20).map((x) => el('li', {},
-      el('p', { class: 'pr-head' }, el('span', { class: 'pr-stars', 'aria-label': `${x.stars} étoiles sur 5`, text: '★'.repeat(x.stars) + '☆'.repeat(Math.max(0, 5 - x.stars)) }), el('span', { class: 'hint', text: [shortDate(x.date), x.version && `version ${x.version}`, x.device, x.lang].filter(Boolean).join(' · ') })),
-      el('p', { class: 'pr-text', text: x.text || '(sans texte)' }))));
+      el('p', { class: 'pr-head' }, el('span', { class: 'pr-stars', 'aria-label': `${x.stars} out of 5 stars`, text: '★'.repeat(x.stars) + '☆'.repeat(Math.max(0, 5 - x.stars)) }), el('span', { class: 'hint', text: [shortDate(x.date), x.version && `version ${x.version}`, x.device, x.lang].filter(Boolean).join(' · ') })),
+      el('p', { class: 'pr-text', text: x.text || '(no text)' }))));
   }
   function appPage(r) {
     const a = appById(state.app), info = a.info || {};
@@ -2070,7 +2070,7 @@
     if (apOpen !== a.id) { apOpen = a.id; tableReset($('#t-ap-ranks'), 'ap-ranks'); tableReset($('#t-ap-countries'), 'ap-countries'); tableReset($('#t-ap-sources'), 'ap-sources'); tableReset($('#t-ap-ratings'), 'ap-ratings'); }
 
     // Header: who the app is on the store.
-    const back = el('button', { type: 'button', class: 'linkbtn', text: '← Toutes les apps' });
+    const back = el('button', { type: 'button', class: 'linkbtn', text: '← All apps' });
     back.addEventListener('click', () => go('apps', ''));
     const pkg = Object.entries(F.play?.apps || {}).find(([, id]) => String(id) === String(a.id))?.[0];
     const droid = state.os === 'android';
@@ -2078,47 +2078,47 @@
     const liveV = versionsOf(a.id).find((v) => v.state === 'READY_FOR_DISTRIBUTION');
     const iosVersion = liveV ? liveV.version : any?.version ? `${any.version}${any.released ? `, ${shortDate(any.released)}` : ''}` : null;
     const facts = droid ? [
-      ['Modèle', a.model], ['Plateforme', 'Android'], ['Paquet', pkg || null],
-      ['Sur Google Play', pkg ? 'oui' : 'non'],
+      ['Model', a.model], ['Platform', 'Android'], ['Package', pkg || null],
+      ['On Google Play', pkg ? 'yes' : 'no'],
     ].filter(([, v]) => v) : [
-      ['Modèle', a.model], ['Catégorie', info.genre], ['Prix', info.price === 'Free' ? 'Gratuite' : info.price],
+      ['Model', a.model], ['Category', info.genre], ['Price', info.price === 'Free' ? 'Free' : info.price],
       ['Version', iosVersion],
-      ['Première sortie', any?.firstReleased ? shortDate(any.firstReleased) : null],
-      ['Compatibilité', info.minOs ? `iOS ${info.minOs}+` : null],
-      ['Taille', info.size ? `${nf.format(Math.round(info.size / 1e6))} Mo` : null],
-      // What the App Store calls "Langues": the languages of the app itself (its binary), not the store listings.
-      ['Langues', info.languages ? nf.format(info.languages) : null],
-      ['Fiches', null], ['Âge', info.age],
-    ].filter(([l, v]) => v || l === 'Fiches');
+      ['First release', any?.firstReleased ? shortDate(any.firstReleased) : null],
+      ['Compatibility', info.minOs ? `iOS ${info.minOs}+` : null],
+      ['Size', info.size ? `${nf.format(Math.round(info.size / 1e6))} MB` : null],
+      // What the App Store calls "Languages": the languages of the app itself (its binary), not the store listings.
+      ['Languages', info.languages ? nf.format(info.languages) : null],
+      ['Listings', null], ['Age rating', info.age],
+    ].filter(([l, v]) => v || l === 'Listings');
     $('#ap-head').replaceChildren(
       back,
       el('div', { class: 'ap-id' },
         appIcon(a.id, 72),
         el('div', { class: 'ap-name' },
           el('h2', { text: a.storeName || a.name }),
-          el('p', { class: 'sub', text: droid ? (pkg ? `Google Play · ${pkg}` : 'Pas sur Google Play') : [info.seller, a.bundleId].filter(Boolean).join(' · ') }),
+          el('p', { class: 'sub', text: droid ? (pkg ? `Google Play · ${pkg}` : 'Not on Google Play') : [info.seller, a.bundleId].filter(Boolean).join(' · ') }),
           droid
-            ? (pkg ? el('a', { class: 'btn ap-store', href: `https://play.google.com/store/apps/details?id=${encodeURIComponent(pkg)}`, target: '_blank', rel: 'noopener noreferrer', text: 'Voir sur Google Play' }) : el('span', { class: 'chip', text: 'Pas sur Google Play' }))
+            ? (pkg ? el('a', { class: 'btn ap-store', href: `https://play.google.com/store/apps/details?id=${encodeURIComponent(pkg)}`, target: '_blank', rel: 'noopener noreferrer', text: 'See on Google Play' }) : el('span', { class: 'chip', text: 'Not on Google Play' }))
           : info.url
-            ? el('a', { class: 'btn ap-store', href: info.url, target: '_blank', rel: 'noopener noreferrer', text: 'Voir sur l’App Store' })
-            : el('span', { class: 'chip', text: 'Pas encore sur l’App Store' }))),
-      el('dl', { class: 'ap-facts' }, facts.map(([l, v]) => el('div', l === 'Fiches' ? { id: 'ap-fiches', hidden: '' } : {}, el('dt', { text: l }), el('dd', { text: v || '' })))));
+            ? el('a', { class: 'btn ap-store', href: info.url, target: '_blank', rel: 'noopener noreferrer', text: 'See on the App Store' })
+            : el('span', { class: 'chip', text: 'Not on the App Store yet' }))),
+      el('dl', { class: 'ap-facts' }, facts.map(([l, v]) => el('div', l === 'Listings' ? { id: 'ap-fiches', hidden: '' } : {}, el('dt', { text: l }), el('dd', { text: v || '' })))));
 
     // Figures of the period.
     const c = agg('daily', r.start, r.end), p = agg('daily', r.pStart, r.pEnd);
     const s = (m) => series(m, r.start, r.end).map((d) => d.v);
     const w = a.ratingWorld?.count ? a.ratingWorld : null;
     kpiStrip($('#kpi-app'), [
-      { label: 'Téléchargements', m: 'downloads', cur: c.downloads, prev: p.downloads, format: fmt.int, spark: s('downloads') },
-      { label: 'Revenus', m: 'revenue', cur: c.revenue, prev: p.revenue, format: fmt.eur, spark: s('revenue') },
-      { label: 'Essais', m: 'trials', cur: c.trials, prev: p.trials, format: fmt.int, spark: s('trials') },
-      { label: 'Payants', m: 'conversions', cur: c.conversions, prev: p.conversions, format: fmt.int, spark: s('conversions') },
-      { label: 'Abonnés', m: 'subscribers', cur: a.subscribers || 0, format: fmt.int, note: `aujourd’hui, ${nf.format(a.activeTrials || 0)} essai${a.activeTrials > 1 ? 's' : ''} en cours` },
-      { label: 'Note', m: 'rating', cur: w?.rating || 0, format: (v) => (w ? `${nf1.format(v)} ★` : '—'), note: w ? `${nf.format(w.count)} note${w.count > 1 ? 's' : ''} dans le monde, ${nf.format(w.countries.length)} pays` : 'pas encore de note' },
+      { label: 'Downloads', m: 'downloads', cur: c.downloads, prev: p.downloads, format: fmt.int, spark: s('downloads') },
+      { label: 'Revenue', m: 'revenue', cur: c.revenue, prev: p.revenue, format: fmt.eur, spark: s('revenue') },
+      { label: 'Trials', m: 'trials', cur: c.trials, prev: p.trials, format: fmt.int, spark: s('trials') },
+      { label: 'Paid conversions', m: 'conversions', cur: c.conversions, prev: p.conversions, format: fmt.int, spark: s('conversions') },
+      { label: 'Subscribers', m: 'subscribers', cur: a.subscribers || 0, format: fmt.int, note: `today, ${nf.format(a.activeTrials || 0)} trial${a.activeTrials !== 1 ? 's' : ''} running` },
+      { label: 'Rating', m: 'rating', cur: w?.rating || 0, format: (v) => (w ? `${nf1.format(v)} ★` : '—'), note: w ? `${nf.format(w.count)} rating${w.count !== 1 ? 's' : ''} worldwide, ${nf.format(w.countries.length)} ${w.countries.length !== 1 ? 'countries' : 'country'}` : 'no rating yet' },
     ]);
     const ms = periodMarkers(r.start, r.end);
-    if (!chartGap($('#ap-dl-chart'), 'downloads')) lineChart($('#ap-dl-chart'), series('downloads', r.start, r.end), series('downloads', r.pStart, r.pEnd), { label: 'Téléchargements', markers: ms });
-    if (!chartGap($('#ap-rev-chart'), 'revenue')) lineChart($('#ap-rev-chart'), series('revenue', r.start, r.end), series('revenue', r.pStart, r.pEnd), { money: true, label: 'Revenus', markers: ms });
+    if (!chartGap($('#ap-dl-chart'), 'downloads')) lineChart($('#ap-dl-chart'), series('downloads', r.start, r.end), series('downloads', r.pStart, r.pEnd), { label: 'Downloads', markers: ms });
+    if (!chartGap($('#ap-rev-chart'), 'revenue')) lineChart($('#ap-rev-chart'), series('revenue', r.start, r.end), series('revenue', r.pStart, r.pEnd), { money: true, label: 'Revenue', markers: ms });
 
     // Conversion, step by step.
     $('#ap-rates').replaceChildren(...RATE_ROWS.map(([k, label, num, den, needsAnalytics]) => {
@@ -2128,7 +2128,7 @@
         el('dt', { text: label }),
         el('dd', {},
           el('span', { class: `ap-rate ${rateCls(v, k)}`, text: v == null ? '—' : pct(v) }),
-          el('span', { class: 'sub', text: waiting ? 'en attente des rapports Analytics d’Apple' : `${nf.format(c[num] || 0)} sur ${nf.format(c[den] || 0)}, repère ${pct(BENCH[k][1], 0)}` })));
+          el('span', { class: 'sub', text: waiting ? 'waiting for Apple Analytics reports' : `${nf.format(c[num] || 0)} of ${nf.format(c[den] || 0)}, benchmark ${pct(BENCH[k][1], 0)}` })));
     }));
 
     // Everything that changed for this app, whatever the period.
@@ -2142,44 +2142,44 @@
     else {
       const rows = (RK?.rows || []).filter((x) => x.tracked && String(x.appId) === String(a.id)).map(rkRow);
       const top = rows.filter((x) => x.cur > 0 && x.cur <= 10).length;
-      $('#ap-ranks-hint').textContent = rows.length ? `${nf.format(rows.length)} terme${rows.length > 1 ? 's' : ''} suivi${rows.length > 1 ? 's' : ''}, dont ${nf.format(top)} dans les 10 premiers.` : '';
+      $('#ap-ranks-hint').textContent = rows.length ? `${nf.format(rows.length)} tracked term${rows.length !== 1 ? 's' : ''}, ${nf.format(top)} of them in the top 10.` : '';
       table(rt, 'ap-ranks', [
-        { key: 'term', label: 'Terme', cell: (x) => el('span', { class: 'name', text: x.term }) },
-        { key: 'country', label: 'Pays', fmt: (v) => regionName(v) },
+        { key: 'term', label: 'Term', cell: (x) => el('span', { class: 'name', text: x.term }) },
+        { key: 'country', label: 'Country', fmt: (v) => regionName(v) },
         { key: 'source', label: 'Type', fmt: (v) => RK_SRC[v] || v },
-        { key: 'pos', label: 'Position', num: true, fmt: (_, x) => rkText(x.cur), cls: (x) => (x.cur > 0 && x.cur <= 10 ? 'rate ok' : x.cur === 0 ? 'rate bad' : '') },
-        { key: 'change', label: 'Sur 7 jours', num: true, cell: (x) => (x.change == null ? document.createTextNode('—') : el('span', { class: `delta ${x.change > 0 ? 'up' : x.change < 0 ? 'down' : 'flat'}`, text: x.change === 0 ? 'stable' : `${x.change > 0 ? '+' : '−'}${nf.format(Math.abs(x.change))}` })) },
-        { key: 'best', label: 'Meilleure', num: true, fmt: (v) => rkText(v) },
-      ], rows, { defaultSort: { key: 'pos', dir: 1 }, limit: 400, pageSize: 8, empty: a.icon ? ['Aucun terme suivi pour l’instant', 'Le premier relevé arrive dans la journée qui suit la mise en ligne.'] : ['App pas encore sur l’App Store', 'Les positions sont relevées dès qu’elle est en ligne.'] });
+        { key: 'pos', label: 'Rank', num: true, fmt: (_, x) => rkText(x.cur), cls: (x) => (x.cur > 0 && x.cur <= 10 ? 'rate ok' : x.cur === 0 ? 'rate bad' : '') },
+        { key: 'change', label: 'Over 7 days', num: true, cell: (x) => (x.change == null ? document.createTextNode('—') : el('span', { class: `delta ${x.change > 0 ? 'up' : x.change < 0 ? 'down' : 'flat'}`, text: x.change === 0 ? 'stable' : `${x.change > 0 ? '+' : '−'}${nf.format(Math.abs(x.change))}` })) },
+        { key: 'best', label: 'Best', num: true, fmt: (v) => rkText(v) },
+      ], rows, { defaultSort: { key: 'pos', dir: 1 }, limit: 400, pageSize: 8, empty: a.icon ? ['No tracked terms yet', 'The first snapshot arrives within a day of going live.'] : ['App not on the App Store yet', 'Rankings are collected as soon as it is live.'] });
     }
 
     // Where the downloads come from.
     const cty = [...agg('byCountry', r.start, r.end, (row, i) => row[i.country]).entries()].map(([cc, v]) => ({ cc, name: regionName(cc), ...v }));
     const maxD = Math.max(0, ...cty.map((x) => x.downloads));
     table($('#t-ap-countries'), 'ap-countries', [
-      { key: 'name', label: 'Pays', cell: (x) => el('span', { class: 'name', text: x.name }) },
-      { key: 'downloads', label: 'Téléch.', num: true, fmt: fmt.int },
-      { key: 'share', label: 'Part', cell: (x) => minibar(x.downloads, maxD) },
-      { key: 'trials', label: 'Essais', num: true, fmt: fmt.int },
-      { key: 'revenue', label: 'Revenus', num: true, fmt: fmt.eur },
+      { key: 'name', label: 'Country', cell: (x) => el('span', { class: 'name', text: x.name }) },
+      { key: 'downloads', label: 'Downloads', num: true, fmt: fmt.int },
+      { key: 'share', label: 'Share', cell: (x) => minibar(x.downloads, maxD) },
+      { key: 'trials', label: 'Trials', num: true, fmt: fmt.int },
+      { key: 'revenue', label: 'Revenue', num: true, fmt: fmt.eur },
     ], cty, { defaultSort: { key: 'downloads', dir: -1 }, pageSize: 8 });
     // Ratings in every storefront, with the worldwide total first.
     const rw = a.ratingWorld || { count: 0, rating: null, countries: [] };
     const maxR = Math.max(0, ...rw.countries.map((x) => x.count));
-    $('#ap-ratings-hint').textContent = rw.count ? `Total monde : ${nf1.format(rw.rating)} ★, ${nf.format(rw.count)} note${rw.count > 1 ? 's' : ''} dans ${nf.format(rw.countries.length)} pays${rw.partial ? ' (certains pays n’ont pas répondu)' : ''}.` : '';
+    $('#ap-ratings-hint').textContent = rw.count ? `Worldwide: ${nf1.format(rw.rating)} ★, ${nf.format(rw.count)} rating${rw.count !== 1 ? 's' : ''} in ${nf.format(rw.countries.length)} ${rw.countries.length !== 1 ? 'countries' : 'country'}${rw.partial ? ' (some countries did not answer)' : ''}.` : '';
     table($('#t-ap-ratings'), 'ap-ratings', [
-      { key: 'name', label: 'Pays', cell: (x) => el('span', { class: 'name', text: x.name }) },
-      { key: 'rating', label: 'Note', num: true, fmt: (v) => (v ? `${nf1.format(v)} ★` : '—') },
-      { key: 'count', label: 'Notes', num: true, fmt: fmt.int },
-      { key: 'share', label: 'Part', cell: (x) => minibar(x.count, maxR) },
-    ], rw.countries.map((x) => ({ ...x, name: regionName(x.cc) })), { defaultSort: { key: 'count', dir: -1 }, pageSize: 8, empty: ['Pas encore de note', 'Aucune note sur l’App Store, dans aucun pays.'] });
+      { key: 'name', label: 'Country', cell: (x) => el('span', { class: 'name', text: x.name }) },
+      { key: 'rating', label: 'Rating', num: true, fmt: (v) => (v ? `${nf1.format(v)} ★` : '—') },
+      { key: 'count', label: 'Ratings', num: true, fmt: fmt.int },
+      { key: 'share', label: 'Share', cell: (x) => minibar(x.count, maxR) },
+    ], rw.countries.map((x) => ({ ...x, name: regionName(x.cc) })), { defaultSort: { key: 'count', dir: -1 }, pageSize: 8, empty: ['No ratings yet', 'No ratings on the App Store, in any country.'] });
     const src = [...agg('bySource', r.start, r.end, (row, i) => row[i.source]).entries()].map(([k, v]) => ({ name: k, ...withShown(v), conv: div(v.downloads, v.pageViews) }));
     table($('#t-ap-sources'), 'ap-sources', [
       { key: 'name', label: 'Source', cell: (x) => el('span', { class: 'name', text: x.name }) },
       { key: 'impTot', m: 'impressions', label: 'Impressions', num: true, fmt: fmt.int },
-      { key: 'pvTot', m: 'pageViews', label: 'Vues', num: true, fmt: fmt.int },
-      { key: 'downloads', label: 'Téléch.', num: true, fmt: fmt.int },
-      { key: 'conv', label: 'Fiche → téléch.', num: true, fmt: (v) => pct(v), cls: (x) => rateCls(x.conv, 'page') },
+      { key: 'pvTot', m: 'pageViews', label: 'Page views', num: true, fmt: fmt.int },
+      { key: 'downloads', label: 'Downloads', num: true, fmt: fmt.int },
+      { key: 'conv', label: 'Page → download', num: true, fmt: (v) => pct(v), cls: (x) => rateCls(x.conv, 'page') },
     ], src, { defaultSort: { key: android() ? 'downloads' : 'impTot', dir: -1 }, pageSize: 8, empty: live ? undefined : NOT_YET });
 
     // The store page itself, in the language picked (loads after the first draw).
@@ -2188,7 +2188,7 @@
     // Alerts and purchases of this app, newest first. Both lists load after the first draw: appActivity() runs again then.
     appActivity(a);
 
-    $('#ap-more').replaceChildren(el('span', { class: 'sub', text: 'Cette app dans les autres vues :' }), ...AP_MORE.map(([v, l]) => {
+    $('#ap-more').replaceChildren(el('span', { class: 'sub', text: 'This app in the other views:' }), ...AP_MORE.map(([v, l]) => {
       const b = el('button', { type: 'button', class: 'chip-btn', text: l });
       b.addEventListener('click', () => go(v, a.id));
       return b;
@@ -2201,15 +2201,15 @@
       ...(AL || []).filter((x) => String(x.app) === String(a.id)).map((x) => ({ at: x.at, node: () => el('li', {}, el('time', { datetime: x.at, text: timeFmt(x.at) }), el('span', { class: 'lf-what' }, el('span', { class: `prio ${x.level}`, text: AL_LABEL[x.level] || x.level }), el('span', { text: `${x.title}. ${x.text}` })), el('span')) })),
       ...liveEvents().map((x) => ({ at: x.at, node: () => feedItem(x) })),
     ].sort((x, y) => (x.at < y.at ? 1 : -1)).slice(0, 12);
-    $('#ap-activity').replaceChildren(...(acts.length ? acts.map((x) => x.node()) : [el('li', { class: 'empty' }, el('span', { text: 'Ni alerte ni achat pour cette app sur les 30 derniers jours.' }))]));
+    $('#ap-activity').replaceChildren(...(acts.length ? acts.map((x) => x.node()) : [el('li', { class: 'empty' }, el('span', { text: 'No alerts or purchases for this app in the last 30 days.' }))]));
   }
   // ---------- store listing preview, one language at a time ----------
   // /api/store?app=… gives the app's localisations (App Store Connect) and /api/store?app=…&locale=… the listing:
   // live from the App Store in that storefront and language, and the version being prepared from App Store Connect.
   const SP = { lists: {}, pages: {}, locale: {}, src: {} };
-  const langName = (() => { try { const dn = new Intl.DisplayNames(['fr'], { type: 'language' }); return (l) => { try { const n = dn.of(l); return n ? n[0].toUpperCase() + n.slice(1) : l; } catch { return l; } }; } catch { return (l) => l; } })();
+  const langName = (() => { try { const dn = new Intl.DisplayNames(['en'], { type: 'language' }); return (l) => { try { const n = dn.of(l); return n ? n[0].toUpperCase() + n.slice(1) : l; } catch { return l; } }; } catch { return (l) => l; } })();
   const RTL = /^(ar|he|fa|ur)\b/;
-  const NEXT_STATE = { PREPARE_FOR_SUBMISSION: 'en préparation', WAITING_FOR_REVIEW: 'en attente de vérification', IN_REVIEW: 'en cours de vérification', PENDING_DEVELOPER_RELEASE: 'acceptée, à publier', PENDING_APPLE_RELEASE: 'acceptée, publication en cours', PROCESSING_FOR_DISTRIBUTION: 'acceptée, publication en cours', REJECTED: 'refusée', METADATA_REJECTED: 'métadonnées refusées', DEVELOPER_REJECTED: 'retirée de la vérification', READY_FOR_REVIEW: 'prête à soumettre', ACCEPTED: 'acceptée', INVALID_BINARY: 'build invalide' };
+  const NEXT_STATE = { PREPARE_FOR_SUBMISSION: 'in preparation', WAITING_FOR_REVIEW: 'waiting for review', IN_REVIEW: 'in review', PENDING_DEVELOPER_RELEASE: 'accepted, to release', PENDING_APPLE_RELEASE: 'accepted, release in progress', PROCESSING_FOR_DISTRIBUTION: 'accepted, release in progress', REJECTED: 'rejected', METADATA_REJECTED: 'metadata rejected', DEVELOPER_REJECTED: 'removed from review', READY_FOR_REVIEW: 'ready to submit', ACCEPTED: 'accepted', INVALID_BINARY: 'invalid build' };
   const spGet = (key, url) => (SP.pages[key] ??= fetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))).catch((e) => { delete SP.pages[key]; throw e; }));
   function storePanel(a) {
     $('#ap-store').hidden = OFF.has('store-page');
@@ -2218,10 +2218,10 @@
     const list = SP.lists[id];
     if (!list) {
       sel.replaceChildren(); sel.disabled = true; $('#sp-src').hidden = true;
-      note.textContent = 'Chargement des langues de la fiche…';
+      note.textContent = 'Loading the product page languages…';
       body.replaceChildren(el('div', { class: 'skel', style: 'height:260px' }));
       spGet(id, `api/store?app=${encodeURIComponent(id)}`).then((r) => { SP.lists[id] = r; if (state.view === 'app' && String(state.app) === id) storePanel(a); })
-        .catch(() => { if (String(state.app) === id) { note.textContent = ''; body.replaceChildren(el('p', { class: 'empty', text: 'La fiche n’a pas pu être lue. Réessayez dans un instant.' })); } });
+        .catch(() => { if (String(state.app) === id) { note.textContent = ''; body.replaceChildren(el('p', { class: 'empty', text: 'The product page could not be read. Try again in a moment.' })); } });
       return;
     }
     // Facts strip: how many store listings the app has, next to the languages of the app itself.
@@ -2229,14 +2229,14 @@
     if (fiches) {
       const live = list.locales.filter((l) => l.live).length, soon = list.locales.length - live;
       fiches.hidden = !list.locales.length;
-      fiches.querySelector('dd').textContent = `${nf.format(live)}${soon ? ` + ${nf.format(soon)} à venir` : ''}`;
-      fiches.title = `Fiches App Store : ${list.locales.map((l) => l.locale).join(', ')}`;
+      fiches.querySelector('dd').textContent = `${nf.format(live)}${soon ? ` + ${nf.format(soon)} upcoming` : ''}`;
+      fiches.title = `App Store listings: ${list.locales.map((l) => l.locale).join(', ')}`;
     }
-    const factLang = [...$$('.ap-facts > div')].find((d) => d.querySelector('dt')?.textContent === 'Langues');
-    if (factLang && list.appLanguages?.length) factLang.title = `Langues de l’app : ${list.appLanguages.join(', ')}`;
+    const factLang = [...$$('.ap-facts > div')].find((d) => d.querySelector('dt')?.textContent === 'Languages');
+    if (factLang && list.appLanguages?.length) factLang.title = `App languages: ${list.appLanguages.join(', ')}`;
     if (!list.locales.length) {
       sel.replaceChildren(); sel.disabled = true; note.textContent = '';
-      body.replaceChildren(el('p', { class: 'empty', text: list.asc ? 'Aucune fiche pour cette app.' : 'App Store Connect ne répond pas et l’app n’est pas en ligne : pas de fiche à montrer.' }));
+      body.replaceChildren(el('p', { class: 'empty', text: list.asc ? 'No product page for this app.' : 'App Store Connect is not answering and the app is not live: no product page to show.' }));
       return;
     }
     const pick = SP.locale[id] && list.locales.some((l) => l.locale === SP.locale[id]) ? SP.locale[id]
@@ -2245,7 +2245,7 @@
     sel.disabled = false;
     if (sel.dataset.app !== id || sel.options.length !== list.locales.length) {
       sel.dataset.app = id;
-      sel.replaceChildren(...list.locales.map((l) => el('option', { value: l.locale, text: `${langName(l.locale.startsWith('zh') ? l.locale : l.locale.split('-')[0])} · ${flag(l.cc)} ${regionName(l.cc.toUpperCase())}${l.live ? '' : ' · pas encore en ligne'}` })));
+      sel.replaceChildren(...list.locales.map((l) => el('option', { value: l.locale, text: `${langName(l.locale.startsWith('zh') ? l.locale : l.locale.split('-')[0])} · ${flag(l.cc)} ${regionName(l.cc.toUpperCase())}${l.live ? '' : ' · not live yet'}` })));
       sel.onchange = () => { SP.locale[id] = sel.value; storePanel(a); };
     }
     sel.value = pick;
@@ -2256,11 +2256,11 @@
       body.replaceChildren(el('div', { class: 'skel', style: 'height:260px' }));
       spGet(key, `api/store?app=${encodeURIComponent(id)}&locale=${encodeURIComponent(pick)}`)
         .then((r) => { SP.pages[`${key}|done`] = r; if (state.view === 'app' && String(state.app) === id && SP.locale[id] === pick) storePanel(a); })
-        .catch(() => { if (SP.locale[id] === pick) body.replaceChildren(el('p', { class: 'empty', text: 'La fiche n’a pas pu être lue. Réessayez dans un instant.' })); });
+        .catch(() => { if (SP.locale[id] === pick) body.replaceChildren(el('p', { class: 'empty', text: 'The product page could not be read. Try again in a moment.' })); });
       return;
     }
     // Which version to show: the one on the store, or the one being prepared.
-    const srcs = [page.live ? ['live', 'En ligne'] : null, page.next ? ['next', `Version ${page.next.version}`] : null].filter(Boolean);
+    const srcs = [page.live ? ['live', 'Live'] : null, page.next ? ['next', `Version ${page.next.version}`] : null].filter(Boolean);
     let src = SP.src[id];
     if (!srcs.some(([k]) => k === src)) src = srcs[0]?.[0];
     const g = $('#sp-src');
@@ -2270,23 +2270,23 @@
       b.addEventListener('click', () => { SP.src[id] = k; storePanel(a); });
       return b;
     }));
-    const where = `Vitrine ${regionName(L.cc.toUpperCase())}, en ${langName(pick.startsWith('zh') ? pick : pick.split('-')[0]).toLowerCase()}`;
+    const where = `${regionName(L.cc.toUpperCase())} storefront, in ${langName(pick.startsWith('zh') ? pick : pick.split('-')[0]).toLowerCase()}`;
     const nextTxt = page.next ? `version ${page.next.version} ${NEXT_STATE[page.next.state] || page.next.state?.toLowerCase().replaceAll('_', ' ') || ''}`.trim() : '';
-    if (!src) { note.textContent = where; body.replaceChildren(el('p', { class: 'empty', text: 'Rien à montrer pour cette langue.' })); return; }
+    if (!src) { note.textContent = where; body.replaceChildren(el('p', { class: 'empty', text: 'Nothing to show for this language.' })); return; }
     const x = src === 'live' ? page.live : page.next;
     note.textContent = src === 'live'
-      ? `${where}, telle qu’elle est en ligne (version ${x.version}).${x.fallback ? ' Attention : Apple montre ici une autre langue que celle de la fiche, la vitrine ne propose pas cette langue.' : ''}`
-      : L.live ? `${where} : ${nextTxt}, d’après App Store Connect. Pas encore en ligne.`
-        : `Cette langue existe dans App Store Connect mais n’est pas encore en ligne : ${nextTxt}. Aperçu d’après App Store Connect.`;
+      ? `${where}, as it is live (version ${x.version}).${x.fallback ? ' Note: Apple shows another language here than the one of the product page, because the storefront does not offer this language.' : ''}`
+      : L.live ? `${where}: ${nextTxt}, from App Store Connect. Not live yet.`
+        : `This language exists in App Store Connect but is not live yet: ${nextTxt}. Preview from App Store Connect.`;
     body.replaceChildren(storeListing(a, x, pick, src));
   }
   // The listing itself: an original layout with the store's content, in the order the store shows it.
   function storeListing(a, x, locale, src) {
     const rtl = RTL.test(locale);
-    const inApp = a.model === 'Abonnement' || a.model === 'Achat intégré';
+    const inApp = a.model === 'Subscription' || a.model === 'In-app purchase';
     const icon = x.icon ? el('img', { class: 'sp-icon', src: x.icon, alt: '', width: 96, height: 96, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }) : appIcon(a.id, 96);
-    const price = [x.price || (src === 'next' ? null : '—'), inApp ? 'Achats intégrés' : null].filter(Boolean).join(' · ');
-    const stars = x.count ? `${nf1.format(x.rating)} ★ · ${nf.format(x.count)} avis` : src === 'live' ? 'Pas encore de note sur cette vitrine' : null;
+    const price = [x.price || (src === 'next' ? null : '—'), inApp ? 'In-app purchases' : null].filter(Boolean).join(' · ');
+    const stars = x.count ? `${nf1.format(x.rating)} ★ · ${nf.format(x.count)} ratings` : src === 'live' ? 'No rating yet in this storefront' : null;
     const shots = x.shots || [];
     const block = (title, text, max, sub) => (text ? el('section', { class: 'sp-sec' }, el('h3', { class: 'ap-h3' }, title, sub ? el('span', { class: 'sp-sub', text: sub }) : null), longText(text, max)) : null);
     return el('div', { class: 'sp-card' },
@@ -2297,35 +2297,35 @@
           x.subtitle ? el('p', { class: 'sp-subtitle', text: x.subtitle }) : null,
           el('p', { class: 'sp-seller', text: [x.seller, x.genre].filter(Boolean).join(' · ') }))),
       el('dl', { class: 'sp-meta' },
-        stars ? el('div', {}, el('dt', { text: 'Note' }), el('dd', { text: stars })) : null,
-        price ? el('div', {}, el('dt', { text: 'Prix' }), el('dd', { text: price })) : null,
-        x.age ? el('div', {}, el('dt', { text: 'Âge' }), el('dd', { text: x.age })) : null),
+        stars ? el('div', {}, el('dt', { text: 'Rating' }), el('dd', { text: stars })) : null,
+        price ? el('div', {}, el('dt', { text: 'Price' }), el('dd', { text: price })) : null,
+        x.age ? el('div', {}, el('dt', { text: 'Age rating' }), el('dd', { text: x.age })) : null),
       x.promo ? el('p', { class: 'sp-promo', lang: locale, dir: rtl ? 'rtl' : 'ltr', text: x.promo }) : null,
       shots.length
-        ? el('div', { class: 'ap-shots sp-shots', tabindex: '0', role: 'group', 'aria-label': 'Captures iPhone de la fiche' }, shots.map((u, j) => el('img', { src: u, alt: `Capture ${j + 1} sur ${shots.length}`, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' })))
-        : el('p', { class: 'empty', text: src === 'next' ? 'Pas de captures iPhone propres à cette langue : la fiche reprend celles de la langue principale.' : 'Pas de captures iPhone sur cette fiche.' }),
+        ? el('div', { class: 'ap-shots sp-shots', tabindex: '0', role: 'group', 'aria-label': 'iPhone screenshots of the product page' }, shots.map((u, j) => el('img', { src: u, alt: `Screenshot ${j + 1} of ${shots.length}`, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' })))
+        : el('p', { class: 'empty', text: src === 'next' ? 'No iPhone screenshots specific to this language: the product page uses those of the primary language.' : 'No iPhone screenshots on this product page.' }),
       el('div', { class: 'sp-texts', lang: locale, dir: rtl ? 'rtl' : 'ltr' },
         block('Description', x.description, 360),
-        block('Nouveautés', x.whatsNew, 280, [`version ${x.version}`, x.released ? shortDate(x.released) : null].filter(Boolean).join(', '))));
+        block('What\'s New', x.whatsNew, 280, [`version ${x.version}`, x.released ? shortDate(x.released) : null].filter(Boolean).join(', '))));
   }
   // A long text cut after `max` characters, with a button to read the rest.
   function longText(text, max) {
     const p = el('p', { class: 'ap-text', text: text.length > max ? `${text.slice(0, max).trimEnd()}…` : text });
     if (text.length <= max) return p;
-    const b = el('button', { type: 'button', class: 'linkbtn', 'aria-expanded': 'false', text: 'Tout lire' });
-    b.addEventListener('click', () => { const open = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', String(open)); p.textContent = open ? text : `${text.slice(0, max).trimEnd()}…`; b.textContent = open ? 'Réduire' : 'Tout lire'; });
+    const b = el('button', { type: 'button', class: 'linkbtn', 'aria-expanded': 'false', text: 'Read all' });
+    b.addEventListener('click', () => { const open = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', String(open)); p.textContent = open ? text : `${text.slice(0, max).trimEnd()}…`; b.textContent = open ? 'Show less' : 'Read all'; });
     return el('div', {}, p, b);
   }
   // Open a view for one app (or for all of them), from inside the page.
   function go(view, app) { state.view = view; state.app = app; resetPages(); render(); window.scrollTo({ top: 0 }); }
   // The app's name as a link to its page.
   function appLink(id, sub) {
-    const a = el('a', { class: 'app-link', href: `#app?app=${encodeURIComponent(id)}`, title: `Ouvrir la page de ${appName(id)}` }, appCell(id, sub));
+    const a = el('a', { class: 'app-link', href: `#app?app=${encodeURIComponent(id)}`, title: `Open the page for ${appName(id)}` }, appCell(id, sub));
     a.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return; ev.preventDefault(); go('app', id); });
     return a;
   }
 
-  // ---------- the Explorateur view (web/explore.js): any keyword, no app, several countries ----------
+  // ---------- the Explorer view (web/explore.js): any keyword, no app, several countries ----------
   let EX = null;
   function exploreView() {
     if (!globalThis.ExploreView) return;
@@ -2338,13 +2338,13 @@
     if (!RK && !rkTried) loadRanks().then(() => EX.ranksLoaded());
     EX.render({ q: state.xq, c: state.xc });
   }
-  const TITLES = { overview: 'Vue d’ensemble', live: 'En direct', opportunities: 'Opportunités', acquisition: 'Acquisition', store: 'Fiche et événements', engagement: 'Engagement', retention: 'Rétention', crashes: 'Qualité', calendar: 'Calendrier store', revenue: 'Monétisation', countries: 'Pays', keywords: 'Mots-clés', explore: 'Explorateur', apps: 'Apps', app: 'App' };
+  const TITLES = { overview: 'Overview', live: 'Live', opportunities: 'Opportunities', acquisition: 'Acquisition', store: 'App Store page and events', engagement: 'Engagement', retention: 'Retention', crashes: 'Quality', calendar: 'Store calendar', revenue: 'Monetization', countries: 'Countries', keywords: 'Keywords', explore: 'Explorer', apps: 'Apps', app: 'App' };
   // Views where the period picker does not apply get their own line under the title.
-  const NO_PERIOD = { live: 'Achats et abonnements, à la seconde', keywords: 'Positions suivies, termes à viser et recherche en direct chez Apple', explore: 'N’importe quel mot-clé, sans app, comparé entre plusieurs pays' };
+  const NO_PERIOD = { live: 'Purchases and subscriptions, to the second', keywords: 'Tracked rankings, terms to target and live search at Apple', explore: 'Any keyword, no app, compared across several countries' };
   const RENDER = { overview, live: liveView, acquisition, store, engagement, retention, crashes, calendar, revenue, countries, keywords: () => { kwsSync(); keywords(); }, explore: exploreView, opportunities: opportunitiesView, alerts: () => { state.view = 'opportunities'; histReplace = true; render(); }, apps: (r) => appsTable($('#t-apps'), r, false), app: appPage };
   // Views that only hold App Store data (store listing, keywords, calendar, opportunities): the platform switch is hidden there.
   const NO_OS = { store: 1, keywords: 1, explore: 1, calendar: 1, opportunities: 1, alerts: 1 };
-  // Tous / iOS / Android: shown once Google Play figures exist.
+  // All / iOS / Android: shown once Google Play figures exist.
   function drawOsBar() {
     const bar = $('#os-bar');
     bar.hidden = !F.play || state.view in NO_OS;
@@ -2354,9 +2354,9 @@
     const note = $('#os-note');
     const app = state.view === 'app' ? appById(state.app) : null;
     const text = state.os !== 'android' ? ''
-      : state.view in NO_OS ? 'Cette vue ne porte que sur l’App Store : le filtre Android ne s’y applique pas.'
-      : app && !onPlay(app.id) ? 'Cette app n’est pas sur Google Play : rien à montrer pour Android.'
-      : !playOpen() ? 'Filtre Android : Google n’a pas encore ouvert les rapports groupés de la Play Console, donc les téléchargements, revenus et pays Android sont vides pour l’instant. Les mesures propres à l’App Store sont masquées.'
+      : state.view in NO_OS ? 'This view covers only the App Store: the Android filter does not apply here.'
+      : app && !onPlay(app.id) ? 'This app is not on Google Play: nothing to show for Android.'
+      : !playOpen() ? 'Android filter: Google has not opened the Play Console bulk reports yet, so Android downloads, revenue and countries are empty for now. App Store-only metrics are hidden.'
       : '';
     note.hidden = !text; note.textContent = text;
   }
@@ -2373,13 +2373,13 @@
     drawAppPicker(); drawRangePicker(r); drawOsBar();
     $('#pick-range').classList.toggle('muted', state.view in NO_PERIOD);
     $('#view-title').textContent = title;
-    $('#st-range').textContent = NO_PERIOD[state.view] || (r.days === 1 ? `${longDay(r.start)}, comparé à la veille` : `Du ${longDay(r.start)} au ${longDay(r.end)}, ${nf.format(r.days)} jours, comparés aux ${nf.format(r.days)} jours d’avant`);
-    document.title = `${unseen ? `(${unseen}) ` : ''}${title} · Stats`;
+    $('#st-range').textContent = NO_PERIOD[state.view] || (r.days === 1 ? `${longDay(r.start)}, vs the previous day` : `From ${longDay(r.start)} to ${longDay(r.end)}, ${nf.format(r.days)} days, vs the previous ${nf.format(r.days)} days`);
+    document.title = `${unseen ? `(${unseen}) ` : ''}${title} · Upsideboard`;
     $(`#view-${state.view} > .view-error`)?.remove();
     // App Store-only views ignore the platform filter: they draw their App Store figures under a note.
     const keepOs = state.os;
     if (state.view in NO_OS) state.os = '';
-    try { RENDER[state.view](r); } catch (e) { console.error(e); $(`#view-${state.view}`).prepend(el('p', { class: 'empty error view-error', text: 'Une partie de cette vue n’a pas pu se dessiner. Rechargez la page ; si ça persiste, les données de la dernière mise à jour sont peut-être incomplètes.' })); }
+    try { RENDER[state.view](r); } catch (e) { console.error(e); $(`#view-${state.view}`).prepend(el('p', { class: 'empty error view-error', text: 'Part of this view could not be drawn. Reload the page; if it persists, the data from the last update may be incomplete.' })); }
     finally { state.os = keepOs; }
     // The live strip follows the chosen app, and may have had its answer before the figures were there to draw it.
     if (state.view === 'overview') drawLive(true);
@@ -2388,45 +2388,45 @@
   // ---------- boot ----------
   // ---------- freshness: what each source covers, when the server last asked Apple, when the next report is due ----------
   const SRV = { checkedAt: null, refreshMinutes: null, probeMinutes: null }; // sent by the server on the live stream
-  const hourFmt = (d) => `${d.getHours()} h${d.getMinutes() ? ` ${String(d.getMinutes()).padStart(2, '0')}` : ''}`;
+  const hourFmt = (d) => `${d.getHours()}${d.getMinutes() ? `:${String(d.getMinutes()).padStart(2, '0')}` : ':00'}`;
   const localDay = (d) => new Date(d).toLocaleDateString('sv-SE');
-  const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60_000)); return m < 1 ? 'à l’instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}` : `il y a ${Math.floor(m / 1440)} j`; };
-  // Apple writes the Sales report of a Pacific-time day the next morning, usually by 05:00 Pacific (about 14 h in Paris).
+  const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60_000)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')} min` : ''} ago` : `${Math.floor(m / 1440)} d ago`; };
+  // Apple writes the Sales report of a Pacific-time day the next morning, usually by 05:00 Pacific (about 14:00 Paris time).
   function salesDue(day) {
     const t = Date.parse(`${addDays(day, 1)}T13:00:00Z`); // 05:00 at Pacific standard time
     const h = Number(new Date(t).toLocaleString('en-GB', { timeZone: 'America/Los_Angeles', hour: '2-digit', hour12: false })) % 24;
     return new Date(t - (h - 5) * 3600_000); // one hour earlier in summer time
   }
-  // The footer lines. Only text: called every minute for the "il y a" part, it never redraws a view.
+  // The footer lines. Only text: called every minute for the "ago" part, it never redraws a view.
   function drawStatus() {
     if (!F) return;
     const now = Date.now();
     const line = (host, main, ...more) => host.replaceChildren(main, ...more.filter(Boolean).map((m) => el('span', { class: `st-more${m.warn ? ' warn' : ''}`, text: m.text || m })));
     const next = addDays(F.latestSalesDate, 1), due = salesDue(next);
-    const nextName = next.endsWith('-01') ? longDay(next).replace(/^1 /, '1er ') : String(Number(next.slice(8)));
+    const nextName = longDay(next);
     const at = hourFmt(due), late = now - due.getTime();
-    const when = localDay(due) === localDay(now) ? `vers ${at}` : localDay(due) === localDay(now + 864e5) ? `demain vers ${at}` : `le ${dayFmt(localDay(due))} vers ${at}`;
-    const expect = late < 0 ? `Rapport du ${nextName} attendu ${when}`
-      : late < 864e5 ? `Rapport du ${nextName} pas encore publié par Apple (d’habitude ${when})`
-      : { text: `Rapport du ${nextName} en retard chez Apple`, warn: true };
+    const when = localDay(due) === localDay(now) ? `around ${at}` : localDay(due) === localDay(now + 864e5) ? `tomorrow around ${at}` : `on ${dayFmt(localDay(due))} around ${at}`;
+    const expect = late < 0 ? `Report for ${nextName} expected ${when}`
+      : late < 864e5 ? `Report for ${nextName} not published by Apple yet (usually ${when})`
+      : { text: `Report for ${nextName} is late at Apple`, warn: true };
     const checked = Math.max(Date.parse(SRV.checkedAt || '') || 0, Date.parse(F.generatedAt) || 0);
     const stale = now - checked > Math.max(2 * (SRV.refreshMinutes || 60), 120) * 60_000;
-    line($('#st-sales'), `Ventes Apple jusqu’au ${longDay(F.latestSalesDate)}`, expect, { text: `${stale ? 'Dernière vérification' : 'Vérifié'} ${ago(now - checked)}`, warn: stale });
+    line($('#st-sales'), `Apple sales up to ${longDay(F.latestSalesDate)}`, expect, { text: `${stale ? 'Last checked' : 'Checked'} ${ago(now - checked)}`, warn: stale });
     const an = $('#st-analytics');
-    line(an, F.latestAnalyticsDate ? `Analytics jusqu’au ${longDay(F.latestAnalyticsDate)}` : 'Analytics Apple : en attente du premier rapport', F.latestAnalyticsDate ? 'Apple le publie avec 1 à 2 jours de retard' : null);
+    line(an, F.latestAnalyticsDate ? `Analytics up to ${longDay(F.latestAnalyticsDate)}` : 'Apple Analytics: waiting for the first report', F.latestAnalyticsDate ? 'Apple publishes it one to two days later' : null);
     an.classList.toggle('warn', !F.latestAnalyticsDate);
     const pl = $('#st-play');
     pl.hidden = !F.play;
     if (F.play) {
       const s = F.play.status || {}, denied = String(s.stats || '').startsWith('error');
-      line(pl, F.play.statsUntil ? `Google Play jusqu’au ${longDay(F.play.statsUntil)}` : 'Google Play : en attente des rapports', denied ? { text: 'Accès aux rapports Play à donner dans Play Console', warn: true } : 'Google les publie avec 1 à 2 jours de retard');
+      line(pl, F.play.statsUntil ? `Google Play up to ${longDay(F.play.statsUntil)}` : 'Google Play: waiting for reports', denied ? { text: 'Grant access to Play reports in Play Console', warn: true } : 'Google publishes them one to two days later');
       pl.classList.toggle('warn', denied);
     }
     const sv = $('#st-server');
     sv.hidden = !SRV.refreshMinutes;
     if (SRV.refreshMinutes) {
-      const full = SRV.refreshMinutes === 60 ? 'chaque heure' : `toutes les ${nf.format(SRV.refreshMinutes)} min`;
-      sv.textContent = SRV.probeMinutes > 0 && SRV.probeMinutes < SRV.refreshMinutes ? `Le serveur demande à Apple toutes les ${nf.format(SRV.probeMinutes)} min si un rapport est sorti, et relève tout ${full}.` : `Le serveur relève les données d’Apple ${full}.`;
+      const full = SRV.refreshMinutes === 60 ? 'every hour' : `every ${nf.format(SRV.refreshMinutes)} min`;
+      sv.textContent = SRV.probeMinutes > 0 && SRV.probeMinutes < SRV.refreshMinutes ? `The server asks Apple every ${nf.format(SRV.probeMinutes)} min whether a report is out, and collects everything ${full}.` : `The server collects Apple data ${full}.`;
     }
   }
   let stamp = null, warmed = false;
@@ -2466,7 +2466,7 @@
       $('#main').classList.add('failed');
       $('#st-range').textContent = '';
       $('#load-error')?.remove();
-      $('#main').prepend(el('div', { class: 'panel', id: 'load-error' }, el('div', { class: 'empty' }, el('strong', { class: 'error', text: 'Les données n’ont pas pu être chargées' }), el('span', { text: `${e.message} Nouvel essai automatique dans une minute.` }))));
+      $('#main').prepend(el('div', { class: 'panel', id: 'load-error' }, el('div', { class: 'empty' }, el('strong', { class: 'error', text: 'The data could not be loaded' }), el('span', { text: `${e.message} Retrying automatically in one minute.` }))));
       setTimeout(load, 60_000);
     }
   }
@@ -2477,13 +2477,15 @@
     if ($('#no-data')) return;
     $$('.view').forEach((v) => (v.hidden = true));
     $('#main').prepend(el('div', { class: 'panel', id: 'no-data' }, el('div', { class: 'empty' },
-      el('strong', { text: 'Pas encore de chiffres' }),
-      el('span', { text: 'Ajoutez une clé App Store Connect : le premier relevé prend une quinzaine de minutes, puis cette page se remplit.' }),
-      el('a', { class: 'btn', href: '/connections', text: 'Ajouter une connexion' }))));
+      el('strong', { text: 'No figures yet' }),
+      el('span', { text: 'Add an App Store Connect key: the first sync takes about fifteen minutes, then this page fills in.' }),
+      el('a', { class: 'btn', href: '/connections', text: 'Add a connection' }))));
     // The page asks again every five minutes (boot's safety-net interval): it fills in once the first sync is done.
   }
   function boot() {
     $$('.tabs a').forEach((a) => { if (OFF.has(a.dataset.view)) a.hidden = true; });
+    // A nav heading whose views are all switched off goes too.
+    $$('.tabs .nav-h').forEach((h) => { let n = h.nextElementSibling, any = false; while (n && !n.matches('.nav-h')) { if (!n.hidden) any = true; n = n.nextElementSibling; } h.hidden = !any; });
     readHash();
     // The live strip keeps its place from the first paint, at the height it had last time; a browser that saw the feed
     // switched off does not reserve anything.
@@ -2533,7 +2535,7 @@
       if (notify.checked && 'Notification' in window) ok = (Notification.permission === 'granted') || (await Notification.requestPermission()) === 'granted';
       notify.checked = ok;
       try { localStorage.setItem('stats.notify', ok ? '1' : '0'); } catch { /* private mode */ }
-      if (!ok && 'Notification' in window && Notification.permission === 'denied') toast('Notifications bloquées', 'Autorisez-les pour ce site dans les réglages du navigateur.');
+      if (!ok && 'Notification' in window && Notification.permission === 'denied') toast('Notifications blocked', 'Allow them for this site in your browser settings.');
     });
     // Arrow keys move inside a radio groove.
     $$('.groove').forEach((g) => g.addEventListener('keydown', (ev) => {

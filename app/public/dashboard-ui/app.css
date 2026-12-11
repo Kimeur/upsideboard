@@ -44,7 +44,7 @@
   }
 }
 
-/* Redesign of 2 Dec 2026 (Claude Design canvas « stats.gazouzi.com redesign »): Inter for text and figures,
+/* Redesign of 2 Dec 2026 (Claude Design canvas): Inter for text and figures,
  * Space Grotesk for titles and big numbers, a graphite dark theme with one coral accent, 14px panels. */
 :root {
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;

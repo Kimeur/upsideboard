@@ -19,19 +19,19 @@
     ratings: 20, // fewer ratings than this is "few"
     ratingsToJudge: 5, // an average is judged from this many ratings
     popularity: 50, // Apple search popularity (1 to 100) from which a target term counts as "medium"
-    top1Ratings: 5000, // a term to take: the #1 app on it has fewer ratings than this (the Explorer's « gagnable »)
+    top1Ratings: 5000, // a term to take: the #1 app on it has fewer ratings than this (the Explorer's "winnable")
   };
   const WEIGHT = { high: 3, medium: 2, watch: 1 };
-  const UNIT_WEIGHT = { 'téléchargements': 1, essais: 4, 'abonnements payants': 12 };
+  const UNIT_WEIGHT = { downloads: 1, trials: 4, 'paid subscriptions': 12 };
   const LEVEL = { high: 'high', medium: 'medium', watch: 'info' };
   const DEF_FMT = {
-    nf: (v) => new Intl.NumberFormat('fr-FR').format(v),
-    dec: (v) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(v),
-    pct: (v, d = 1) => new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: d }).format(v),
+    nf: (v) => new Intl.NumberFormat('en-US').format(v),
+    dec: (v) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(v),
+    pct: (v, d = 1) => new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: d }).format(v),
     region: (cc) => cc,
   };
   const div = (a, b) => (b > 0 ? a / b : null);
-  const pl = (n, one, many) => (n > 1 ? many : one);
+  const pl = (n, one, many) => (n === 1 ? one : many);
 
   // ----- keyword opportunities: which search terms each app can still win, and where to put them -----
   // Every candidate goes through the same checks (kwCheck), learned from advice the app teams had to throw away:
@@ -45,7 +45,7 @@
     et de du des la le les l d pour en un une au aux avec sans mon ma mes gratuit gratuite appli application
     und fur der die das mit ohne mein kostenlos y el los las para con sin mi gratis e o do da dos em com sem a i il di per`.split(/\s+/).map(fold));
   const content = (term) => wordsOf(term).filter((w) => !FILLER.has(w));
-  // Plurals and French feminine endings: « enchère » ~ « Enchères », « immobilier » ~ « immobilières ».
+  // Plurals and French feminine endings: "enchère" ~ "Enchères", "immobilier" ~ "immobilières".
   const stem = (w) => (w.length > 3 ? w.replace(/(es|s|x)$/, '').replace(/e$/, '') : w);
   // True when every meaningful word of the term is already in one of the texts (accents, case and plurals ignored).
   function covered(term, texts) {
@@ -98,17 +98,17 @@
   // a: { only, listings, live }, row: { term, country, source, verdict, unknown, offTopic, startsWith, top1Name, topNames, top1Ratings, apple }
   function kwCheck(a, row) {
     const cc = row.country;
-    if (a.only?.length && !a.only.includes(cc)) return 'pays non servi';
-    if (row.source === 'name' || row.source === 'nextName') return 'déjà dans le nom';
+    if (a.only?.length && !a.only.includes(cc)) return 'country not served';
+    if (row.source === 'name' || row.source === 'nextName') return 'already in the name';
     const texts = listingFor(a.listings, cc).flatMap((l) => [l.name, l.subtitle]);
-    if (texts.length && covered(row.term, texts)) return 'déjà dans le nom ou le sous-titre';
-    if (row.offTopic || row.unknown || row.verdict === 'À vérifier') return 'hors sujet';
-    if (row.source === 'keyword' && row.offTopic === undefined) return 'hors sujet'; // not checked yet: never advised blind
-    if (row.verdict === 'Marque' || brandOf(row.term, row.topNames || [row.top1Name], row.startsWith)) return 'marque d’une autre app';
+    if (texts.length && covered(row.term, texts)) return 'already in the name or subtitle';
+    if (row.offTopic || row.unknown || row.verdict === 'To check') return 'off topic';
+    if (row.source === 'keyword' && row.offTopic === undefined) return 'off topic'; // not checked yet: never advised blind
+    if (row.verdict === 'Brand' || brandOf(row.term, row.topNames || [row.top1Name], row.startsWith)) return 'brand of another app';
     const c = content(row.term);
-    if ((row.apple || 0) > 0 || (c.length === 1 && APPLE_TERMS.has(c[0]))) return 'tenu par les apps d’Apple';
-    if ((row.startsWith ?? 0) >= 5) return 'trop disputé';
-    if ((row.top1Ratings ?? 0) > 100_000 || row.verdict === 'Difficile') return 'trop disputé';
+    if ((row.apple || 0) > 0 || (c.length === 1 && APPLE_TERMS.has(c[0]))) return 'held by Apple apps';
+    if ((row.startsWith ?? 0) >= 5) return 'too contested';
+    if ((row.top1Ratings ?? 0) > 100_000 || row.verdict === 'Hard') return 'too contested';
     return null;
   }
 
@@ -119,8 +119,8 @@
     const room = rank > 0 && rank <= 3 ? 0 : rank > 0 && rank <= 10 ? 0.35 : rank > 0 && rank <= 30 ? 1 : 0.8;
     return Math.round((pop ?? 20) * win * room);
   }
-  const GAIN = [[45, 'fort'], [25, 'moyen'], [0, 'faible']];
-  const GAIN_IMPACT = { fort: 'high', moyen: 'medium', faible: 'watch' };
+  const GAIN = [[45, 'high'], [25, 'medium'], [0, 'low']];
+  const GAIN_IMPACT = { high: 'high', medium: 'medium', low: 'watch' };
 
   // a: { id, name, live, only, listings, kw, ranks } (ranks as the page builds them: cur = today's place, 0 = not in the depth).
   // Returns { items (best expected gain first), dropped: [{ term, country, reason }] }.
@@ -129,7 +129,7 @@
     const depth = o.depth || 200;
     const rows = new Map();
     const key = (r) => `${r.country}|${fold(r.term)}`;
-    for (const k of a.kw || []) if (k.verdict === 'Cible' || k.verdict === 'Possible' || k.verdict === 'Marque' || k.verdict === 'À vérifier' || k.verdict === 'Difficile') {
+    for (const k of a.kw || []) if (k.verdict === 'Target' || k.verdict === 'Possible' || k.verdict === 'Brand' || k.verdict === 'To check' || k.verdict === 'Hard') {
       const prev = rows.get(key(k));
       if (!prev || (k.popularity || 0) > (prev.popularity || 0)) rows.set(key(k), { ...k, rank: k.ourRank ?? null });
     }
@@ -143,7 +143,7 @@
     for (const r of rows.values()) {
       const why = kwCheck(a, r);
       if (why) { dropped.push({ term: r.term, country: r.country, reason: why }); continue; }
-      if (r.rank > 0 && r.rank <= 3) { dropped.push({ term: r.term, country: r.country, reason: `déjà n° ${r.rank}` }); continue; }
+      if (r.rank > 0 && r.rank <= 3) { dropped.push({ term: r.term, country: r.country, reason: `already #${r.rank}` }); continue; }
       const score = kwScore(r.popularity, r.startsWith, r.top1Ratings, r.rank);
       const gain = GAIN.find(([min]) => score >= min)[1];
       const list = listingFor(a.listings, r.country);
@@ -154,22 +154,22 @@
       // Every word already indexed somewhere (name, subtitle, keyword field): the next step is the phrase in the subtitle.
       const inKeywords = list.some((l) => l.keywords && covered(r.term, [l.name, l.subtitle, l.keywords.replace(/,/g, ' ')]));
       const where = !a.live ? 'launch' : nameOnlyBrand ? 'name' : ((r.popularity ?? 0) >= MIN.popularity && (r.startsWith ?? 9) <= 2) || inKeywords ? 'subtitle' : 'keywords';
-      const country = F.region(r.country), t = `« ${r.term} »`;
+      const country = F.region(r.country), t = `"${r.term}"`;
       const nameIdea = `${r.term.charAt(0).toUpperCase()}${r.term.slice(1)}: ${brand}`;
       const action = {
-        launch: `Prévoyez ${t} au début du nom pour la sortie (${country}).`,
-        name: `Mettez ${t} au début du nom (${country}) : « ${nameIdea} »${nameIdea.length > 30 ? ', à raccourcir sous 30 caractères' : ''}.`,
-        subtitle: `Ajoutez ${t} au sous-titre (${country}), sans répéter les mots déjà dans le nom${inKeywords ? ' ; il est déjà dans le champ mots-clés, ce qui ne suffit pas' : ''}.`,
-        keywords: `Ajoutez les mots de ${t} au champ mots-clés (${country}), séparés par des virgules, sans répéter ceux du nom.`,
+        launch: `Plan ${t} at the start of the name for launch (${country}).`,
+        name: `Put ${t} at the start of the name (${country}): "${nameIdea}"${nameIdea.length > 30 ? ', shortened to 30 characters or fewer' : ''}.`,
+        subtitle: `Add ${t} to the subtitle (${country}), without repeating words already in the name${inKeywords ? '; it is already in the keyword field, which is not enough' : ''}.`,
+        keywords: `Add the words of ${t} to the keyword field (${country}), separated by commas, without repeating those in the name.`,
       }[where];
-      const place = !a.live ? 'app pas encore en vente' : r.rank > 0 ? `vous êtes n° ${F.nf(r.rank)}` : r.rank === 0 ? `vous êtes hors top ${F.nf(depth)}` : 'position pas encore relevée';
-      const crowd = r.startsWith == null ? 'concurrence pas encore mesurée' : r.startsWith ? `${F.nf(r.startsWith)} app${r.startsWith > 1 ? 's' : ''} du top ${r.startsWith > 1 ? 'commencent leur' : 'commence son'} nom par ce terme` : 'aucune app du top ne commence son nom par ce terme';
+      const place = !a.live ? 'app not on sale yet' : r.rank > 0 ? `you are #${F.nf(r.rank)}` : r.rank === 0 ? `you are outside the top ${F.nf(depth)}` : 'rank not checked yet';
+      const crowd = r.startsWith == null ? 'competition not measured yet' : r.startsWith ? `${F.nf(r.startsWith)} top app${r.startsWith !== 1 ? 's' : ''} ${r.startsWith !== 1 ? 'start their' : 'starts its'} name with this term` : 'no top app starts its name with this term';
       items.push({
         appId: a.id, app: a.name, lever: 'kw-opp', view: 'keywords', impact: GAIN_IMPACT[gain], level: LEVEL[GAIN_IMPACT[gain]],
         term: r.term, country: r.country, rank: r.rank ?? null, popularity: r.popularity ?? null, startsWith: r.startsWith ?? null,
         top1Name: r.top1Name ?? null, top1Ratings: r.top1Ratings ?? null, verdict: r.verdict ?? null, where, score, gainLabel: gain, gain: null,
-        title: `Mot-clé à travailler : ${r.term} (${country})`,
-        evidence: `${country} : popularité ${r.popularity != null ? `${F.nf(r.popularity)} sur 100` : 'inconnue'}, ${crowd}${r.top1Ratings != null ? `, la première a ${F.nf(r.top1Ratings)} ${pl(r.top1Ratings, 'note', 'notes')}` : ''}, ${place}`,
+        title: `Keyword to work on: ${r.term} (${country})`,
+        evidence: `${country}: popularity ${r.popularity != null ? `${F.nf(r.popularity)} out of 100` : 'unknown'}, ${crowd}${r.top1Ratings != null ? `, the #1 app has ${F.nf(r.top1Ratings)} ${pl(r.top1Ratings, 'rating', 'ratings')}` : ''}, ${place}`,
         action,
       });
     }
@@ -184,13 +184,13 @@
     const F = { ...DEF_FMT, ...(data.fmt || {}) };
     const B = data.bench || BENCH;
     const depth = data.depth || 200;
-    const range = (k) => `repère ${F.pct(B[k][0], 0)} à ${F.pct(B[k][1], 0)}`;
+    const range = (k) => `benchmark ${F.pct(B[k][0], 0)} to ${F.pct(B[k][1], 0)}`;
     const out = [];
 
     for (const a of data.apps || []) {
       const c = a.cur || {}, p = a.prev || {};
       const n = (k, o = c) => o[k] || 0;
-      const subs = a.model === 'Abonnement', paid = a.model !== 'Gratuite';
+      const subs = a.model === 'Subscription', paid = a.model !== 'Free';
       const items = [];
       const add = (lever, impact, title, evidence, action, view, gain = null, tone = null) => {
         const g = gain && gain.value >= 1 ? gain : null;
@@ -203,39 +203,39 @@
       if (data.analytics && n('impressions') >= MIN.impressions && tap < B.tap[0]) {
         const target = n('impressions') * B.tap[0], extra = target - n('pageViews');
         const known = n('pageViews') >= 30 && page != null && page <= 1;
-        add('funnel-tap', tap < B.tap[0] * 0.6 ? 'high' : 'medium', 'Peu de clics depuis la recherche',
-          `${F.nf(n('impressions'))} impressions, ${F.nf(n('pageViews'))} ${pl(n('pageViews'), 'vue', 'vues')} de fiche : ${F.pct(tap)}, ${range('tap')}`,
-          'Testez une nouvelle icône, un nom qui commence par le mot recherché et une première capture plus parlante.', 'acquisition',
-          known ? { value: Math.round(extra * page), unit: 'téléchargements', when: `si ${F.pct(B.tap[0], 0)} des impressions ouvrent la fiche`,
-            how: `${F.nf(n('impressions'))} impressions × ${F.pct(B.tap[0], 0)} = ${F.nf(Math.round(target))} vues de fiche, soit ${F.nf(Math.round(extra))} de plus ; × ${F.pct(page)} de téléchargement actuel sur la fiche.` } : null);
+        add('funnel-tap', tap < B.tap[0] * 0.6 ? 'high' : 'medium', 'Few taps from search',
+          `${F.nf(n('impressions'))} impressions, ${F.nf(n('pageViews'))} product page ${pl(n('pageViews'), 'view', 'views')}: ${F.pct(tap)}, ${range('tap')}`,
+          'Test a new icon, a name that starts with the searched word, and a clearer first screenshot.', 'acquisition',
+          known ? { value: Math.round(extra * page), unit: 'downloads', when: `if ${F.pct(B.tap[0], 0)} of impressions open the product page`,
+            how: `${F.nf(n('impressions'))} impressions × ${F.pct(B.tap[0], 0)} = ${F.nf(Math.round(target))} product page views, so ${F.nf(Math.round(extra))} more; × ${F.pct(page)} current download rate on the product page.` } : null);
       }
       if (data.analytics && n('pageViews') >= MIN.pageViews && page < B.page[0]) {
         const target = n('pageViews') * B.page[0];
-        add('funnel-page', page < B.page[0] * 0.6 ? 'high' : 'medium', 'Fiche qui convertit peu',
-          `${F.nf(n('pageViews'))} vues de fiche, ${F.nf(n('downloads'))} ${pl(n('downloads'), 'téléchargement', 'téléchargements')} : ${F.pct(page)}, ${range('page')}`,
-          'Refaites les trois premières captures et le sous-titre : le bénéfice doit se lire dès la première image.', 'store',
-          { value: Math.round(target - n('downloads')), unit: 'téléchargements', when: `si la fiche atteint ${F.pct(B.page[0], 0)}`,
-            how: `${F.nf(n('pageViews'))} vues de fiche × ${F.pct(B.page[0], 0)} = ${F.nf(Math.round(target))} téléchargements, moins les ${F.nf(n('downloads'))} actuels.` });
+        add('funnel-page', page < B.page[0] * 0.6 ? 'high' : 'medium', 'Product page converts poorly',
+          `${F.nf(n('pageViews'))} product page views, ${F.nf(n('downloads'))} ${pl(n('downloads'), 'download', 'downloads')}: ${F.pct(page)}, ${range('page')}`,
+          'Redo the first three screenshots and the subtitle: the benefit must be clear from the first image.', 'store',
+          { value: Math.round(target - n('downloads')), unit: 'downloads', when: `if the product page reaches ${F.pct(B.page[0], 0)}`,
+            how: `${F.nf(n('pageViews'))} product page views × ${F.pct(B.page[0], 0)} = ${F.nf(Math.round(target))} downloads, minus the current ${F.nf(n('downloads'))}.` });
       }
       if (subs && n('downloads') >= MIN.downloads && trial < B.trial[0]) {
         const target = n('downloads') * B.trial[0];
-        add('funnel-trial', trial < B.trial[0] * 0.5 ? 'high' : 'medium', n('trials') ? 'Peu d’essais lancés' : 'Aucun essai lancé',
-          `${F.nf(n('downloads'))} téléchargements, ${n('trials') ? F.nf(n('trials')) : 'aucun'} ${pl(n('trials'), 'essai', 'essais')} : ${F.pct(trial)}, ${range('trial')}`,
-          'Montrez l’offre juste après le premier moment utile dans l’app, avec l’essai gratuit en bouton principal.', 'revenue',
-          { value: Math.round(target - n('trials')), unit: 'essais', when: `si ${F.pct(B.trial[0], 0)} des téléchargements lancent un essai`,
-            how: `${F.nf(n('downloads'))} téléchargements × ${F.pct(B.trial[0], 0)} = ${F.nf(Math.round(target))} essais, moins ${n('trials') ? `les ${F.nf(n('trials'))} actuels` : 'zéro aujourd’hui'}.` });
+        add('funnel-trial', trial < B.trial[0] * 0.5 ? 'high' : 'medium', n('trials') ? 'Few trials started' : 'No trials started',
+          `${F.nf(n('downloads'))} downloads, ${n('trials') ? F.nf(n('trials')) : 'no'} ${pl(n('trials'), 'trial', 'trials')}: ${F.pct(trial)}, ${range('trial')}`,
+          'Show the offer right after the first useful moment in the app, with the free trial as the main button.', 'revenue',
+          { value: Math.round(target - n('trials')), unit: 'trials', when: `if ${F.pct(B.trial[0], 0)} of downloads start a trial`,
+            how: `${F.nf(n('downloads'))} downloads × ${F.pct(B.trial[0], 0)} = ${F.nf(Math.round(target))} trials, minus ${n('trials') ? `the current ${F.nf(n('trials'))}` : 'zero today'}.` });
       }
       if (subs && n('trials') >= MIN.trials && paidRate < B.paid[0]) {
         const target = n('trials') * B.paid[0];
-        add('funnel-paid', paidRate < B.paid[0] * 0.5 ? 'high' : 'medium', 'Essais qui ne deviennent pas payants',
-          `${F.nf(n('trials'))} essais, ${n('conversions') ? F.nf(n('conversions')) : 'aucun'} devenu${n('conversions') > 1 ? 's' : ''} payant${n('conversions') > 1 ? 's' : ''} : ${F.pct(paidRate)}, ${range('paid')}`,
-          'Rappelez la fin de l’essai la veille, avec ce que la personne a déjà fait dans l’app, et vérifiez le prix affiché.', 'revenue',
-          { value: Math.round(target - n('conversions')), unit: 'abonnements payants', when: `si ${F.pct(B.paid[0], 0)} des essais deviennent payants`,
-            how: `${F.nf(n('trials'))} essais × ${F.pct(B.paid[0], 0)} = ${F.nf(Math.round(target))} abonnements payants, moins les ${F.nf(n('conversions'))} actuels.` });
+        add('funnel-paid', paidRate < B.paid[0] * 0.5 ? 'high' : 'medium', 'Trials not converting to paid',
+          `${F.nf(n('trials'))} trials, ${n('conversions') ? F.nf(n('conversions')) : 'none'} converted to paid: ${F.pct(paidRate)}, ${range('paid')}`,
+          'Send a reminder the day before the trial ends, with what the person already did in the app, and check the displayed price.', 'revenue',
+          { value: Math.round(target - n('conversions')), unit: 'paid subscriptions', when: `if ${F.pct(B.paid[0], 0)} of trials convert to paid`,
+            how: `${F.nf(n('trials'))} trials × ${F.pct(B.paid[0], 0)} = ${F.nf(Math.round(target))} paid subscriptions, minus the current ${F.nf(n('conversions'))}.` });
       } else if (subs && n('trials') >= MIN.trialsForCancels && n('cancels') >= n('trials') * 0.5) {
-        add('cancels', 'watch', 'Beaucoup de résiliations',
-          `${F.nf(n('cancels'))} résiliations pour ${F.nf(n('trials'))} essais lancés`,
-          'Regardez ce que les personnes en essai ont utilisé avant de partir et renforcez leur premier jour.', 'revenue');
+        add('cancels', 'watch', 'Many cancellations',
+          `${F.nf(n('cancels'))} cancellations for ${F.nf(n('trials'))} trials started`,
+          'Look at what people on a trial used before leaving, and strengthen their first day.', 'revenue');
       }
 
       // ----- countries -----
@@ -243,10 +243,10 @@
       if (paid && n('trials') + n('conversions') + n('revenue') > 0) {
         for (const x of countries.filter((x) => x.downloads >= MIN.countryDownloads && !x.trials && !x.revenue && !x.conversions).sort((u, v) => v.downloads - u.downloads).slice(0, 2)) {
           const target = x.downloads * B.trial[0];
-          add('country-silent', 'medium', `Marché sans ${subs ? 'essai ni ' : ''}revenu : ${F.region(x.cc)}`,
-            `${F.region(x.cc)} : ${F.nf(x.downloads)} téléchargements, ${subs ? 'aucun essai, ' : ''}aucun revenu`,
-            'Vérifiez que l’offre et la fiche sont dans la langue de ce pays et que le prix y est adapté.', 'countries',
-            subs ? { value: Math.round(target), unit: 'essais', when: `si ce pays atteint ${F.pct(B.trial[0], 0)} d’essais`, how: `${F.nf(x.downloads)} téléchargements × ${F.pct(B.trial[0], 0)} = ${F.nf(Math.round(target))} essais.` } : null);
+          add('country-silent', 'medium', `Market with no ${subs ? 'trials or ' : ''}revenue: ${F.region(x.cc)}`,
+            `${F.region(x.cc)}: ${F.nf(x.downloads)} downloads, ${subs ? 'no trials, ' : ''}no revenue`,
+            'Check that the offer and the product page are in the language of this country and that the price suits it.', 'countries',
+            subs ? { value: Math.round(target), unit: 'trials', when: `if this country reaches a ${F.pct(B.trial[0], 0)} trial rate`, how: `${F.nf(x.downloads)} downloads × ${F.pct(B.trial[0], 0)} = ${F.nf(Math.round(target))} trials.` } : null);
         }
       }
       if (data.analytics && n('impressions') >= MIN.impressions && page != null) {
@@ -255,9 +255,9 @@
           && x.impressions < n('impressions') * 0.15 && x.impressions < topImp).sort((u, v) => v.downloads - u.downloads)[0];
         if (best) {
           const rate = best.downloads / best.pageViews;
-          add('country-promising', best.downloads >= MIN.countryDownloads ? 'medium' : 'watch', `Pays qui convertit bien, peu exposé : ${F.region(best.cc)}`,
-            `${F.region(best.cc)} : ${F.nf(best.pageViews)} vues de fiche, ${F.nf(best.downloads)} téléchargements${rate <= 1 ? ` (${F.pct(rate, 0)}, contre ${F.pct(page, 0)} en moyenne)` : ''}, mais ${F.pct(best.impressions / n('impressions'), 0)} de vos impressions`,
-            'Traduisez la fiche pour ce pays, ou visez-le avec une page personnalisée et des mots-clés locaux.', 'countries');
+          add('country-promising', best.downloads >= MIN.countryDownloads ? 'medium' : 'watch', `Country that converts well but gets little exposure: ${F.region(best.cc)}`,
+            `${F.region(best.cc)}: ${F.nf(best.pageViews)} product page views, ${F.nf(best.downloads)} downloads${rate <= 1 ? ` (${F.pct(rate, 0)}, against ${F.pct(page, 0)} on average)` : ''}, but only ${F.pct(best.impressions / n('impressions'), 0)} of your impressions`,
+            'Translate the product page for this country, or target it with a custom product page and local keywords.', 'countries');
         }
       }
 
@@ -266,20 +266,20 @@
       if (a.live && stores.length) {
         const low = stores.filter((s) => s.count >= MIN.ratingsToJudge && s.rating < 4.5).sort((u, v) => u.rating - v.rating)[0];
         const most = Math.max(...stores.map((s) => s.count));
-        if (low) add('rating-low', low.rating < 4 ? 'high' : 'medium', 'Note à remonter',
-          `${F.dec(low.rating)} sur 5 avec ${F.nf(low.count)} notes (${F.region(low.cc)})`,
-          'Répondez aux avis négatifs, corrigez ce qu’ils citent, puis demandez la note après un moment réussi dans l’app.', 'store');
-        else if (most < MIN.ratings && n('downloads') >= MIN.downloads) add('rating-few', 'medium', 'Trop peu de notes pour rassurer',
-          `${stores.map((s) => `${s.count ? F.nf(s.count) : 'aucune'} ${pl(s.count, 'note', 'notes')} (${F.region(s.cc)})`).join(', ')} ; ${F.nf(n('downloads'))} téléchargements sur la période`,
-          'Demandez la note avec la fenêtre d’Apple après un moment réussi dans l’app, jamais au premier lancement.', 'store');
+        if (low) add('rating-low', low.rating < 4 ? 'high' : 'medium', 'Rating to raise',
+          `${F.dec(low.rating)} out of 5 from ${F.nf(low.count)} ratings (${F.region(low.cc)})`,
+          'Reply to negative reviews, fix what they mention, then ask for a rating after a successful moment in the app.', 'store');
+        else if (most < MIN.ratings && n('downloads') >= MIN.downloads) add('rating-few', 'medium', 'Too few ratings to reassure people',
+          `${stores.map((s) => `${s.count ? F.nf(s.count) : 'no'} ${pl(s.count, 'rating', 'ratings')} (${F.region(s.cc)})`).join(', ')}; ${F.nf(n('downloads'))} downloads in the period`,
+          'Ask for a rating with the Apple prompt after a successful moment in the app, never on first launch.', 'store');
       }
 
       // ----- custom product pages -----
       if (a.live && a.pages?.length) {
         const drafts = a.pages.filter((x) => !x.live && x.state === 'PREPARE_FOR_SUBMISSION').length;
-        if (drafts) add('pages-draft', 'medium', `Page${pl(drafts, '', 's')} personnalisée${pl(drafts, '', 's')} jamais soumise${pl(drafts, '', 's')}`,
-          `${F.nf(drafts)} page${pl(drafts, '', 's')} en brouillon : ${pl(drafts, 'elle ne s’affiche', 'elles ne s’affichent')} nulle part`,
-          `Soumettez-${pl(drafts, 'la', 'les')} à Apple avec la prochaine version.`, 'store');
+        if (drafts) add('pages-draft', 'medium', `Custom product page${pl(drafts, '', 's')} never submitted`,
+          `${F.nf(drafts)} page${pl(drafts, '', 's')} in draft: ${pl(drafts, 'it does not show', 'they do not show')} anywhere`,
+          `Submit ${pl(drafts, 'it', 'them')} to Apple with the next version.`, 'store');
         // A live page with no impression at all in the days Apple has published (pageImpressions is null when fewer than
         // 14 days are covered). Apple drops every report row under 5 and shows a page's results only from 5 first-time
         // downloads, so "no figure" means the page gets almost no traffic, not that it converts badly.
@@ -287,26 +287,26 @@
         const idle = idleNames.length;
         if (idle) {
           const w = a.pageWindow;
-          const q = idleNames.slice(0, 3).map((n) => `« ${n} »`);
-          const shown = idle > 3 ? `${q.join(', ')} et ${F.nf(idle - 3)} autre${pl(idle - 3, '', 's')}` : q.length > 1 ? `${q.slice(0, -1).join(', ')} et ${q.at(-1)}` : q[0];
-          add('pages-idle', idle >= 3 ? 'medium' : 'watch', `Page${pl(idle, '', 's')} personnalisée${pl(idle, '', 's')} sans trafic`,
-            `${F.nf(idle)} page${pl(idle, '', 's')} en ligne sur ${F.nf(a.pages.filter((x) => x.live).length)} sans aucune impression publiée par Apple${w ? ` sur ${F.nf(w.days)} jours` : ''} : ${shown}. Apple ne publie rien sous 5 par pays et par jour, ni de résultat avant 5 premiers téléchargements`,
-            `Associez ${pl(idle, 'cette page', 'ces pages')} à des mots-clés précis dans App Store Connect (onglet de la page, « Keywords ») ou à une campagne Apple Ads, ou partagez ${pl(idle, 'son', 'leur')} lien ; sinon, ${pl(idle, 'retirez-la si elle répète', 'regroupez ou retirez celles qui répètent')} la fiche par défaut.`, 'store');
+          const q = idleNames.slice(0, 3).map((n) => `"${n}"`);
+          const shown = idle > 3 ? `${q.join(', ')} and ${F.nf(idle - 3)} other${pl(idle - 3, '', 's')}` : q.length > 1 ? `${q.slice(0, -1).join(', ')} and ${q.at(-1)}` : q[0];
+          add('pages-idle', idle >= 3 ? 'medium' : 'watch', `Custom product page${pl(idle, '', 's')} with no traffic`,
+            `${F.nf(idle)} live page${pl(idle, '', 's')} out of ${F.nf(a.pages.filter((x) => x.live).length)} with no impressions published by Apple${w ? ` over ${F.nf(w.days)} days` : ''}: ${shown}. Apple publishes nothing under 5 per country per day, and no results before 5 first-time downloads`,
+            `Link ${pl(idle, 'this page', 'these pages')} to specific keywords in App Store Connect (the page tab, "Keywords") or to an Apple Ads campaign, or share ${pl(idle, 'its', 'their')} link; otherwise, ${pl(idle, 'remove it if it repeats', 'merge or remove the ones that repeat')} the default product page.`, 'store');
         }
       }
 
       // ----- retention and stability -----
-      if (n('installs') >= MIN.installs && n('deletions') / n('installs') > 0.4) add('retention', 'medium', 'Beaucoup de suppressions',
-        `${F.nf(n('installs'))} installations, ${F.nf(n('deletions'))} suppressions : ${F.pct(n('deletions') / n('installs'), 0)}`,
-        'Revoyez le premier lancement : la première minute doit montrer à quoi sert l’app.', 'engagement');
-      if (n('sessions') >= MIN.sessions && n('crashes') >= MIN.crashes && n('crashes') / n('sessions') > 0.01) add('stability', 'high', 'Plantages à corriger',
-        `${F.nf(n('crashes'))} plantages pour ${F.nf(n('sessions'))} sessions : ${F.pct(n('crashes') / n('sessions'))}`,
-        'Corrigez-les avant toute campagne : un plantage au premier lancement fait perdre la personne.', 'engagement');
+      if (n('installs') >= MIN.installs && n('deletions') / n('installs') > 0.4) add('retention', 'medium', 'Many deletions',
+        `${F.nf(n('installs'))} installs, ${F.nf(n('deletions'))} deletions: ${F.pct(n('deletions') / n('installs'), 0)}`,
+        'Rework the first launch: the first minute must show what the app is for.', 'engagement');
+      if (n('sessions') >= MIN.sessions && n('crashes') >= MIN.crashes && n('crashes') / n('sessions') > 0.01) add('stability', 'high', 'Crashes to fix',
+        `${F.nf(n('crashes'))} crashes for ${F.nf(n('sessions'))} sessions: ${F.pct(n('crashes') / n('sessions'))}`,
+        'Fix them before any campaign: a crash on first launch loses the person.', 'engagement');
 
       // ----- a free app with an audience -----
-      if (!paid && n('downloads') >= MIN.freeDownloads) add('free-audience', 'watch', 'Audience gratuite à orienter',
-        `App gratuite, ${F.nf(n('downloads'))} téléchargements sur la période`,
-        'Présentez vos apps payantes dans l’app et sur sa fiche.', 'revenue');
+      if (!paid && n('downloads') >= MIN.freeDownloads) add('free-audience', 'watch', 'Free audience to put to use',
+        `Free app, ${F.nf(n('downloads'))} downloads in the period`,
+        'Promote your paid apps in the app and on its product page.', 'revenue');
 
       // ----- momentum against the period before (only when that period is fully covered by the app's history) -----
       const cd = n('downloads'), pd = n('downloads', p);
@@ -315,39 +315,39 @@
         const prevTotal = (a.sources || []).reduce((t, s) => t + (s.prev || 0), 0);
         if (cd > pd * 1.3) {
           const top = prevTotal > 0 ? moved.sort((u, v) => v.d - u.d)[0] : null;
-          add('momentum-up', 'medium', 'Téléchargements en hausse',
-            `${F.nf(cd)} téléchargements contre ${F.nf(pd)} sur la période d’avant : +${F.pct(cd / pd - 1, 0)}${top && top.d >= 5 ? `. La hausse vient surtout de « ${top.name} » (+${F.nf(top.d)})` : ''}`,
-            'Trouvez ce qui a changé (source, pays, mot-clé) et renforcez-le tant que ça monte.', 'acquisition', null, 'good');
+          add('momentum-up', 'medium', 'Downloads up',
+            `${F.nf(cd)} downloads against ${F.nf(pd)} in the previous period: +${F.pct(cd / pd - 1, 0)}${top && top.d >= 5 ? `. The rise comes mostly from "${top.name}" (+${F.nf(top.d)})` : ''}`,
+            'Find what changed (source, country, keyword) and build on it while it keeps rising.', 'acquisition', null, 'good');
         } else if (pd >= MIN.downloads && cd < pd * 0.7) {
           const top = prevTotal > 0 ? moved.sort((u, v) => u.d - v.d)[0] : null;
-          add('momentum-down', 'medium', 'Téléchargements en baisse',
-            `${F.nf(cd)} téléchargements contre ${F.nf(pd)} sur la période d’avant : −${F.pct(1 - cd / pd, 0)}${top && top.d <= -5 ? `. Le recul vient surtout de « ${top.name} » (−${F.nf(-top.d)})` : ''}`,
-            'Vérifiez la position de vos mots-clés et la source qui recule.', 'acquisition');
+          add('momentum-down', 'medium', 'Downloads down',
+            `${F.nf(cd)} downloads against ${F.nf(pd)} in the previous period: −${F.pct(1 - cd / pd, 0)}${top && top.d <= -5 ? `. The drop comes mostly from "${top.name}" (−${F.nf(-top.d)})` : ''}`,
+            'Check the rank of your keywords and the source that is dropping.', 'acquisition');
         }
       }
 
       // ----- keywords: the best open terms, from the same checks as the keyword list (keywordOpps) -----
       // One item per term (its best country), the other countries named after it; only winnable terms (0 to 2 names start with it, #1 under 5,000 ratings).
-      const open = keywordOpps(a, { fmt: F, depth }).items.filter((x) => x.popularity != null && !(x.rank > 0 && x.rank <= 10) && (x.verdict === 'Cible' || (x.startsWith != null && x.startsWith <= 2))
+      const open = keywordOpps(a, { fmt: F, depth }).items.filter((x) => x.popularity != null && !(x.rank > 0 && x.rank <= 10) && (x.verdict === 'Target' || (x.startsWith != null && x.startsWith <= 2))
         && x.top1Ratings != null && x.top1Ratings < MIN.top1Ratings); // winnable: the #1 app is not a giant
       const terms = [...new Set(open.map((x) => fold(x.term)))].slice(0, 2);
       for (const t of terms) {
         const [k, ...more] = open.filter((x) => fold(x.term) === t);
-        add('kw-target', (k.popularity || 0) >= MIN.popularity ? 'medium' : 'watch', `Mot-clé à prendre : ${k.term}`,
-          `${k.evidence}${more.length ? `. Aussi : ${more.slice(0, 3).map((m) => `${F.region(m.country)} (${F.nf(m.popularity)})`).join(', ')}` : ''}`, k.action, 'keywords');
+        add('kw-target', (k.popularity || 0) >= MIN.popularity ? 'medium' : 'watch', `Keyword to take: ${k.term}`,
+          `${k.evidence}${more.length ? `. Also: ${more.slice(0, 3).map((m) => `${F.region(m.country)} (${F.nf(m.popularity)})`).join(', ')}` : ''}`, k.action, 'keywords');
       }
       // ----- tracked positions: just outside the first ten, and places lost in seven days -----
-      const pos = (v) => (v > 0 ? `n° ${F.nf(v)}` : `hors top ${F.nf(depth)}`);
+      const pos = (v) => (v > 0 ? `#${F.nf(v)}` : `outside the top ${F.nf(depth)}`);
       const ranks = a.ranks || [];
       // A term already in that country's name or subtitle, off topic, or in a country the app does not serve is not advice.
       const near = ranks.filter((x) => x.cur >= 11 && x.cur <= 30 && !kwCheck(a, { ...x, verdict: null, startsWith: null, top1Ratings: null })).sort((u, v) => u.cur - v.cur);
-      if (near.length) add('rank-near', 'medium', near.length > 1 ? `${F.nf(near.length)} termes aux portes du top 10` : 'Un terme aux portes du top 10',
-        `${near.slice(0, 3).map((x) => `« ${x.term} » ${pos(x.cur)} (${F.region(x.country)})`).join(' ; ')}${near.length > 3 ? ` ; et ${F.nf(near.length - 3)} ${pl(near.length - 3, 'autre', 'autres')}` : ''}`,
-        `Reprenez ${pl(near.length, 'ce terme', 'ces termes')} dans le sous-titre ou le champ mots-clés du pays : quelques places suffisent pour être vu.`, 'keywords');
+      if (near.length) add('rank-near', 'medium', near.length > 1 ? `${F.nf(near.length)} terms just outside the top 10` : 'One term just outside the top 10',
+        `${near.slice(0, 3).map((x) => `"${x.term}" ${pos(x.cur)} (${F.region(x.country)})`).join('; ')}${near.length > 3 ? `; and ${F.nf(near.length - 3)} ${pl(near.length - 3, 'other', 'others')}` : ''}`,
+        `Use ${pl(near.length, 'this term', 'these terms')} in the subtitle or keyword field for that country: a few places are enough to be seen.`, 'keywords');
       // Smoothed positions when the page gives them (median of 3 days), so a one-day swing is not a lost position.
       const sm = (x) => (x.curMed != null && x.weekAgoMed != null ? { ...x, cur: x.curMed, weekAgo: x.weekAgoMed, change: (x.weekAgoMed || 201) - (x.curMed || 201) } : x);
       const fell = ranks.map(sm).filter((x) => (!a.only?.length || a.only.includes(x.country)) && x.weekAgo > 0 && x.weekAgo <= 50 && x.change != null && x.change <= -5);
-      // Terms that swing back and forth are marked « instable » and listed after the steady ones.
+      // Terms that swing back and forth are marked "unstable" and listed after the steady ones.
       const shaky = (x) => jumpy(x.ranks, depth);
       const lost = fell.sort((u, v) => shaky(u) - shaky(v) || u.weekAgo - v.weekAgo);
       const noisy = lost.filter(shaky);
@@ -357,22 +357,22 @@
       if (lost.length) {
         const shown = lost.slice(0, 3);
         const allNone = lost.every(none);
-        add('rank-lost', lost.some((x) => x.weekAgo <= 10 && !shaky(x)) ? 'medium' : 'watch', lost.length > 1 ? `${F.nf(lost.length)} positions en recul sur 7 jours` : 'Une position en recul sur 7 jours',
-          `${shown.map((x) => `« ${x.term} » (${F.region(x.country)}) : ${pos(x.weekAgo)} → ${pos(x.cur)}${none(x) ? ', 0 téléchargement dans ce pays en 7 jours' : ''}${shaky(x) ? ' (instable)' : ''}`).join(' ; ')}${lost.length > 3 ? ` ; et ${F.nf(lost.length - 3)} ${pl(lost.length - 3, 'autre', 'autres')}` : ''}${noisy.length ? `. Dont ${F.nf(noisy.length)} ${pl(noisy.length, 'terme instable', 'termes instables')} (position qui fait le yo-yo d’un jour à l’autre : à confirmer sur la courbe)` : ''}`,
+        add('rank-lost', lost.some((x) => x.weekAgo <= 10 && !shaky(x)) ? 'medium' : 'watch', lost.length > 1 ? `${F.nf(lost.length)} rankings down over 7 days` : 'One ranking down over 7 days',
+          `${shown.map((x) => `"${x.term}" (${F.region(x.country)}): ${pos(x.weekAgo)} → ${pos(x.cur)}${none(x) ? ', 0 downloads in this country in 7 days' : ''}${shaky(x) ? ' (unstable)' : ''}`).join('; ')}${lost.length > 3 ? `; and ${F.nf(lost.length - 3)} ${pl(lost.length - 3, 'other', 'others')}` : ''}${noisy.length ? `. Including ${F.nf(noisy.length)} ${pl(noisy.length, 'unstable term', 'unstable terms')} (rank that swings up and down from one day to the next: confirm on the chart)` : ''}`,
           allNone
-            ? 'Aucun téléchargement dans ces pays sur 7 jours : la position suit les téléchargements. Ne changez pas le nom ; il faut du volume (Apple Ads en correspondance exacte, liens, page personnalisée).'
-            : 'Vérifiez que le terme est toujours dans le nom ou les mots-clés, et regardez qui est passé devant.', 'keywords');
+            ? 'No downloads in these countries over 7 days: rank follows downloads. Do not change the name; it needs volume (Apple Ads exact match, links, custom product page).'
+            : 'Check that the term is still in the name or keywords, and look at who moved ahead.', 'keywords');
       }
 
       items.sort((x, y) => y.score - x.score);
       // Nothing to say: one calm line, or what is missing to judge.
       let note = null;
       if (!items.length) {
-        if (!a.live) note = 'Pas encore en vente : rien à mesurer pour l’instant.';
-        else if (!n('impressions') && !n('downloads')) note = 'Aucune activité sur la période.';
+        if (!a.live) note = 'Not on sale yet: nothing to measure for now.';
+        else if (!n('impressions') && !n('downloads')) note = 'No activity in the period.';
         else if (n('impressions') < MIN.impressions && n('pageViews') < MIN.pageViews && n('downloads') < MIN.downloads)
-          note = `Pas assez de volume pour juger : ${F.nf(n('impressions'))} ${pl(n('impressions'), 'impression', 'impressions')}, ${F.nf(n('pageViews'))} ${pl(n('pageViews'), 'vue', 'vues')} de fiche, ${F.nf(n('downloads'))} ${pl(n('downloads'), 'téléchargement', 'téléchargements')} (il en faut au moins ${F.nf(MIN.impressions)}, ${F.nf(MIN.pageViews)} et ${F.nf(MIN.downloads)}). Essayez une période plus longue.`;
-        else note = 'Rien d’urgent sur la période.';
+          note = `Not enough volume to judge: ${F.nf(n('impressions'))} ${pl(n('impressions'), 'impression', 'impressions')}, ${F.nf(n('pageViews'))} product page ${pl(n('pageViews'), 'view', 'views')}, ${F.nf(n('downloads'))} ${pl(n('downloads'), 'download', 'downloads')} (at least ${F.nf(MIN.impressions)}, ${F.nf(MIN.pageViews)} and ${F.nf(MIN.downloads)} are needed). Try a longer period.`;
+        else note = 'Nothing urgent in the period.';
       }
       out.push({ appId: a.id, app: a.name, items, note, downloads: n('downloads') });
     }
@@ -384,10 +384,10 @@
   // A brief ready to paste into the app's work session: what the dashboard saw, the advice, and how to handle it.
   // `items` are opportunities of one app (one or several); `o.period` is the period label, `o.nf` a number formatter.
   const RULES = [
-    'Vérifie d’abord le constat à la source (App Store Connect, fiche en ligne, code de l’app) : ces chiffres peuvent dater d’un ou deux jours.',
-    'Propose le changement précis (texte exact, captures, mots-clés, écran ou réglage concerné), puis fais-le.',
-    'Demande-moi avant tout changement de prix ou de ce que les clients paient, et avant toute soumission à Apple.',
-    'Termine par ce que tu as changé, ce qui reste à décider de mon côté, et le chiffre à suivre pour mesurer l’effet, avec le délai.',
+    'First check the finding at the source (App Store Connect, the live product page, the app code): these figures can be one or two days old.',
+    'Propose the precise change (exact text, screenshots, keywords, screen or setting involved), then make it.',
+    'Ask before changing any price or what customers pay, and before submitting anything to Apple.',
+    'End with what you changed, what is left for the app owner to decide, and the figure to watch to measure the effect, with the time frame.',
   ];
   function prompt(items, o = {}) {
     const list = [].concat(items || []).filter(Boolean);
@@ -395,19 +395,19 @@
     const nf = o.nf || DEF_FMT.nf, x0 = list[0], many = list.length > 1;
     const dot = (t) => { const s = String(t || '').trim(); return !s || /[.!?…]$/.test(s) ? s : `${s}.`; };
     const block = (x, i) => [
-      `${many ? `${i + 1}. ` : 'Opportunité : '}${x.title}`,
-      `Constat : ${dot(x.evidence)}`,
-      `Conseil : ${dot(x.action)}`,
-      x.gain ? `Gain estimé : environ +${nf(x.gain.value)} ${x.gain.unit} sur la période${x.gain.how ? ` (${String(x.gain.how).trim().replace(/[.]$/, '')})` : ''}.` : '',
+      `${many ? `${i + 1}. ` : 'Opportunity: '}${x.title}`,
+      `Finding: ${dot(x.evidence)}`,
+      `Advice: ${dot(x.action)}`,
+      x.gain ? `Estimated gain: about +${nf(x.gain.value)} ${x.gain.unit} in the period${x.gain.how ? ` (${String(x.gain.how).trim().replace(/[.]$/, '')})` : ''}.` : '',
     ].filter(Boolean).join('\n');
     return [
-      `App : ${x0.app} (identifiant App Store ${x0.appId}).`,
-      o.period ? `Période analysée : ${o.period}.` : '',
+      `App: ${x0.app} (App Store ID ${x0.appId}).`,
+      o.period ? `Period analyzed: ${o.period}.` : '',
       '',
-      many ? `${list.length} opportunités relevées, la plus importante d’abord :\n` : '',
+      many ? `${list.length} opportunities found, most important first:\n` : '',
       list.map(block).join('\n\n'),
       '',
-      many ? 'Ta mission : traite ces opportunités dans cet ordre.' : 'Ta mission : traite cette opportunité.',
+      many ? 'Your task: handle these opportunities in this order.' : 'Your task: handle this opportunity.',
       ...RULES.map((r) => `- ${r}`),
     ].filter((l, i, a) => l !== '' || (a[i - 1] !== '' && i > 0)).join('\n');
   }
