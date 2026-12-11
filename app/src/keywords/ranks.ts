@@ -17,10 +17,10 @@ const today = () => new Date().toISOString().slice(0, 10);
 // (name, subtitle, keyword field; live and upcoming), so the page never advises a term a listing already holds.
 // io.all(path): every item of an App Store Connect list.
 export async function namesFromStore(io, log = (_m) => {}) {
-  const terms = [], liveApps = new Set(), listings = {};
+  const terms = [], liveApps = new Set(), listings = {}, apps = [];
   for (const a of await io.all("/v1/apps?fields[apps]=name,bundleId,primaryLocale&limit=200")) {
     let infos = [];
-    try { infos = await io.all(`/v1/apps/${a.id}/appInfos?fields[appInfos]=state,appStoreState&limit=10`); }
+    try { infos = await io.all(`/v1/apps/${a.id}/appInfos?fields[appInfos]=state,appStoreState,primaryCategory,secondaryCategory&include=primaryCategory,secondaryCategory&limit=10`); }
     catch (e) { log(`appInfos ${a.id}: ${e.message}`); continue; }
     const appLive = infos.some(isLive);
     if (appLive) liveApps.add(String(a.id));
@@ -54,8 +54,12 @@ export async function namesFromStore(io, log = (_m) => {}) {
       }
     } catch (e) { log(`keyword fields ${a.id}: ${e.message}`); }
     listings[String(a.id)] = list;
+    // Categories of the live version (else the upcoming one): the keyword targets read Apple Ads popularity in them.
+    const info = infos.find(isLive) || infos[0];
+    const categories = info ? [info.relationships?.primaryCategory?.data?.id, info.relationships?.secondaryCategory?.data?.id].filter(Boolean) : [];
+    apps.push({ id: String(a.id), name: a.attributes.name, brand: brands.true || brands.false || a.attributes.name, categories, live: appLive });
   }
-  return { terms, liveApps, listings };
+  return { terms, liveApps, listings, apps };
 }
 
 const keyOf = (t) => `${t.appId}|${t.country}|${t.term}`;
@@ -70,16 +74,17 @@ export async function runRanks({ history, io, save, log = (_m) => {}, force = fa
 
   // The list of terms is built once a day, then kept so a run that was cut short resumes on the same list.
   if (history.day !== day || !history.tracked || force) {
-    let names = [], liveApps = null, listings = null;
+    let names = [], liveApps = null, listings = null, apps = null;
     let ascFailed = false;
-    try { ({ terms: names, liveApps, listings } = await namesFromStore(io, log)); } catch (e) { ascFailed = true; log(`store names: ${e.message}`); }
+    try { ({ terms: names, liveApps, listings, apps } = await namesFromStore(io, log)); } catch (e) { ascFailed = true; log(`store names: ${e.message}`); }
     if (listings && Object.keys(listings).length) history.listings = listings;
+    if (apps && apps.length) history.apps = apps;
     // App Store Connect did not answer: yesterday's name terms are reused.
     if (!liveApps && history.tracked) names = history.tracked.filter((t) => t.source === "name" || t.source === "nextName");
     const onSale = (t) => !liveApps || liveApps.has(String(t.appId));
     const list = [], seen = new Set();
     const order = { name: 0, nextName: 1, manual: 2, keyword: 3 };
-    for (const t of [...names, ...extra.filter(onSale)].sort((x, y) => order[x.source] - order[y.source])) {
+    for (const t of [...names, ...(typeof extra === "function" ? extra(history) : extra).filter(onSale)].sort((x, y) => order[x.source] - order[y.source])) {
       const k = keyOf(t);
       if (seen.has(k)) continue;
       seen.add(k); list.push(t);

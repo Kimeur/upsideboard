@@ -112,7 +112,7 @@
         : !d.hints.supported ? el('p', { class: 'sub', text: 'The App Store does not give suggestions for this country.' })
           : d.hints.rows.length ? el('div', { class: 'chips' }, d.hints.rows.map((t) => termBtn(t)))
             : el('p', { class: 'sub', text: 'No suggestions: the App Store does not autocomplete this term.' }));
-      relBox.replaceChildren(d.popularity.unavailable ? el('p', { class: 'sub', text: 'The Apple Ads key is not set up on the server.' })
+      relBox.replaceChildren(d.popularity.unavailable ? el('p', { class: 'sub', text: 'Add an Apple Ads key on the Connections page to see related searches.' })
         : d.related.length ? el('div', { class: 'chips' }, d.related.map((x) => { const b = termBtn(x.term); if (x.popularity != null) b.append(el('span', { class: 'ex-pop', text: ` ${x.popularity}` })); return b; }))
           : el('p', { class: 'sub', text: 'No frequent search contains this term.' }));
       const comp = d.competition;

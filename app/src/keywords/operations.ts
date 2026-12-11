@@ -1,8 +1,11 @@
 import { HttpError } from "wasp/server";
 import { trackRankings as rankJob, type TrackRankings } from "wasp/server/jobs";
-import type { ExploreKeyword, GetRankings, LookupKeyword } from "wasp/server/operations";
+import type { ExploreKeyword, GetKeywordTargets, GetRankings, LookupKeyword } from "wasp/server/operations";
 import { clientFor, PROVIDER_ASC } from "../connectors/ascService";
+import { adsSecretContext, decrypt, serverKeys } from "../connectors/crypto";
+import { AdsClient, type AdsCreds } from "./ads";
 import * as lookupModule from "./lookup";
+import * as popularityModule from "./popularity";
 import * as ranksModule from "./ranks";
 
 // The ported modules are untyped JavaScript (// @ts-nocheck): TypeScript would type their parameters from the defaults.
@@ -28,12 +31,43 @@ async function queued<T>(userId: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 const { ranksView, runRanks } = ranksModule as any;
+const { explorePopularity, ideas, keywordTargets, popular, related, RULES, targetTerms } = popularityModule as any;
+
+// The Apple Ads key of a connection, when it is complete (a key pair made here waits for its ids). null otherwise.
+export function adsCredsOf(c: { id: string; userId: string; adsSecret: string | null; adsAccount: string | null }): AdsCreds | null {
+  if (!c.adsSecret || !c.adsAccount) return null;
+  const keys = serverKeys();
+  if (!keys) return null;
+  try {
+    const creds = JSON.parse(decrypt(c.adsSecret, keys.all, adsSecretContext(c.id, c.userId))) as AdsCreds;
+    return creds.clientId && creds.teamId && creds.keyId && creds.accountId ? creds : null;
+  } catch {
+    return null;
+  }
+}
+
+// The account's Apple Ads: the first connection with a working key.
+async function userAds(context: Ctx): Promise<{ ads: AdsClient; account: string } | null> {
+  const user = requireUser(context);
+  const rows = await context.entities.StoreConnection.findMany({
+    where: { userId: user.id, provider: PROVIDER_ASC, adsAccount: { not: null } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, userId: true, adsSecret: true, adsAccount: true },
+  });
+  for (const c of rows) {
+    const creds = adsCredsOf(c);
+    if (creds) return { ads: new AdsClient(creds), account: String(creds.accountId) };
+  }
+  return null;
+}
 
 // The rank record of a connection and the first tens of the terms looked up by hand live in RawReport,
 // kind "ranks", so they go with the connection.
 const KIND = "ranks";
 const HISTORY = "history";
 const EXPLORED = "explored";
+// The terms to aim for (Apple Ads popularity + competition), once a day per connection with Apple Ads.
+const TARGETS = "targets";
 
 function requireUser(context: { user?: { id: string } | null }) {
   if (!context.user) throw new HttpError(401);
@@ -131,6 +165,28 @@ async function remember(context: Ctx, t: string, country: string, top: any[]) {
   }
 }
 
+// A live app of the account, for Apple Ads suggestions: the first one the ranks record knows is on sale.
+async function refApp(context: Ctx): Promise<string | null> {
+  for (const c of await connectionsOf(context)) {
+    const h = await readJson(context, c.id, HISTORY);
+    const live = (h?.apps || []).find((x: any) => x.live);
+    if (live) return String(live.id);
+  }
+  return (await ourApps(context))[0] ?? null;
+}
+
+// The terms to aim for (stats' keywords.json), merged over the account's connections. null: none computed yet.
+export const getKeywordTargets: GetKeywordTargets<void, any> = async (_args, context) => {
+  let out: any = null;
+  for (const c of await connectionsOf(context)) {
+    const kw = await readJson(context, c.id, TARGETS);
+    if (!kw?.rows) continue;
+    if (!out) out = { ...kw, rows: [...kw.rows] };
+    else out.rows.push(...kw.rows);
+  }
+  return out;
+};
+
 type LookupArgs = { what?: string; q?: string; country?: string; app?: string };
 
 // The live lookups behind the Keywords view's search bar (stats' /api/kw/<what>).
@@ -142,7 +198,22 @@ export const lookupKeyword: LookupKeyword<LookupArgs, any> = async (args, contex
   const country = String(args?.country ?? "US").toUpperCase();
   if (!/^[A-Z]{2}$/.test(country)) throw new HttpError(400, "country");
   if (what !== "ideas" && (t.length < 2 || t.length > 60)) throw new HttpError(400, "term");
-  if (["related", "popular", "ideas"].includes(what)) return { unavailable: "ads" };
+  if (["related", "popular", "ideas"].includes(what)) {
+    const a = await userAds(context);
+    if (!a) return { unavailable: "ads" };
+    const app = String(args?.app ?? "");
+    // Suggestions are seen from one of the account's own apps: never another account's.
+    if (what !== "popular" && !(await ourApps(context)).includes(app)) throw new HttpError(400, "app");
+    if (!allowed(context.user!.id)) throw new HttpError(429, "rate");
+    try {
+      if (what === "related") return await related(a.ads, a.account, t, country, app);
+      if (what === "ideas") return await ideas(a.ads, a.account, country, app);
+      return await popular(a.ads, a.account, t, country);
+    } catch (e) {
+      console.error(`keywords: ${what}: ${e instanceof Error ? e.message : String(e)}`);
+      throw new HttpError(502, "apple");
+    }
+  }
   if (what === "history") {
     let tracked: any = null;
     for (const c of await connectionsOf(context)) {
@@ -178,7 +249,16 @@ export const exploreKeyword: ExploreKeyword<{ q?: string; country?: string }, an
   if (t.length < 2 || t.length > 60) throw new HttpError(400, "term");
   if (!allowed(context.user!.id)) throw new HttpError(429, "rate");
   const ids = await ourApps(context);
-  const r: any = await queued(context.user!.id, () => explore(t, country, { ourIds: ids, maxWait: MAX_WAIT_MS }));
+  const a = await userAds(context);
+  const [r, pop]: any[] = await Promise.all([
+    queued(context.user!.id, () => explore(t, country, { ourIds: ids, maxWait: MAX_WAIT_MS })),
+    // Popularity is read as seen from one of the account's live apps (Apple Ads suggestions need an app).
+    a ? explorePopularity(a.ads, a.account, t, country, await refApp(context)).catch(() => null) : Promise.resolve(null),
+  ]);
+  if (a) {
+    r.popularity = pop ? { value: pop.value, source: pop.source, unavailable: false } : { value: null, source: null, error: true };
+    r.related = (pop?.rows || []).filter((x: any) => x.term !== t).slice(0, 15).map((x: any) => ({ term: x.term, popularity: x.popularity }));
+  }
   if (r.competitionRaw) {
     await remember(context, t, country, r.competitionRaw.top);
     delete r.competitionRaw;
@@ -213,6 +293,35 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
     await RawReport.upsert({ where, create: { connectionId: c.id, kind: KIND, key: HISTORY, text }, update: { text, fetchedAt: new Date() } });
   };
   const client = clientFor(c);
-  const r = await runRanks({ history, io: { all: (p: string) => client.all(p) }, save, log });
+  const targetsWhere = { connectionId_kind_key: { connectionId: c.id, kind: KIND, key: TARGETS } };
+  const readTargets = async () => {
+    const t = await RawReport.findUnique({ where: targetsWhere, select: { text: true, fetchedAt: true } });
+    try {
+      return t ? { kw: JSON.parse(t.text), at: t.fetchedAt as Date } : null;
+    } catch {
+      return null;
+    }
+  };
+  const before = await readTargets();
+  // The best Target terms of the last keyword pass join the day's ranks list.
+  const r = await runRanks({ history, io: { all: (p: string) => client.all(p) }, save, log, extra: () => targetTerms(before?.kw) });
   if (!r.skipped) log(`${r.history.tracked?.length ?? 0} terms, ${r.checked} checked, ${r.errors} errors`);
+
+  // Terms to aim for: once a day (Apple's popularity is weekly), when the connection has Apple Ads.
+  const creds = adsCredsOf(c);
+  if (!creds) return;
+  const fresh = before && before.kw?.rules === RULES && Date.now() - before.at.getTime() < 20 * 3600e3;
+  if (fresh) return;
+  const h = r.history;
+  const apps = (h.apps || []).filter((a: any) => a.live).map((a: any) => ({ ...a, listing: h.listings?.[a.id] || [] }));
+  if (!apps.length) return;
+  const kw = await keywordTargets({ ads: new AdsClient(creds), account: String(creds.accountId), apps, log });
+  // A pass where Apple Ads failed everywhere keeps the last good list.
+  if (!kw.rows.length && kw.errors && before) {
+    log(`keyword targets: ${kw.errors} errors, last list kept`);
+    return;
+  }
+  const text = JSON.stringify(kw);
+  await RawReport.upsert({ where: targetsWhere, create: { connectionId: c.id, kind: KIND, key: TARGETS, text }, update: { text, fetchedAt: new Date() } });
+  log(`keyword targets: ${kw.rows.length} rows, ${kw.errors} errors`);
 };

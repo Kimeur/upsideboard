@@ -80,7 +80,7 @@ const asc = {
     { id: '100', attributes: { name: 'Fish Tide: Jotly', bundleId: 'com.example.jotly', primaryLocale: 'en-US' } },
     { id: '200', attributes: { name: 'Draft', bundleId: 'com.example.draft', primaryLocale: 'en-US' } },
   ],
-  '/v1/apps/100/appInfos?fields[appInfos]=state,appStoreState&limit=10': [{ id: 'i1', attributes: { state: 'READY_FOR_DISTRIBUTION' } }, { id: 'i0', attributes: { state: 'PREPARE_FOR_SUBMISSION' } }],
+  '/v1/apps/100/appInfos?fields[appInfos]=state,appStoreState,primaryCategory,secondaryCategory&include=primaryCategory,secondaryCategory&limit=10': [{ id: 'i1', attributes: { state: 'READY_FOR_DISTRIBUTION' }, relationships: { primaryCategory: { data: { id: 'WEATHER' } }, secondaryCategory: { data: { id: 'SPORTS' } } } }, { id: 'i0', attributes: { state: 'PREPARE_FOR_SUBMISSION' } }],
   '/v1/appInfos/i1/appInfoLocalizations?fields[appInfoLocalizations]=locale,name,subtitle&limit=200': [
     { attributes: { locale: 'en-US', name: 'Fish Tide: Jotly', subtitle: 'Tides' } },
     { attributes: { locale: 'fr-FR', name: 'Marées de pêche : Jotly', subtitle: '' } },
@@ -91,7 +91,7 @@ const asc = {
   ],
   '/v1/apps/100/appStoreVersions?filter[platform]=IOS&fields[appStoreVersions]=appStoreState,appVersionState&limit=10': [{ id: 'v1', attributes: { appVersionState: 'READY_FOR_DISTRIBUTION' } }],
   '/v1/appStoreVersions/v1/appStoreVersionLocalizations?fields[appStoreVersionLocalizations]=locale,keywords&limit=200': [{ attributes: { locale: 'en-US', keywords: 'fish,tide' } }],
-  '/v1/apps/200/appInfos?fields[appInfos]=state,appStoreState&limit=10': [{ id: 'i2', attributes: { state: 'PREPARE_FOR_SUBMISSION' } }],
+  '/v1/apps/200/appInfos?fields[appInfos]=state,appStoreState,primaryCategory,secondaryCategory&include=primaryCategory,secondaryCategory&limit=10': [{ id: 'i2', attributes: { state: 'PREPARE_FOR_SUBMISSION' } }],
   '/v1/appInfos/i2/appInfoLocalizations?fields[appInfoLocalizations]=locale,name,subtitle&limit=200': [{ attributes: { locale: 'en-US', name: 'Draft', subtitle: '' } }],
   '/v1/apps/200/appStoreVersions?filter[platform]=IOS&fields[appStoreVersions]=appStoreState,appVersionState&limit=10': [],
 };

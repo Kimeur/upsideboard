@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { exploreKeyword, getDashboardAlerts, getDashboardFacts, getLiveFeed, getRankings, lookupKeyword } from "wasp/client/operations";
+import { exploreKeyword, getDashboardAlerts, getDashboardFacts, getKeywordTargets, getLiveFeed, getRankings, lookupKeyword } from "wasp/client/operations";
 import markup from "./dashboard.html?raw";
 
 // The dashboard is the stats client ported as it is: plain scripts that draw into the markup above, served from
@@ -13,7 +13,7 @@ const OFF = ["calendar", "store-page"];
 
 declare global {
   interface Window {
-    __ub?: { base: string; off: string[]; facts: () => Promise<unknown>; alerts: () => Promise<unknown>; live: () => Promise<unknown>; ranks: () => Promise<unknown>; kw: (what: string, params: Record<string, string>) => Promise<unknown>; explore: (params: Record<string, string>) => Promise<unknown> };
+    __ub?: { base: string; off: string[]; facts: () => Promise<unknown>; alerts: () => Promise<unknown>; live: () => Promise<unknown>; ranks: () => Promise<unknown>; targets: () => Promise<unknown>; kw: (what: string, params: Record<string, string>) => Promise<unknown>; explore: (params: Record<string, string>) => Promise<unknown> };
   }
 }
 
@@ -21,7 +21,7 @@ export function DashboardPage() {
   useEffect(() => {
     // StrictMode runs effects twice in development: the scripts must be added only once.
     if (window.__ub) return;
-    window.__ub = { base: BASE, off: OFF, facts: () => getDashboardFacts({}), alerts: () => getDashboardAlerts({}), live: () => getLiveFeed(), ranks: () => getRankings(), kw: (what: string, params: Record<string, string>) => lookupKeyword({ what, ...params }), explore: (params: Record<string, string>) => exploreKeyword(params) };
+    window.__ub = { base: BASE, off: OFF, facts: () => getDashboardFacts({}), alerts: () => getDashboardAlerts({}), live: () => getLiveFeed(), ranks: () => getRankings(), targets: () => getKeywordTargets(), kw: (what: string, params: Record<string, string>) => lookupKeyword({ what, ...params }), explore: (params: Record<string, string>) => exploreKeyword(params) };
     for (const href of STYLES) {
       const link = document.createElement("link");
       link.rel = "stylesheet";

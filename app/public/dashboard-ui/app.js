@@ -1285,8 +1285,8 @@
   async function loadKeywords() {
     kwTried = true;
     if (OFF.has('keywords')) { KW = null; return; }
-    // The keyword targets come from Apple Ads popularity, which this server does not read yet: the tab says so.
-    KW = null;
+    // Terms to aim for: computed once a day for the connections that have an Apple Ads key (null: none yet).
+    try { KW = await UB.targets(); } catch { KW = null; }
   }
   const KW_CLS = { Target: 'rate ok', Possible: 'rate warn', Hard: 'rate bad', Brand: 'kw-brand', 'To check': 'kw-brand', Free: 'rate ok' };
   const KW_TABS = ['positions', 'viser', 'explorer'];
@@ -1529,7 +1529,7 @@
       tools.hidden = legend.hidden = true;
       if (!kwTried) { skelTable(host, 'keywords'); return; }
       tableReset(host, 'keywords'); host.replaceChildren(); const td = el('td');
-      emptyState(td, 'Terms to aim for need Apple Ads', 'They are picked from the most frequent App Store searches, which only Apple Ads gives. Connecting Apple Ads comes in a next version; positions and the explorer work without it.');
+      emptyState(td, 'Terms to aim for need Apple Ads', 'They are picked from the most frequent App Store searches, which only Apple Ads gives. Add an Apple Ads key to a connection (Connections page): the list is ready within the hour. Positions and the explorer work without it.');
       host.append(el('tbody', {}, el('tr', {}, td))); return;
     }
     tools.hidden = legend.hidden = false;
@@ -1682,7 +1682,7 @@
     let j;
     try { j = await UB.kw(what, params); }
     catch (e) { throw new Error(e?.statusCode === 429 ? 'Too many searches at once. Try again in a moment.' : e?.statusCode === 503 ? 'Many searches are waiting for Apple right now. Try again in a moment.' : 'Apple did not answer for this part. Try again.'); }
-    if (j?.unavailable) throw new Error('Search popularity needs Apple Ads, which is not connected yet.');
+    if (j?.unavailable) throw new Error('Search popularity needs Apple Ads: add an Apple Ads key on the Connections page.');
     return j;
   }
   // One request per question and per session; a failed one is forgotten, so the next try asks again.
@@ -1999,7 +1999,7 @@
       opPeriod = rangeLabel(r).toLowerCase();
       const full = apps.filter((x) => x.items.length), calm = apps.filter((x) => !x.items.length);
       const strong = items.filter((x) => x.impact === 'high').length;
-      const missing = [analyticsLive() ? '' : 'Apple Analytics reports have not arrived yet: search and the product page are not assessed.', KW ? '' : 'Keyword targets need Apple Ads, not connected yet.', RK ? '' : 'Rankings not collected yet.'].filter(Boolean).join(' ');
+      const missing = [analyticsLive() ? '' : 'Apple Analytics reports have not arrived yet: search and the product page are not assessed.', KW ? '' : 'Keyword targets need an Apple Ads key (Connections page).', RK ? '' : 'Rankings not collected yet.'].filter(Boolean).join(' ');
       count.textContent = `${items.length ? `${nf.format(items.length)} opportunit${items.length !== 1 ? 'ies' : 'y'} across ${nf.format(full.length)} app${full.length !== 1 ? 's' : ''}${strong ? `, ${nf.format(strong)} of them high impact` : ''}, ${rangeLabel(r).toLowerCase()}.` : `No opportunities found, ${rangeLabel(r).toLowerCase()}.`}${missing ? ` ${missing}` : ''}`;
       const sub = (x) => `${appById(x.appId)?.model || ''} · ${nf.format(x.downloads)} download${x.downloads !== 1 ? 's' : ''} in the period`;
       host.replaceChildren(
