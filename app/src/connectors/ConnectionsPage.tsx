@@ -4,6 +4,8 @@ import {
   deleteConnection,
   getConnections,
   getDownloads,
+  removePlayAccess,
+  setPlayAccess,
   syncConnection,
   testConnection,
   useQuery,
@@ -14,6 +16,9 @@ import type { PublicConnection } from "./operations";
 
 const ASC_KEYS_URL = "https://appstoreconnect.apple.com/access/integrations/api";
 const ASC_VENDOR_URL = "https://appstoreconnect.apple.com/itc/payments_and_financial_reports";
+const GCP_SA_URL = "https://console.cloud.google.com/iam-admin/serviceaccounts";
+const GCP_API_URL = "https://console.cloud.google.com/apis/library/playdeveloperreporting.googleapis.com";
+const PLAY_CONSOLE_URL = "https://play.google.com/console";
 
 const fmtDate = (d: Date | string | null) =>
   d ? new Date(d).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never";
@@ -42,6 +47,101 @@ function statusText(c: PublicConnection) {
   if (c.status === "error") return "The last sync failed. It is tried again every 4 hours, or now with Sync now.";
   if (c.status === "ok") return `Synced ${fmtDate(c.lastSyncAt)}.`;
   return "Waiting for the first sync.";
+}
+
+// Google Play on top of an App Store key: its figures are matched to the same apps (same bundle id, or the same
+// last part of it), in the same dashboard.
+function PlayAccess({ c }: { c: PublicConnection }) {
+  const [open, setOpen] = useState(false);
+  const [serviceAccount, setServiceAccount] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [bucket, setBucket] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    setFileName(file.name);
+    setServiceAccount(await file.text());
+  };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await setPlayAccess({ id: c.id, serviceAccount, bucket });
+      setNote(r.warning ?? `Google Play connected: ${r.packages} ${r.packages === 1 ? "app" : "apps"} seen. The figures appear in the dashboard after this sync.`);
+      setServiceAccount("");
+      setFileName("");
+      setOpen(false);
+    } catch (err) {
+      setError(errMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!window.confirm("Remove Google Play from this key? The service account and the Play figures are deleted from this server.")) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await removePlayAccess({ id: c.id });
+      setNote(null);
+    } catch (err) {
+      setError(errMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (c.playBucket) {
+    return (
+      <div className="conn-play">
+        <p className="msg">Google Play: bulk reports from {c.playBucket}.</p>
+        {note && <p className="msg" role="status">{note}</p>}
+        {error && <p className="msg err" role="alert">{error}</p>}
+        <button type="button" className="btn gh sm" disabled={busy} onClick={remove}>Remove Google Play</button>
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <div className="conn-play">
+        <button type="button" className="btn gh sm" onClick={() => setOpen(true)} aria-expanded={false}>Add Google Play</button>
+      </div>
+    );
+  }
+  return (
+    <div className="conn-play">
+      <ol className="steps">
+        <li>
+          In <a href={GCP_SA_URL} target="_blank" rel="noreferrer">Google Cloud, Service accounts</a>, create a service account (no role needed), then Keys, Add key, JSON. In the same project, enable the <a href={GCP_API_URL} target="_blank" rel="noreferrer">Google Play Developer Reporting API</a> and the Google Play Android Developer API.
+        </li>
+        <li>
+          In <a href={PLAY_CONSOLE_URL} target="_blank" rel="noreferrer">Play Console</a>, Users and permissions, invite the service account's email with <strong>View app information and download bulk reports</strong> and <strong>View financial data</strong>. Both only read.
+        </li>
+        <li>In Play Console, Download reports, Statistics, click Copy Cloud Storage URI and paste it below.</li>
+      </ol>
+      <form className="form conn-form" onSubmit={submit}>
+        <label className="fld">
+          <span>Service account key (.json)</span>
+          <input type="file" accept=".json,application/json" required onChange={(e) => onFile(e.target.files?.[0])} />
+          {fileName && <span className="msg">{fileName}</span>}
+        </label>
+        <label className="fld">
+          Cloud Storage URI
+          <input value={bucket} onChange={(e) => setBucket(e.target.value)} required autoComplete="off" spellCheck={false} placeholder="gs://pubsite_prod_1234567890123456789/stats/" />
+        </label>
+        {error && <p className="msg err" role="alert">{error}</p>}
+        <div className="conn-a">
+          <button type="submit" className="btn" disabled={busy}>{busy ? "Checking with Google…" : "Test and add"}</button>
+          <button type="button" className="btn gh sm" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+        </div>
+        <p className="fine">The key is checked with Google, then encrypted on this server and never shown again. Upsideboard reads installs, store listing visits, crashes, ratings, sales and reviews.</p>
+      </form>
+    </div>
+  );
 }
 
 function ConnectionRow({ c }: { c: PublicConnection }) {
@@ -87,6 +187,7 @@ function ConnectionRow({ c }: { c: PublicConnection }) {
           Remove
         </button>
       </div>
+      <PlayAccess c={c} />
     </li>
   );
 }

@@ -39,6 +39,10 @@ model StoreConnection {
   status       String    @default("syncing") // syncing | ok | error (retried) | broken (key refused)
   lastError    String?
   lastSyncAt   DateTime?
+  // Google Play, optional, read with the same sync: the service account JSON (encrypted like secret, with its own
+  // context) and the Cloud Storage bucket of the Play Console bulk reports (pubsite_prod_...).
+  playSecret   String?
+  playBucket   String?
 
   salesDays  SalesDay[]
   rawReports RawReport[]

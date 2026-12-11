@@ -63,3 +63,5 @@ export function serverKeys(env: Record<string, string | undefined> = process.env
 
 // What a connection's secret is bound to (see AAD above).
 export const secretContext = (connectionId: string, userId: string) => `store-connection:${connectionId}:${userId}`;
+// The Google Play service account of the same connection: another context, so one secret can never be read as the other.
+export const playSecretContext = (connectionId: string, userId: string) => `${secretContext(connectionId, userId)}:google-play`;
