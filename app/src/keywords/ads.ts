@@ -1,6 +1,6 @@
 // Apple Ads Platform API client, one per account's key (OAuth client credentials, ES256 client secret).
 // Ported from the stats dashboard's ads.mjs: the ids and the key come from the connection, never from the code.
-import { createPrivateKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import { createHash, createPrivateKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 
 export type AdsCreds = { privateKey: string; clientId: string; teamId: string; keyId: string; accountId?: string | null };
 
@@ -38,7 +38,9 @@ export class AdsError extends Error {
 }
 
 type FetchLike = (url: string, init?: any) => Promise<Response>;
-const tokens = new Map<string, { value: string; exp: number }>(); // clientId|keyId → access token
+// Access tokens, keyed by a hash of every id AND the private key: a token is only ever reused by the exact key that
+// earned it (the ids alone are not secret).
+const tokens = new Map<string, { value: string; exp: number }>();
 
 export class AdsClient {
   private readonly key: KeyObject;
@@ -58,9 +60,15 @@ export class AdsClient {
     return `${head}.${body}.${b64u(sig)}`;
   }
 
-  private async token(): Promise<string> {
-    const k = `${this.creds.clientId}|${this.creds.keyId}`;
-    const hit = tokens.get(k);
+  private cacheKey(): string {
+    const { clientId, teamId, keyId, privateKey } = this.creds;
+    return createHash("sha256").update(`${clientId}|${teamId}|${keyId}|${privateKey}`).digest("hex");
+  }
+
+  // fresh: always ask Apple (checking a key someone just entered).
+  private async token(fresh = false): Promise<string> {
+    const k = this.cacheKey();
+    const hit = fresh ? undefined : tokens.get(k);
     if (hit && hit.exp > Date.now() + 60_000) return hit.value;
     const q = new URLSearchParams({ grant_type: "client_credentials", client_id: this.creds.clientId, client_secret: this.clientSecret(), scope: "searchadsorg" });
     const res = await this.fetchImpl(`https://appleid.apple.com/auth/oauth2/token?${q}`, {
@@ -77,12 +85,12 @@ export class AdsClient {
   }
 
   // accountId null: no account context (listing the accounts this key can read).
-  async call(method: string, path: string, body?: unknown, accountId: string | null | undefined = this.creds.accountId): Promise<any> {
+  async call(method: string, path: string, body?: unknown, accountId: string | null | undefined = this.creds.accountId, fresh = false): Promise<any> {
     const res = await this.fetchImpl(API + path.replace(/^\//, ""), {
       method,
       signal: AbortSignal.timeout(30_000),
       headers: {
-        Authorization: `Bearer ${await this.token()}`,
+        Authorization: `Bearer ${await this.token(fresh)}`,
         "Content-Type": "application/json",
         ...(accountId ? { "X-AP-Context": `adAccountId=${accountId}` } : {}),
       },
@@ -93,9 +101,9 @@ export class AdsClient {
     return text ? JSON.parse(text) : null;
   }
 
-  // The Apple Ads accounts this key can read (first one used).
+  // The Apple Ads accounts this key can read (first one used). Always with a new token: this checks the key.
   async accounts(): Promise<{ id: string; name: string }[]> {
-    const j = await this.call("GET", "acls", undefined, null);
+    const j = await this.call("GET", "acls", undefined, null, true);
     return (j?.result?.acls ?? []).map((a: any) => ({ id: String(a.adAccount?.id ?? a.orgId ?? ""), name: String(a.adAccount?.name ?? a.orgName ?? "").slice(0, 80) })).filter((a: any) => a.id);
   }
 }

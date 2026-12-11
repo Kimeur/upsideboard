@@ -44,7 +44,14 @@ test('client: ES256 client secret, token reused, account header only when asked'
   assert.deepEqual(await c.accounts(), [{ id: '42', name: 'Shop' }]);
   const withAccount = new A.AdsClient({ ...IDS, privateKey: pair.privateKey, accountId: '42' }, fake);
   await withAccount.call('POST', 'suggestions/keywords/query', {});
-  assert.equal(seen.filter((x) => x.url.startsWith('https://appleid')).length, 1, 'one token for both clients of the same key');
+  await withAccount.call('POST', 'suggestions/keywords/query', {});
+  assert.equal(seen.filter((x) => x.url.startsWith('https://appleid')).length, 1, 'later calls of the same key reuse the token accounts() fetched');
+  // Same ids, another private key: never served the first key's token.
+  const other = new A.AdsClient({ ...IDS, privateKey: A.newKeyPair().privateKey, accountId: '42' }, async (url) => {
+    if (url.startsWith('https://appleid.apple.com/')) return new Response('{"error":"invalid_client"}', { status: 401 });
+    return new Response('{"result":[]}', { status: 200 });
+  });
+  await assert.rejects(other.call('POST', 'suggestions/keywords/query', {}), (e) => e.status === 401);
   assert.equal(seen.find((x) => x.url.endsWith('/acls')).headers['X-AP-Context'], undefined);
   assert.equal(seen.at(-1).headers['X-AP-Context'], 'adAccountId=42');
 
