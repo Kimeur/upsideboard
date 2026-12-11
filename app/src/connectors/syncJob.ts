@@ -91,6 +91,12 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
       }
       facts.play = play;
     }
+    // Google Play removed (maybe while this sync was reading it): its files and kept reviews go too.
+    const now = await StoreConnection.findFirst({ where: { id: c.id }, select: { playSecret: true } });
+    if (!now?.playSecret) {
+      delete facts.play;
+      await RawReport.deleteMany({ where: { connectionId: c.id, kind: { in: ["play", "play-reviews"] } } });
+    }
 
     // Alerts compare these facts with what was already reported (the first sync only records the baseline).
     // A bug in the alert rules must not cost the sync: the facts are saved and the previous alerts kept.

@@ -299,7 +299,7 @@ export async function playFacts({ apps, from, toEUR, sa, bucket, cache, log = co
       const out = [];
       let page = '';
       do {
-        const j = await getJson(`https://storage.googleapis.com/storage/v1/b/${BUCKET}/o?prefix=${encodeURIComponent(prefix)}&fields=items(name,generation,size),nextPageToken${page ? `&pageToken=${page}` : ''}`, tok);
+        const j = await getJson(`https://storage.googleapis.com/storage/v1/b/${BUCKET}/o?prefix=${encodeURIComponent(prefix)}&fields=items(name,generation,size),nextPageToken${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`, tok);
         out.push(...(j.items || [])); page = j.nextPageToken || '';
       } while (page);
       return out;
@@ -349,7 +349,7 @@ export async function playFacts({ apps, from, toEUR, sa, bucket, cache, log = co
     for (const [pkg, appId] of Object.entries(pkgApp)) {
       let page = '';
       do {
-        const j = await getJson(`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${pkg}/reviews?maxResults=100${page ? `&token=${page}` : ''}`, tok);
+        const j = await getJson(`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${pkg}/reviews?maxResults=100${page ? `&token=${encodeURIComponent(page)}` : ''}`, tok);
         for (const r of j.reviews || []) {
           const c = r.comments?.find((x) => x.userComment)?.userComment;
           if (!c || seen.has(r.reviewId)) continue;
