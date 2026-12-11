@@ -63,11 +63,11 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
     const prev = await ConnectionFacts.findUnique({ where: { connectionId: c.id }, select: { alerts: true, weekly: true, alertState: true } });
     const next: any = nextAlerts({ facts, prev: prev && { alerts: prev.alerts, weekly: prev.weekly, state: prev.alertState }, now: new Date() });
     if (next.fresh.length) io.log(`${next.fresh.length} new alert(s)`);
-    const stored = { generatedAt: new Date(), data: facts, alerts: next.alerts, weekly: next.weekly, alertState: next.state };
+    const row = { generatedAt: new Date(), data: facts, alerts: next.alerts, weekly: next.weekly, alertState: next.state };
     await ConnectionFacts.upsert({
       where: { connectionId: c.id },
-      create: { connectionId: c.id, ...stored },
-      update: stored,
+      create: { connectionId: c.id, ...row },
+      update: row,
     });
 
     // The Connections page's downloads: the same first-time downloads as the dashboard (Analytics where it covers
