@@ -5,6 +5,7 @@ import {
   addAscConnection,
   deleteConnection,
   getConnections,
+  getDashboardFacts,
   getDownloads,
   syncConnection,
   testConnection,
@@ -17,6 +18,7 @@ export const connectorsSpec: Spec = [
   route("ConnectionsRoute", "/connections", page(ConnectionsPage, { authRequired: true })),
   query(getConnections, { entities: ["StoreConnection"] }),
   query(getDownloads, { entities: ["SalesDay"] }),
+  query(getDashboardFacts, { entities: ["ConnectionFacts"] }),
   action(addAscConnection, { entities: ["StoreConnection"] }),
   action(testConnection, { entities: ["StoreConnection"] }),
   action(syncConnection, { entities: ["StoreConnection"] }),
@@ -24,7 +26,9 @@ export const connectorsSpec: Spec = [
   action(deleteConnection, { entities: ["StoreConnection", "SalesDay"] }),
   job(syncAppStoreSales, {
     executor: "PgBoss",
-    entities: ["StoreConnection", "ReportDay", "SalesDay"],
+    entities: ["StoreConnection", "RawReport", "ConnectionFacts", "SalesDay"],
+    // A first sync downloads six months of reports and every Analytics file: give it time (pg-boss 8 default: 15 min).
+    performExecutorOptions: { pgBoss: { expireInHours: 3, retryLimit: 1, retryDelay: 600 } },
     // Every 4 hours: Apple publishes each daily report the next morning, Pacific time.
     schedule: { cron: "17 */4 * * *" },
   }),

@@ -78,11 +78,22 @@ export class AscClient {
   }
 
   private async get(path: string, accept?: string): Promise<Response> {
+    return this.request("GET", path, accept);
+  }
+
+  private async request(method: string, path: string, accept?: string, body?: unknown): Promise<Response> {
+    const url = path.startsWith("https://") ? path : API + path;
     for (let attempt = 1; ; attempt++) {
       let res: Response;
       try {
-        res = await fetch(API + path, {
-          headers: { Authorization: `Bearer ${this.jwt()}`, ...(accept ? { Accept: accept } : {}) },
+        res = await fetch(url, {
+          method,
+          headers: {
+            Authorization: `Bearer ${this.jwt()}`,
+            ...(accept ? { Accept: accept } : {}),
+            ...(body ? { "Content-Type": "application/json" } : {}),
+          },
+          body: body ? JSON.stringify(body) : undefined,
           signal: AbortSignal.timeout(60_000),
         });
       } catch {
@@ -100,6 +111,47 @@ export class AscClient {
     }
   }
 
+  // A JSON API call (GET by default). Errors keep Apple's status in AscError.status.
+  async json(path: string, method = "GET", body?: unknown): Promise<any> {
+    const res = await this.request(method, path, undefined, body);
+    if (!res.ok) return this.fail(res, path);
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+  }
+
+  // Every item of a paged list (follows links.next).
+  async all(path: string): Promise<any[]> {
+    const out: any[] = [];
+    let next: string | undefined = path;
+    while (next) {
+      const j = await this.json(next);
+      out.push(...(j?.data ?? []));
+      next = j?.links?.next;
+    }
+    return out;
+  }
+
+  // A signed download URL (Analytics report segments): no Authorization header, gzipped or plain text.
+  async download(url: string): Promise<string> {
+    let res: Response | null = null;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        res = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+        if (res.ok || res.status < 500 || attempt >= 3) break;
+      } catch (e) {
+        if (attempt >= 3) throw new AscError("An Analytics report file could not be downloaded.", "network");
+      }
+      await sleep(this.retryBaseMs * attempt);
+    }
+    if (!res || !res.ok) throw new AscError(`An Analytics report file answered ${res?.status}.`, "apple", res?.status);
+    const buf = Buffer.from(await res.arrayBuffer());
+    try {
+      return gunzipSync(buf).toString("utf8");
+    } catch {
+      return buf.toString("utf8");
+    }
+  }
+
   private async fail(res: Response, path: string): Promise<never> {
     const detail = appleDetail(await res.text().catch(() => ""));
     if (res.status === 401) {
@@ -111,7 +163,9 @@ export class AscClient {
     }
     if (res.status === 403) {
       throw new AscError(
-        "Apple accepted the key, but it may not read sales reports (403). Use a key with the Sales and Reports, Finance or Admin role.",
+        path.includes("/v1/salesReports")
+          ? "Apple accepted the key, but it may not read sales reports (403). Use a key with the Sales and Reports, Finance or Admin role."
+          : `Apple accepted the key, but it may not read ${path.split("?")[0]} (403).`,
         "forbidden",
         403,
       );

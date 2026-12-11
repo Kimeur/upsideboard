@@ -176,7 +176,7 @@ function AddAscForm({ canSave }: { canSave: boolean }) {
           {SELF_HOSTED
             ? "The key is checked with Apple, then encrypted and kept on this server. It is never shown again."
             : "The key is checked with Apple, then encrypted on our server. It is never shown again, and you can remove it at any time."}{" "}
-          Apple keys can't be made read-only; Upsideboard only ever sends read requests.
+          Apple keys can't be made read-only. Upsideboard reads your reports; the one thing it asks Apple to create is the Analytics report request for each app that has none yet (Admin keys only), so Apple starts making impressions, page views and sessions reports.
         </p>
       </form>
     </div>

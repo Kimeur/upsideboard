@@ -5,6 +5,7 @@ import type {
   AddAscConnection,
   DeleteConnection,
   GetConnections,
+  GetDashboardFacts,
   GetDownloads,
   SyncConnection,
   TestConnection,
@@ -207,4 +208,21 @@ export const getDownloads: GetDownloads<{ days: 30 | 90 }, DownloadsOutput> = as
     a.series[i]! += r.units;
   }
   return { dates, total, apps: [...apps.values()].sort((x, y) => y.units - x.units) };
+};
+
+// The dashboard's figures for one of the user's connections (the first one when none is named): every metric by day
+// and dimension, as the sync job last built them. null until the first sync is done.
+const factsSchema = z.object({ connectionId: z.string().uuid().optional() }).optional();
+// facts: the plain JSON object the sync job stored (see asc/report.ts buildFacts).
+type FactsOutput = { connectionId: string; label: string; generatedAt: Date; facts: any } | null;
+export const getDashboardFacts: GetDashboardFacts<{ connectionId?: string } | undefined, FactsOutput> = async (rawArgs, context) => {
+  const user = requireUser(context);
+  const args = ensureArgsSchemaOrThrowHttpError(factsSchema, rawArgs);
+  const row = await context.entities.ConnectionFacts.findFirst({
+    where: { connection: { userId: user.id, ...(args?.connectionId ? { id: args.connectionId } : {}) } },
+    orderBy: { connection: { createdAt: "asc" } },
+    select: { connectionId: true, generatedAt: true, data: true, connection: { select: { label: true } } },
+  });
+  if (!row) return null;
+  return { connectionId: row.connectionId, label: row.connection.label, generatedAt: row.generatedAt, facts: row.data };
 };

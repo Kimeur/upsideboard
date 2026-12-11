@@ -1,6 +1,6 @@
 // Server-side App Store Connect logic shared by the operations and the sync job.
 import { AscClient, AscError } from "./asc/client";
-import { downloadsByApp, isFinal, parseTsv, reportDates, salesReportPath } from "./asc/sales";
+import { reportDates, salesReportPath } from "./asc/sales";
 import { decrypt, secretContext, serverKeys } from "./crypto";
 
 export const PROVIDER_ASC = "app_store_connect";
@@ -34,11 +34,4 @@ export async function probeSales(client: AscClient, vendorNumber: string, now = 
   return null;
 }
 
-// Fetches one daily report and returns first-time downloads per app,
-// or null when Apple has no report for that date.
-export async function fetchDay(client: AscClient, vendorNumber: string, date: string) {
-  const text = await client.gzReport(salesReportPath(vendorNumber, date));
-  return text === null ? null : downloadsByApp(parseTsv(text));
-}
-
-export { isFinal, reportDates };
+export { reportDates };

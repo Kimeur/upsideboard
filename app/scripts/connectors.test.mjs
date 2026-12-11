@@ -80,3 +80,89 @@ test("report dates and finality", () => {
   assert.ok(path.startsWith("/v1/salesReports?"));
   assert.equal(new URL("https://x" + path).searchParams.get("filter[vendorNumber]"), "89012345");
 });
+
+// ---------- dashboard facts (report.ts) ----------
+import { buildFacts, fetchAscRaw } from "../src/connectors/asc/report.ts";
+
+const SALES_HEAD = "Provider\tProvider Country\tSKU\tDeveloper\tTitle\tVersion\tProduct Type Identifier\tUnits\tDeveloper Proceeds\tBegin Date\tEnd Date\tCustomer Currency\tCountry Code\tCurrency of Proceeds\tApple Identifier\tCustomer Price\tPromo Code\tParent Identifier\tSubscription\tPeriod\tCategory\tCMB\tDevice\tSupported Platforms\tProceeds Reason\tPreserved Pricing\tClient\tOrder Type";
+const salesLine = (o) => SALES_HEAD.split("\t").map((c) => o[c] ?? "").join("\t");
+
+// A fake Apple: two days of sales, one app, an Analytics downloads file covering the second day only.
+function fakeIo({ appsStatus = 200, analytics = true, salesStatus = 200 } = {}) {
+  const store = new Map(), calls = [];
+  const err = (status) => Object.assign(new Error(`status ${status}`), { status });
+  const day = (date) => [SALES_HEAD,
+    salesLine({ SKU: "demo", Title: "Demo", Version: "1.0", "Product Type Identifier": "1", Units: "4", "Developer Proceeds": "0", "Country Code": "FR", "Currency of Proceeds": "EUR", "Apple Identifier": "111", Device: "iPhone" }),
+    salesLine({ SKU: "demo.pro", Title: "Pro", "Product Type Identifier": "IAY", Units: "2", "Developer Proceeds": "3.5", "Customer Price": "4.99", "Country Code": "US", "Currency of Proceeds": "USD", "Apple Identifier": "222", "Parent Identifier": "demo", Device: "iPhone" }),
+  ].join("\n");
+  const io = {
+    calls,
+    async gzReport(path) {
+      calls.push(path);
+      if (salesStatus !== 200) throw err(salesStatus);
+      const date = path.match(/reportDate\]=([\d-]+)/)[1];
+      return path.includes("reportType]=SALES") && date >= "2026-03-01" ? day(date) : null;
+    },
+    async all(path) {
+      calls.push(path);
+      if (path.startsWith("/v1/apps?")) {
+        if (appsStatus !== 200) throw err(appsStatus);
+        return [{ id: "111", attributes: { name: "Demo", bundleId: "com.example.demo" } }];
+      }
+      if (path.endsWith("/analyticsReportRequests")) return analytics ? [{ id: "rq", attributes: { accessType: "ONGOING" } }] : [];
+      if (path.includes("/reports?")) return [{ id: "rp", attributes: { name: "App Downloads Standard" } }];
+      if (path.includes("/instances?")) return [{ id: "in1", attributes: { processingDate: "2026-03-03" } }];
+      if (path.includes("/segments")) return [{ attributes: { url: "https://example.invalid/seg" } }];
+      return [];
+    },
+    async json(path, method) { calls.push(`${method ?? "GET"} ${path}`); return { data: [] }; },
+    async download() { return "Date\tApp Apple Identifier\tDownload Type\tCounts\tTerritory\tDevice\tSource Type\tPage Type\n2026-03-02\t111\tFirst-time download\t7\tFR\tiPhone\tApp Store Search\tProduct Page"; },
+    async publicJson(url) { if (url.includes("currency-api")) return { eur: { usd: 1.25 } }; return { results: [] }; },
+    cache: { get: async (k, key) => store.get(`${k}|${key}`) ?? null, put: async (k, key, t) => void store.set(`${k}|${key}`, t) },
+  };
+  return { io, store };
+}
+const NOW = Date.parse("2026-03-04T12:00:00Z");
+
+test("facts: Analytics downloads win on the days they cover, sales elsewhere; revenue in EUR", async () => {
+  const { io } = fakeIo();
+  const raw = await fetchAscRaw(io, { vendor: "123456", days: 3, now: NOW, worldRatings: false });
+  const f = buildFacts(raw);
+  const c = f.daily.cols, at = (d) => f.daily.rows.find((r) => r[0] === d && r[1] === "111");
+  assert.equal(at("2026-03-01")[c.indexOf("downloads")], 4); // before Analytics: sales report
+  assert.equal(at("2026-03-02")[c.indexOf("downloads")], 7); // Analytics day
+  assert.equal(at("2026-03-03")[c.indexOf("downloads")], 4); // after Analytics: sales report
+  assert.equal(at("2026-03-02")[c.indexOf("purchases")], 2);
+  assert.equal(at("2026-03-02")[c.indexOf("revenue")], 5.6); // 2 × 3.5 USD / 1.25
+  assert.equal(f.apps[0].name, "Demo");
+});
+
+test("facts: final days come from the cache, a second run asks Apple only for recent days", async () => {
+  const { io } = fakeIo();
+  await fetchAscRaw(io, { vendor: "123456", days: 10, now: NOW, worldRatings: false });
+  io.calls.length = 0;
+  await fetchAscRaw(io, { vendor: "123456", days: 10, now: NOW, worldRatings: false });
+  const asked = io.calls.filter((p) => p.startsWith("/v1/salesReports")).map((p) => p.match(/reportDate\]=([\d-]+)/)[1]);
+  // Reports that exist are kept for good; days without one are only kept once older than 4 days.
+  assert.ok(asked.every((d) => d >= "2026-02-28"), asked.join(","));
+});
+
+test("facts: a key that may not list apps still gets them from its sales reports", async () => {
+  const { io } = fakeIo({ appsStatus: 403 });
+  const f = buildFacts(await fetchAscRaw(io, { vendor: "123456", days: 3, now: NOW, worldRatings: false }));
+  assert.deepEqual(f.apps.map((a) => a.id), ["111"]);
+});
+
+test("facts: an app without Analytics requests gets them created only when allowed", async () => {
+  const a = fakeIo({ analytics: false });
+  await fetchAscRaw(a.io, { vendor: "123456", days: 2, now: NOW, worldRatings: false });
+  assert.equal(a.io.calls.filter((p) => p.startsWith("POST")).length, 0);
+  const b = fakeIo({ analytics: false });
+  const raw = await fetchAscRaw(b.io, { vendor: "123456", days: 2, now: NOW, worldRatings: false, createRequests: true });
+  assert.deepEqual(raw.requestsCreated, ["111:ONGOING", "111:ONE_TIME_SNAPSHOT"]);
+});
+
+test("facts: every sales report failing with 500 is reported as a vendor number problem", async () => {
+  const { io } = fakeIo({ salesStatus: 500 });
+  await assert.rejects(fetchAscRaw(io, { vendor: "123456", days: 10, now: NOW, worldRatings: false }), /vendor number/);
+});

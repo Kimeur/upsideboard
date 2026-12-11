@@ -1,57 +1,103 @@
-import type { SyncAppStoreSales } from "wasp/server/jobs";
+import { syncAppStoreSales as syncJob, type SyncAppStoreSales } from "wasp/server/jobs";
 import { AscError } from "./asc/client";
-import { BACKFILL_DAYS, clientFor, fetchDay, isFinal, PROVIDER_ASC, reportDates } from "./ascService";
+import { buildFacts, fetchAscRaw } from "./asc/report";
+import { BACKFILL_DAYS, clientFor, PROVIDER_ASC, reportDates } from "./ascService";
 
 type Args = { connectionId?: string };
 
-// Runs every few hours (and right after a key is connected): fetches every daily Sales
-// report of the last BACKFILL_DAYS days that is not stored yet, connection by connection.
-export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, context) => {
-  const { StoreConnection, ReportDay, SalesDay } = context.entities;
-  const connections = await StoreConnection.findMany({
-    where: args?.connectionId
-      ? { id: args.connectionId, provider: PROVIDER_ASC }
-      : { provider: PROVIDER_ASC, status: { not: "broken" } },
-  });
+// How many days the dashboard figures cover: a 90-day period can be compared with the 90 days before it.
+const FACTS_DAYS = 185;
 
-  for (const c of connections) {
-    const now = new Date();
-    const known = await ReportDay.findMany({ where: { connectionId: c.id }, select: { date: true, found: true } });
-    const done = new Set(known.filter((d) => d.found || isFinal(d.date, now)).map((d) => d.date));
-    const todo = reportDates(now, BACKFILL_DAYS).filter((d) => !done.has(d));
-    try {
-      const client = clientFor(c);
-      for (const date of todo) {
-        const apps = await fetchDay(client, c.vendorNumber, date);
-        if (apps === null && !isFinal(date, now)) continue; // not published yet
-        await SalesDay.deleteMany({ where: { connectionId: c.id, date } });
-        if (apps?.length) {
-          await SalesDay.createMany({
-            data: apps.map((a) => ({ connectionId: c.id, date, appleId: a.appleId, title: a.title, units: a.units })),
-          });
-        }
-        await ReportDay.upsert({
-          where: { connectionId_date: { connectionId: c.id, date } },
-          create: { connectionId: c.id, date, found: apps !== null },
-          update: { found: apps !== null, fetchedAt: new Date() },
-        });
-      }
-      await StoreConnection.updateMany({
-        where: { id: c.id },
-        data: { status: "ok", lastError: null, lastSyncAt: new Date() },
-      });
-    } catch (e) {
-      // A refused or under-privileged key stops being synced until the person fixes it;
-      // anything else (Apple down, network) is kept as the last error and retried next run.
-      // Either way the connection leaves "syncing", so the page stops waiting and "Sync now" works again.
-      const broken = e instanceof AscError && (e.kind === "auth" || e.kind === "forbidden");
-      const message = e instanceof AscError ? e.message : "Sync failed on the server. It will be retried.";
-      if (!(e instanceof AscError)) console.error(`syncAppStoreSales ${c.id}:`, (e as Error).message);
-      // updateMany: the connection may have been removed meanwhile; that must not stop the others.
-      await StoreConnection.updateMany({
-        where: { id: c.id },
-        data: { lastError: message, status: broken ? "broken" : "error" },
-      });
+// The scheduled run (no connectionId) only queues one job per connection, so a slow or failing account never holds
+// up the others. A connection's job downloads what is new since last time (older days are kept in RawReport),
+// rebuilds its dashboard figures and the downloads shown on the Connections page.
+export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, context) => {
+  const { StoreConnection, RawReport, ConnectionFacts, SalesDay } = context.entities;
+
+  if (!args?.connectionId) {
+    const all = await StoreConnection.findMany({
+      where: { provider: PROVIDER_ASC, status: { not: "broken" } },
+      select: { id: true },
+    });
+    for (const c of all) await syncJob.submit({ connectionId: c.id });
+    return;
+  }
+
+  const c = await StoreConnection.findFirst({ where: { id: args.connectionId, provider: PROVIDER_ASC } });
+  if (!c) return;
+  try {
+    const client = clientFor(c);
+    const stored = new Map<string, string>();
+    for (const r of await RawReport.findMany({ where: { connectionId: c.id }, select: { kind: true, key: true, text: true } })) {
+      stored.set(`${r.kind}|${r.key}`, r.text);
     }
+    const io = {
+      json: (path: string, method?: string, body?: unknown) => client.json(path, method, body),
+      all: (path: string) => client.all(path),
+      gzReport: (path: string) => client.gzReport(path),
+      download: (url: string) => client.download(url),
+      publicJson: async (url: string) => {
+        const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+        if (!res.ok) throw new Error(`${res.status}`);
+        return res.json();
+      },
+      cache: {
+        get: async (kind: string, key: string) => stored.get(`${kind}|${key}`) ?? null,
+        put: async (kind: string, key: string, text: string) => {
+          stored.set(`${kind}|${key}`, text);
+          await RawReport.upsert({
+            where: { connectionId_kind_key: { connectionId: c.id, kind, key } },
+            create: { connectionId: c.id, kind, key, text },
+            update: { text, fetchedAt: new Date() },
+          });
+        },
+      },
+      log: (m: string) => console.log(`sync ${c.id}: ${m}`),
+    };
+
+    const raw = await fetchAscRaw(io, { vendor: c.vendorNumber, days: FACTS_DAYS, createRequests: true });
+    // The facts are a large plain-JSON object built by untyped ported code.
+    const facts: any = buildFacts(raw, io.log);
+    await ConnectionFacts.upsert({
+      where: { connectionId: c.id },
+      create: { connectionId: c.id, generatedAt: new Date(), data: facts },
+      update: { generatedAt: new Date(), data: facts },
+    });
+
+    // The Connections page's downloads: the same first-time downloads as the dashboard (Analytics where it covers
+    // the day, the sales reports otherwise), for the last BACKFILL_DAYS days.
+    const days = new Set(reportDates(new Date(), BACKFILL_DAYS));
+    const cols: string[] = facts.daily.cols;
+    const iDate = cols.indexOf("date"), iApp = cols.indexOf("app"), iDl = cols.indexOf("downloads");
+    const titles = new Map<string, string>(facts.apps.map((a: { id: string; name: string }) => [String(a.id), a.name]));
+    const rows = (facts.daily.rows as unknown[][])
+      .filter((r) => days.has(String(r[iDate])) && Number(r[iDl]) > 0)
+      .map((r) => ({
+        connectionId: c.id,
+        date: String(r[iDate]),
+        appleId: String(r[iApp]),
+        title: titles.get(String(r[iApp])) ?? String(r[iApp]),
+        units: Number(r[iDl]),
+      }));
+    await SalesDay.deleteMany({ where: { connectionId: c.id } });
+    if (rows.length) await SalesDay.createMany({ data: rows });
+
+    await StoreConnection.updateMany({
+      where: { id: c.id },
+      data: { status: "ok", lastError: null, lastSyncAt: new Date() },
+    });
+  } catch (e) {
+    // A refused or under-privileged key stops being synced until the person fixes it; anything else (Apple down,
+    // network, a wrong vendor number) is kept as the last error and retried next run. Either way the connection
+    // leaves "syncing", so the page stops waiting and "Sync now" works again.
+    const err = e as Error & { kind?: string };
+    const broken = e instanceof AscError && (err.kind === "auth" || err.kind === "forbidden");
+    const message = e instanceof AscError || err.kind === "input" ? err.message : "Sync failed on the server. It will be retried.";
+    if (!(e instanceof AscError)) console.error(`syncAppStoreSales ${c.id}:`, err.message);
+    // updateMany: the connection may have been removed meanwhile.
+    await StoreConnection.updateMany({
+      where: { id: c.id },
+      data: { lastError: message, status: broken ? "broken" : "error" },
+    });
   }
 };

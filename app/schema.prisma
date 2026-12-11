@@ -40,23 +40,35 @@ model StoreConnection {
   lastError    String?
   lastSyncAt   DateTime?
 
-  reportDays ReportDay[]
   salesDays  SalesDay[]
+  rawReports RawReport[]
+  facts      ConnectionFacts?
 
   @@unique([userId, provider, keyId])
 }
 
 // One of Apple's daily Sales reports, fetched for this connection and date.
 // found = false: Apple had no report (a day without sales), so it is not asked again.
-model ReportDay {
+// Apple's reports as downloaded (daily sales TSVs, Analytics files, currency rates), per connection. Days older
+// than a few days are final, so each file is downloaded once; the dashboard figures are rebuilt from these.
+model RawReport {
   id           String          @id @default(uuid())
   connection   StoreConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   connectionId String
-  date         String // YYYY-MM-DD, Apple's report date (Pacific time)
-  found        Boolean
+  kind         String // SALES | SUBSCRIPTION | SUBSCRIPTION_EVENT | analytics | fx | world
+  key          String // report date, or "<app id>/<instance id>" for Analytics
+  text         String
   fetchedAt    DateTime        @default(now())
 
-  @@unique([connectionId, date])
+  @@unique([connectionId, kind, key])
+}
+
+// The dashboard's figures for one connection (every metric by day and dimension), rebuilt after each sync.
+model ConnectionFacts {
+  connection   StoreConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  connectionId String          @id
+  generatedAt  DateTime
+  data         Json
 }
 
 // First-time downloads of one app on one day, from that day's Sales report.
