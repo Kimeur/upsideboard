@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
 import { generateKeyPairSync } from 'node:crypto';
-import { decodeText, playFacts, csv, statsFile, packageMap, addStats, addSale, unzip, tables, PLAY_FEE, bucketOf, parseServiceAccount } from '../src/connectors/play.ts';
+import { decodeText, playFacts, csv, statsFile, packageMap, addStats, addSale, unzip, tables, PLAY_FEE, MAX_UNZIPPED, bucketOf, parseServiceAccount } from '../src/connectors/play.ts';
 
 const utf16 = (s) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(s, 'utf16le')]);
 
@@ -136,4 +136,11 @@ test('playFacts: one run against a fake Google, then a second run reads the cach
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test('a zip that unpacks past the cap is refused', () => {
+  const big = zip('salesreport_202611.csv', 'a'.repeat(1024));
+  assert.equal(unzip(big)['salesreport_202611.csv'].length, 1024);
+  const bomb = zip('x.csv', '\0'.repeat(MAX_UNZIPPED + 1));
+  assert.throws(() => unzip(bomb));
 });

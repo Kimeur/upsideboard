@@ -12,6 +12,11 @@
 import { createSign } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 
+// The bucket is chosen by the person: every file is capped, downloaded and unzipped, so one huge object or zip bomb
+// can't fill the server's memory. Play's real monthly reports are a few MB.
+export const MAX_FILE = 50 * 1024 * 1024;
+export const MAX_UNZIPPED = 200 * 1024 * 1024;
+
 export const PLAY_FEE = 0.85; // developer share of a Play sale (15% service fee: subscriptions and the first $1M a year)
 
 // ---------- parsing (pure, tested) ----------
@@ -64,6 +69,7 @@ export function unzip(buf) {
   const count = buf.readUInt16LE(eocd + 10);
   let p = buf.readUInt32LE(eocd + 16);
   const out = {};
+  let total = 0;
   for (let k = 0; k < count; k++) {
     if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('bad zip directory');
     const method = buf.readUInt16LE(p + 10), size = buf.readUInt32LE(p + 20);
@@ -72,7 +78,10 @@ export function unzip(buf) {
     const name = buf.subarray(p + 46, p + 46 + nameLen).toString('utf8');
     const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
     const data = buf.subarray(start, start + size);
-    out[name] = method === 0 ? Buffer.from(data) : method === 8 ? inflateRawSync(data) : null;
+    const file = method === 0 ? Buffer.from(data) : method === 8 ? inflateRawSync(data, { maxOutputLength: MAX_UNZIPPED - total }) : null;
+    total += file?.length || 0;
+    if (total > MAX_UNZIPPED) throw new Error('zip too large');
+    out[name] = file;
     p += 46 + nameLen + extraLen + commentLen;
   }
   return out;
@@ -269,18 +278,21 @@ export async function playFacts({ apps, from, toEUR, sa, bucket, cache, log = co
       const out = [];
       let page = '';
       do {
-        const j = await getJson(`https://storage.googleapis.com/storage/v1/b/${BUCKET}/o?prefix=${encodeURIComponent(prefix)}&fields=items(name,generation),nextPageToken${page ? `&pageToken=${page}` : ''}`, tok);
+        const j = await getJson(`https://storage.googleapis.com/storage/v1/b/${BUCKET}/o?prefix=${encodeURIComponent(prefix)}&fields=items(name,generation,size),nextPageToken${page ? `&pageToken=${page}` : ''}`, tok);
         out.push(...(j.items || [])); page = j.nextPageToken || '';
       } while (page);
       return out;
     };
     const get = async (o) => {
+      if (Number(o.size) > MAX_FILE) throw new Error(`file too large: ${o.name}`);
       const gen = String(o.generation);
       const hit = await cache.get('play', o.name);
       if (hit && hit.slice(0, hit.indexOf('\n')) === gen) return Buffer.from(hit.slice(hit.indexOf('\n') + 1), 'base64');
       const r = await fetch(`https://storage.googleapis.com/storage/v1/b/${BUCKET}/o/${encodeURIComponent(o.name)}?alt=media`, { headers: { Authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (!r.ok) throw Object.assign(new Error(String(r.status)), { status: r.status });
+      if (Number(r.headers?.get?.('content-length')) > MAX_FILE) throw new Error(`file too large: ${o.name}`);
       const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > MAX_FILE) throw new Error(`file too large: ${o.name}`);
       // One row per object: a newer generation (the current month is rewritten daily) replaces the older one.
       await cache.put('play', o.name, `${gen}\n${buf.toString('base64')}`);
       return buf;
