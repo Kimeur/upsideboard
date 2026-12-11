@@ -35,7 +35,8 @@ async function turn(gap) {
 
 // The first DEPTH results for a term, trimmed to the fields the dashboard reads. Cached an hour per country and term,
 // for everyone: the answer does not depend on who asks.
-export async function search(term, country, { gap = ITUNES_GAP_MS } = {}) {
+export async function search(term, country, opts) {
+  const gap = opts?.gap ?? ITUNES_GAP_MS;
   const key = `s|${country}|${term}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < HOUR) return hit.value;
@@ -135,9 +136,9 @@ export function nameVerdict(list, term) {
 }
 
 // ourIds: the App Store ids of the asking account's apps, so "ours" is computed per request, never cached.
-export async function competition(term, country, ourIds = [], opts = {}) {
-  const results = await search(term, country, opts);
-  const ours = new Set(ourIds.map(String)), t = term.toLowerCase();
+export async function competition(term, country, ourIds, opts) {
+  const results = await search(term, country, opts || {});
+  const ours = new Set((ourIds || []).map(String)), t = term.toLowerCase();
   const list = results.map((r, i) => ({ pos: i + 1, ...r, ours: ours.has(r.id), title: titleMatch(r.name, term) }));
   return {
     total: list.length,
@@ -184,7 +185,8 @@ export function exploreSummary(comp) {
 }
 // One term in one country. Popularity needs Apple Ads (not connected here yet); hints and competition always answer.
 // Parts that fail come back empty with an error flag instead of failing the whole answer.
-export async function explore(term, country, { ourIds = [] } = {}) {
+export async function explore(term, country, opts) {
+  const ourIds = opts?.ourIds || [];
   const [h, c] = await Promise.allSettled([hints(term, country), competition(term, country, ourIds)]);
   const out = { term, country, popularity: { value: null, source: null, unavailable: true }, related: [] };
   out.hints = h.status === "fulfilled" ? { rows: h.value.rows.filter((t) => t.toLowerCase() !== term), supported: h.value.supported !== false } : { rows: [], supported: true, error: true };

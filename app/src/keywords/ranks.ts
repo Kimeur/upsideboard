@@ -125,7 +125,7 @@ export async function runRanks({ history, io, save, log = (_m) => {}, force = fa
   // A day with errors stays open: the next pass retries only what is missing.
   history.done = errors === 0;
   await save(history);
-  return { history, checked, errors, done: history.done };
+  return { history, checked, errors, done: history.done, skipped: false };
 }
 
 // What the dashboard reads (the stats ranks.json): the last 180 days of each series, and the account's listings.
