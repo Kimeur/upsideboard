@@ -132,7 +132,7 @@
       if (!countries.includes(S.detail)) S.detail = countries[0];
       $('#ex-out').hidden = false;
       $('#ex-term').textContent = `"${term}"`;
-      $('#ex-sub').textContent = `${countries.length} ${countries.length !== 1 ? 'countries' : 'country'} · countries load one by one: the iTunes API is queried two seconds apart.`;
+      $('#ex-sub').textContent = `${countries.length} ${countries.length !== 1 ? 'countries' : 'country'} · countries load one by one: the iTunes API is queried a few seconds apart.`;
       // The table keeps the order the countries were picked in until a column is sorted.
       countries.forEach((c, i) => { const k = `${c}|${term}`; if (!S.rows.has(k) || S.rows.get(k).state === 'error') S.rows.set(k, { country: c, term, state: 'wait' }); S.rows.get(k).__order = i; });
       drawCompare(); drawDetail();
