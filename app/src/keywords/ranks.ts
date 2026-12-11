@@ -16,7 +16,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 // Terms from the store names of the apps on sale, the ids of those apps, and each app's listing per locale
 // (name, subtitle, keyword field; live and upcoming), so the page never advises a term a listing already holds.
 // io.all(path): every item of an App Store Connect list.
-export async function namesFromStore(io, log = () => {}) {
+export async function namesFromStore(io, log = (_m) => {}) {
   const terms = [], liveApps = new Set(), listings = {};
   for (const a of await io.all("/v1/apps?fields[apps]=name,bundleId,primaryLocale&limit=200")) {
     let infos = [];
@@ -62,7 +62,7 @@ const topKey = (t) => `${t.country}|${t.term}`;
 
 // One pass. Returns { history, checked, errors, done }; save(history) is called every 25 terms and at the end.
 // opts.extra: more terms to track ({ appId, app, country, term, source }), after the name terms.
-export async function runRanks({ history, io, save, log = () => {}, force = false, extra = [], maxTerms = MAX_TERMS, gap }) {
+export async function runRanks({ history, io, save, log = (_m) => {}, force = false, extra = [], maxTerms = MAX_TERMS, gap }) {
   history = history && history.series ? history : { day: null, done: false, series: {} };
   const day = today();
   if (!force && history.day === day && history.done) return { history, checked: 0, errors: 0, skipped: true };
