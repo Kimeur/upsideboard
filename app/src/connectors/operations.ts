@@ -8,6 +8,8 @@ import type {
   GetDashboardAlerts,
   GetDashboardFacts,
   GetDownloads,
+  RemovePlayAccess,
+  SetPlayAccess,
   SyncConnection,
   TestConnection,
 } from "wasp/server/operations";
@@ -16,7 +18,8 @@ import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
 import { AscClient, AscError } from "./asc/client";
 import { reportDates } from "./asc/sales";
 import { clientFor, probeSales, PROVIDER_ASC } from "./ascService";
-import { encrypt, secretContext, serverKeys } from "./crypto";
+import { encrypt, playSecretContext, secretContext, serverKeys } from "./crypto";
+import { bucketOf, getJson, parseServiceAccount, playPackages, token } from "./play";
 
 // What the browser may see of a connection. Never the secret.
 const PUBLIC_FIELDS = {
@@ -30,6 +33,7 @@ const PUBLIC_FIELDS = {
   status: true,
   lastError: true,
   lastSyncAt: true,
+  playBucket: true,
 } as const;
 
 export type PublicConnection = {
@@ -43,6 +47,8 @@ export type PublicConnection = {
   status: string;
   lastError: string | null;
   lastSyncAt: Date | null;
+  // Set when Google Play is added to this connection (its service account is never sent back).
+  playBucket: string | null;
 };
 
 function requireUser(context: { user?: { id: string } | null }) {
@@ -177,6 +183,100 @@ export const deleteConnection: DeleteConnection<{ id: string }, void> = async (r
   const { id } = ensureArgsSchemaOrThrowHttpError(idSchema, rawArgs);
   const { count } = await context.entities.StoreConnection.deleteMany({ where: { id, userId: user.id } });
   if (!count) throw new HttpError(404, "No such connection.");
+};
+
+// Google Play on an App Store connection: the service account JSON and the bulk reports bucket. Checked with Google
+// first (sign-in and the app list); the bucket may need a day before Google opens it, so a refusal there is saved
+// with a warning instead of an error, and the dashboard says which permission is missing.
+const playSchema = z.object({
+  id: z.string().uuid(),
+  serviceAccount: z.string().min(100, "Upload the service account's JSON key file.").max(10_000, "This file is too big for a service account key."),
+  bucket: z.string().trim().max(200),
+});
+
+function googleMessage(e: unknown, step: "auth" | "apps" | "bucket"): string {
+  const status = (e as { status?: number })?.status;
+  if (step === "auth") return "Google refused this service account. Check it's the JSON key you downloaded for it and that the key wasn't deleted.";
+  if (step === "apps") {
+    return status === 403
+      ? "The service account signs in, but Google Play refused it. In the account's Google Cloud project, enable the Google Play Developer Reporting API, then invite the account in Play Console, Users and permissions."
+      : "Google Play didn't answer. Try again in a few minutes.";
+  }
+  return status === 403 || status === 401
+    ? "Saved. The service account can't read this bucket yet: in Play Console, Users and permissions, give it View app information and download bulk reports, and View financial data. Google can take up to a day to apply it."
+    : status === 404
+      ? "Saved, but Google found no bucket with this id. Copy it again from Play Console, Download reports, Copy Cloud Storage URI."
+      : "Saved, but the bucket couldn't be checked. The next sync tries again.";
+}
+
+export const setPlayAccess: SetPlayAccess<z.infer<typeof playSchema>, { connection: PublicConnection; packages: number; warning: string | null }> = async (
+  rawArgs,
+  context,
+) => {
+  const user = requireUser(context);
+  const args = ensureArgsSchemaOrThrowHttpError(playSchema, rawArgs);
+  const bucket = bucketOf(args.bucket);
+  if (!bucket) throw new HttpError(400, "The bucket id looks like pubsite_prod_1234567890123456789 (Play Console, Download reports, Copy Cloud Storage URI).");
+  const sa = parseServiceAccount(args.serviceAccount);
+  if (!sa) throw new HttpError(400, "This isn't a service account key file. In Google Cloud, IAM, Service accounts, open the account, Keys, Add key, JSON.");
+  const c = await context.entities.StoreConnection.findFirst({ where: { id: args.id, userId: user.id }, select: { id: true } });
+  if (!c) throw new HttpError(404, "No such connection.");
+  let keys: ReturnType<typeof serverKeys> = null;
+  try {
+    keys = serverKeys();
+  } catch {
+    keys = null;
+  }
+  if (!keys) throw new HttpError(503, "This install can't store keys: its admin must set a valid ENCRYPTION_KEY and restart.");
+
+  try {
+    await token(sa, "https://www.googleapis.com/auth/playdeveloperreporting");
+  } catch (e) {
+    throw new HttpError(400, googleMessage(e, "auth"));
+  }
+  let packages: string[] = [];
+  try {
+    packages = (await playPackages(sa)).packages;
+  } catch (e) {
+    throw new HttpError(400, googleMessage(e, "apps"));
+  }
+  let warning: string | null = null;
+  try {
+    const tok = await token(sa, "https://www.googleapis.com/auth/devstorage.read_only");
+    await getJson(`https://storage.googleapis.com/storage/v1/b/${bucket}/o?prefix=stats%2F&maxResults=1&fields=items(name)`, tok);
+  } catch (e) {
+    warning = googleMessage(e, "bucket");
+  }
+  if (!packages.length && !warning) warning = "Saved, but this service account sees no app on Google Play yet. Invite it in Play Console, Users and permissions.";
+
+  const connection = await context.entities.StoreConnection.update({
+    where: { id: c.id },
+    data: {
+      playSecret: encrypt(JSON.stringify(sa), keys.current, playSecretContext(c.id, user.id)),
+      playBucket: bucket,
+      status: "syncing",
+      lastError: null,
+    },
+    select: PUBLIC_FIELDS,
+  });
+  await syncAppStoreSales.submit({ connectionId: c.id });
+  return { connection, packages: packages.length, warning };
+};
+
+export const removePlayAccess: RemovePlayAccess<{ id: string }, PublicConnection> = async (rawArgs, context) => {
+  const user = requireUser(context);
+  const { id } = ensureArgsSchemaOrThrowHttpError(idSchema, rawArgs);
+  const c = await context.entities.StoreConnection.findFirst({ where: { id, userId: user.id }, select: { id: true } });
+  if (!c) throw new HttpError(404, "No such connection.");
+  // The Play files and kept reviews go with the account; the next sync rebuilds the figures without Play.
+  await context.entities.RawReport.deleteMany({ where: { connectionId: c.id, kind: { in: ["play", "play-reviews"] } } });
+  const connection = await context.entities.StoreConnection.update({
+    where: { id: c.id },
+    data: { playSecret: null, playBucket: null, status: "syncing", lastError: null },
+    select: PUBLIC_FIELDS,
+  });
+  await syncAppStoreSales.submit({ connectionId: c.id });
+  return connection;
 };
 
 export type DownloadsOutput = {

@@ -8,13 +8,15 @@ import {
   getDashboardAlerts,
   getDashboardFacts,
   getDownloads,
+  removePlayAccess,
+  setPlayAccess,
   syncConnection,
   testConnection,
 } from "./operations" with { type: "ref" };
 import { syncAppStoreSales } from "./syncJob" with { type: "ref" };
 
-// Store connections: the keys people add (App Store Connect first; RevenueCat and
-// Google Play next) and the background sync that turns them into figures.
+// Store connections: the keys people add (App Store Connect, with Google Play on top of it; RevenueCat
+// next) and the background sync that turns them into figures.
 export const connectorsSpec: Spec = [
   route("ConnectionsRoute", "/connections", page(ConnectionsPage, { authRequired: true })),
   query(getConnections, { entities: ["StoreConnection"] }),
@@ -24,6 +26,9 @@ export const connectorsSpec: Spec = [
   action(addAscConnection, { entities: ["StoreConnection"] }),
   action(testConnection, { entities: ["StoreConnection"] }),
   action(syncConnection, { entities: ["StoreConnection"] }),
+  action(setPlayAccess, { entities: ["StoreConnection"] }),
+  // RawReport too: the Play files and kept reviews are deleted with the account.
+  action(removePlayAccess, { entities: ["StoreConnection", "RawReport"] }),
   // SalesDay too, so the downloads on screen refresh once a key is removed.
   action(deleteConnection, { entities: ["StoreConnection", "SalesDay"] }),
   job(syncAppStoreSales, {

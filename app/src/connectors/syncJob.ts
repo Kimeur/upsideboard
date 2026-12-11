@@ -3,6 +3,8 @@ import { AscError } from "./asc/client";
 import { nextAlerts } from "./alerts";
 import { buildFacts, fetchAscRaw } from "./asc/report";
 import { BACKFILL_DAYS, clientFor, PROVIDER_ASC, reportDates } from "./ascService";
+import { decrypt, playSecretContext, serverKeys } from "./crypto";
+import { parseServiceAccount, playFacts } from "./play";
 
 type Args = { connectionId?: string };
 
@@ -59,8 +61,44 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
     const raw = await fetchAscRaw(io, { vendor: c.vendorNumber, days: FACTS_DAYS, createRequests: true });
     // The facts are a large plain-JSON object built by untyped ported code.
     const facts: any = buildFacts(raw, io.log);
+    const prev = await ConnectionFacts.findUnique({
+      where: { connectionId: c.id },
+      select: { generatedAt: true, data: true, alerts: true, weekly: true, alertState: true },
+    });
+
+    // Google Play, when this connection has it: a block of its own (facts.play), the App Store tables stay as they
+    // are. A Google failure never fails the sync: it keeps the last good block, marked stale.
+    if (c.playSecret && c.playBucket) {
+      let play: any = null;
+      try {
+        const keys = serverKeys();
+        const sa = keys && parseServiceAccount(decrypt(c.playSecret, keys.all, playSecretContext(c.id, c.userId)));
+        if (!sa) throw new Error("the saved service account can't be read");
+        const rates: Record<string, number> = (raw as any).rates || {};
+        const toEUR = (amount: number, cur: string) => {
+          const a = Number(amount) || 0;
+          return a && rates[cur] ? a / rates[cur] : 0;
+        };
+        play = await playFacts({ apps: facts.apps, from: facts.windowStart, toEUR, sa, bucket: c.playBucket, cache: io.cache, log: io.log });
+      } catch (e) {
+        io.log(`play: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      const broken = (p: any) => !p || ["apps", "stats", "sales"].some((k) => String(p.status?.[k] || "").startsWith("error"));
+      const last: any = (prev?.data as any)?.play ?? null;
+      if (broken(play) && last && !broken(last)) {
+        io.log("play: kept the last good figures");
+        play = { ...last, stale: true, staleSince: last.staleSince || prev?.generatedAt?.toISOString() || null };
+      }
+      facts.play = play;
+    }
+    // Google Play removed (maybe while this sync was reading it): its files and kept reviews go too.
+    const now = await StoreConnection.findFirst({ where: { id: c.id }, select: { playSecret: true } });
+    if (!now?.playSecret) {
+      delete facts.play;
+      await RawReport.deleteMany({ where: { connectionId: c.id, kind: { in: ["play", "play-reviews"] } } });
+    }
+
     // Alerts compare these facts with what was already reported (the first sync only records the baseline).
-    const prev = await ConnectionFacts.findUnique({ where: { connectionId: c.id }, select: { alerts: true, weekly: true, alertState: true } });
     // A bug in the alert rules must not cost the sync: the facts are saved and the previous alerts kept.
     let next: any = null;
     try {
