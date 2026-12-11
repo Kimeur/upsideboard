@@ -139,7 +139,8 @@ export const lookupKeyword: LookupKeyword<LookupArgs, any> = async (args, contex
       const r = await competition(t, country, await ourApps(context));
       await remember(context, t, country, r.top);
       // The full list stays on the server: the page reads the first ten, the counts and the account's own places.
-      return { ...r, list: undefined };
+      const { list: _list, ...rest } = r;
+      return rest;
     }
   } catch (e) {
     console.error(`keywords: ${what}: ${e instanceof Error ? e.message : String(e)}`);

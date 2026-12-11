@@ -80,10 +80,14 @@ const asc = {
     { id: '100', attributes: { name: 'Fish Tide: Jotly', bundleId: 'com.example.jotly', primaryLocale: 'en-US' } },
     { id: '200', attributes: { name: 'Draft', bundleId: 'com.example.draft', primaryLocale: 'en-US' } },
   ],
-  '/v1/apps/100/appInfos?fields[appInfos]=state,appStoreState&limit=10': [{ id: 'i1', attributes: { state: 'READY_FOR_DISTRIBUTION' } }],
+  '/v1/apps/100/appInfos?fields[appInfos]=state,appStoreState&limit=10': [{ id: 'i1', attributes: { state: 'READY_FOR_DISTRIBUTION' } }, { id: 'i0', attributes: { state: 'PREPARE_FOR_SUBMISSION' } }],
   '/v1/appInfos/i1/appInfoLocalizations?fields[appInfoLocalizations]=locale,name,subtitle&limit=200': [
     { attributes: { locale: 'en-US', name: 'Fish Tide: Jotly', subtitle: 'Tides' } },
     { attributes: { locale: 'fr-FR', name: 'Marées de pêche : Jotly', subtitle: '' } },
+  ],
+  '/v1/appInfos/i0/appInfoLocalizations?fields[appInfoLocalizations]=locale,name,subtitle&limit=200': [
+    { attributes: { locale: 'en-US', name: 'Fish Tide: Old Brand', subtitle: '' } },
+    { attributes: { locale: 'de-DE', name: 'Gezeiten: Old Brand', subtitle: '' } },
   ],
   '/v1/apps/100/appStoreVersions?filter[platform]=IOS&fields[appStoreVersions]=appStoreState,appVersionState&limit=10': [{ id: 'v1', attributes: { appVersionState: 'READY_FOR_DISTRIBUTION' } }],
   '/v1/appStoreVersions/v1/appStoreVersionLocalizations?fields[appStoreVersionLocalizations]=locale,keywords&limit=200': [{ attributes: { locale: 'en-US', keywords: 'fish,tide' } }],
@@ -95,16 +99,17 @@ const io = { all: async (p) => { if (!(p in asc)) throw new Error(`unexpected ${
 
 test('ranks: name terms of live apps per storefront, one check a day, resumes, listings kept', async () => {
   const { terms, liveApps, listings } = await namesFromStore(io);
-  assert.deepEqual(terms.map((t) => `${t.country} ${t.term} ${t.source}`).sort(), ['FR marées de pêche name', 'US fish tide name']);
+  // The upcoming names carry another brand: still split on their own brand, never the live one.
+  assert.deepEqual(terms.map((t) => `${t.country} ${t.term} ${t.source}`).sort(), ['DE gezeiten nextName', 'FR marées de pêche name', 'US fish tide name', 'US fish tide nextName']);
   assert.deepEqual([...liveApps], ['100']);
   assert.equal(listings['100'].find((x) => x.locale === 'en-US').keywords, 'fish,tide');
 
   const calls = [];
-  L._setFetch(fakeItunes({ 'fish tide': [app(7, 'Other'), app(100, 'Fish Tide: Jotly')], 'marées de pêche': [] }, calls));
+  L._setFetch(fakeItunes({ 'fish tide': [app(7, 'Other'), app(100, 'Fish Tide: Jotly')], 'marées de pêche': [], gezeiten: [] }, calls));
   let saved = null;
   const save = async (h) => { saved = JSON.parse(JSON.stringify(h)); };
   const r = await runRanks({ history: null, io, save, gap: 0 });
-  assert.equal(r.checked, 2);
+  assert.equal(r.checked, 3);
   assert.equal(r.done, true);
   const view = ranksView(saved);
   const us = view.rows.find((x) => x.country === 'US');
@@ -113,7 +118,7 @@ test('ranks: name terms of live apps per storefront, one check a day, resumes, l
   assert.ok(view.listings['100']);
   const again = await runRanks({ history: saved, io, save, gap: 0 });
   assert.equal(again.skipped, true, 'already done today');
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   // A pass cut short: the term already checked today is not checked again.
   const half = JSON.parse(JSON.stringify(saved)); half.done = false; delete half.series[Object.keys(half.series).find((k) => k.includes('|FR|'))];
   const resumed = await runRanks({ history: half, io, save, gap: 0 });

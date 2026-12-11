@@ -8,7 +8,7 @@
 // stopped: the list of terms is fixed for the day and each term is checked once a day.
 import { brandOf, DEPTH, nameTerms, search, storefrontOf } from "./lookup";
 
-export const MAX_TERMS = 150; // per account: 150 × 3 s = 7.5 min of iTunes calls a day at most
+export const MAX_TERMS = 300; // per account: 300 × 3 s = 15 min of iTunes calls a day at most
 const KEEP_DAYS = 400, TOP_DAYS = 90;
 const isLive = (info) => /READY_FOR_(DISTRIBUTION|SALE)/.test(info.attributes.state || info.attributes.appStoreState || "");
 const today = () => new Date().toISOString().slice(0, 10);
@@ -33,10 +33,11 @@ export async function namesFromStore(io, log = (_m) => {}) {
       for (const l of locs) list.push({ locale: l.attributes.locale, cc: storefrontOf(l.attributes.locale), primary: l.attributes.locale === a.attributes.primaryLocale, live, name: l.attributes.name || "", subtitle: l.attributes.subtitle || "", keywords: "" });
     }
     // The brand is what stays the same across this app's names; the rest of each name is its search term.
-    const brand = brandOf(list.map((x) => x.name));
+    // Live and upcoming names each have their own: a rename can change the brand too.
+    const brands = { true: brandOf(list.filter((x) => x.live).map((x) => x.name)), false: brandOf(list.filter((x) => !x.live).map((x) => x.name)) };
     if (appLive) for (const x of list) {
       if (!x.cc) continue;
-      for (const term of nameTerms(x.name, brand)) terms.push({ appId: String(a.id), app: brand || a.attributes.name, country: x.cc, term, source: x.live ? "name" : "nextName" });
+      for (const term of nameTerms(x.name, brands[x.live])) terms.push({ appId: String(a.id), app: brands.true || brands[x.live] || a.attributes.name, country: x.cc, term, source: x.live ? "name" : "nextName" });
     }
     // Keyword field per locale, from the version on sale and the one being prepared.
     try {
