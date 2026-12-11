@@ -6,7 +6,27 @@ import * as lookupModule from "./lookup";
 import * as ranksModule from "./ranks";
 
 // The ported modules are untyped JavaScript (// @ts-nocheck): TypeScript would type their parameters from the defaults.
-const { competition, EXPLORE_COUNTRIES, explore, hints, noteTop, topHistory } = lookupModule as any;
+const { Busy, competition, EXPLORE_COUNTRIES, explore, hints, noteTop, topHistory } = lookupModule as any;
+
+// A page lookup waits at most 15 s for its turn in the shared iTunes queue, and an account has at most 4 lookups
+// waiting at once, so one account cannot hold up everyone else (or the daily job) with a long line.
+const MAX_WAIT_MS = 15_000;
+const inFlight = new Map<string, number>();
+async function queued<T>(userId: string, fn: () => Promise<T>): Promise<T> {
+  const n = inFlight.get(userId) ?? 0;
+  if (n >= 4) throw new HttpError(429, "rate");
+  inFlight.set(userId, n + 1);
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof Busy) throw new HttpError(503, "busy");
+    throw e;
+  } finally {
+    const left = (inFlight.get(userId) ?? 1) - 1;
+    if (left > 0) inFlight.set(userId, left);
+    else inFlight.delete(userId);
+  }
+}
 const { ranksView, runRanks } = ranksModule as any;
 
 // The rank record of a connection and the first tens of the terms looked up by hand live in RawReport,
@@ -136,13 +156,13 @@ export const lookupKeyword: LookupKeyword<LookupArgs, any> = async (args, contex
   try {
     if (what === "hints") return await hints(t, country);
     if (what === "competition") {
-      const r = await competition(t, country, await ourApps(context));
+      const ids = await ourApps(context);
+      const r = await queued(context.user!.id, () => competition(t, country, ids, { maxWait: MAX_WAIT_MS }));
       await remember(context, t, country, r.top);
-      // The full list stays on the server: the page reads the first ten, the counts and the account's own places.
-      const { list: _list, ...rest } = r;
-      return rest;
+      return r;
     }
   } catch (e) {
+    if (e instanceof HttpError) throw e;
     console.error(`keywords: ${what}: ${e instanceof Error ? e.message : String(e)}`);
     throw new HttpError(502, "apple");
   }
@@ -157,7 +177,8 @@ export const exploreKeyword: ExploreKeyword<{ q?: string; country?: string }, an
   if (!EXPLORE_COUNTRIES.includes(country)) throw new HttpError(400, "country");
   if (t.length < 2 || t.length > 60) throw new HttpError(400, "term");
   if (!allowed(context.user!.id)) throw new HttpError(429, "rate");
-  const r: any = await explore(t, country, { ourIds: await ourApps(context) });
+  const ids = await ourApps(context);
+  const r: any = await queued(context.user!.id, () => explore(t, country, { ourIds: ids, maxWait: MAX_WAIT_MS }));
   if (r.competitionRaw) {
     await remember(context, t, country, r.competitionRaw.top);
     delete r.competitionRaw;

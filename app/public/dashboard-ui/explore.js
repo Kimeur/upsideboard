@@ -1,5 +1,5 @@
 // The Explorer view (#explore?q=…&c=US,GB): any keyword, no app chosen, compared across several storefronts.
-// For each country the server (/api/explore) answers popularity, App Store suggestions, the first apps and a verdict.
+// For each country the server (exploreKeyword) answers popularity, App Store suggestions, the first apps and a verdict.
 // Loaded before app.js; app.js hands over its helpers and the URL state through globalThis.ExploreView(ctx).
 (() => {
   'use strict';
@@ -32,7 +32,7 @@
 
     async function fetchOne(term, country) {
       try { return await window.__ub.explore({ q: term, country }); }
-      catch (e) { throw new Error(e?.statusCode === 429 ? 'Too many searches in one minute. Try again in a moment.' : 'Apple did not respond for this country. Try again.'); }
+      catch (e) { throw new Error(e?.statusCode === 429 ? 'Too many searches at once. Try again in a moment.' : e?.statusCode === 503 ? 'Many searches are waiting for Apple right now. Try again in a moment.' : 'Apple did not respond for this country. Try again.'); }
     }
     // One request per term and country for the life of the page; a failed one is forgotten so the next try asks again.
     function ask(term, country) {

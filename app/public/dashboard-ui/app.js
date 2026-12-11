@@ -1681,7 +1681,7 @@
   async function kwsFetch(what, params) {
     let j;
     try { j = await UB.kw(what, params); }
-    catch (e) { throw new Error(e?.statusCode === 429 ? 'Too many searches in one minute. Try again in a moment.' : 'Apple did not answer for this part. Try again.'); }
+    catch (e) { throw new Error(e?.statusCode === 429 ? 'Too many searches at once. Try again in a moment.' : e?.statusCode === 503 ? 'Many searches are waiting for Apple right now. Try again in a moment.' : 'Apple did not answer for this part. Try again.'); }
     if (j?.unavailable) throw new Error('Search popularity needs Apple Ads, which is not connected yet.');
     return j;
   }

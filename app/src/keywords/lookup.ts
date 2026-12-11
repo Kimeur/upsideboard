@@ -19,34 +19,43 @@ export const squash = (x) => String(x || "").toLowerCase().normalize("NFKD").rep
 // ---------- iTunes Search: one queue, one cache ----------
 let lastCall = 0;
 let fetchImpl = (url, init) => fetch(url, init);
-export function _setFetch(f) { fetchImpl = f; lastCall = 0; cache.clear(); }
+let pauseMs = 60_000; // how long everyone waits after Apple says "slow down"
+export function _setFetch(f, pause = 60_000) { fetchImpl = f; lastCall = 0; blockedUntil = 0; pauseMs = pause; cache.clear(); }
 const cache = new Map(); // key → { at, value }
 function remember(key, value) {
   cache.set(key, { at: Date.now(), value });
   if (cache.size > 600) for (const [k, v] of cache) if (Date.now() - v.at > HOUR) cache.delete(k);
   if (cache.size > 600) cache.delete(cache.keys().next().value);
 }
+let blockedUntil = 0; // set when Apple says "slow down": nobody calls before then
+export class Busy extends Error {}
 // Every caller waits its turn: the daily ranks job and people's searches share the same budget.
-async function turn(gap) {
-  const wait = lastCall + gap - Date.now();
-  lastCall = Math.max(Date.now(), lastCall + gap);
-  if (wait > 0) await sleep(wait);
+// maxWait: a page lookup gives up at once (Busy) rather than queue behind a long line; the daily job waits.
+async function turn(gap, maxWait) {
+  const start = Math.max(Date.now(), lastCall + gap, blockedUntil);
+  if (start - Date.now() > maxWait) throw new Busy("busy");
+  lastCall = start;
+  await sleep(start - Date.now());
+  // Apple may have said "slow down" while this caller was waiting: wait for the end of that pause too.
+  while (Date.now() < blockedUntil) await sleep(blockedUntil - Date.now());
 }
 
 // The first DEPTH results for a term, trimmed to the fields the dashboard reads. Cached an hour per country and term,
 // for everyone: the answer does not depend on who asks.
 export async function search(term, country, opts) {
   const gap = opts?.gap ?? ITUNES_GAP_MS;
+  const maxWait = opts?.maxWait ?? Infinity;
   const key = `s|${country}|${term}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < HOUR) return hit.value;
-  await turn(gap);
+  await turn(gap, maxWait);
   const url = `https://itunes.apple.com/search?${new URLSearchParams({ term, country, entity: "software", limit: String(DEPTH) })}`;
   let res = await fetchImpl(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
   if (res.status === 429 || res.status === 403) {
-    // Apple asks us to slow down: everyone waits a minute, then one more try.
-    lastCall = Date.now() + 60_000;
-    await sleep(60_000);
+    // Apple asks us to slow down: everyone waits a minute (callers already in line too), then one more try.
+    blockedUntil = Date.now() + pauseMs;
+    lastCall = Math.max(lastCall, blockedUntil);
+    await sleep(pauseMs);
     res = await fetchImpl(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
   }
   if (!res.ok) throw new Error(`itunes ${res.status}`);
@@ -187,10 +196,11 @@ export function exploreSummary(comp) {
 // Parts that fail come back empty with an error flag instead of failing the whole answer.
 export async function explore(term, country, opts) {
   const ourIds = opts?.ourIds || [];
-  const [h, c] = await Promise.allSettled([hints(term, country), competition(term, country, ourIds)]);
+  const [h, c] = await Promise.allSettled([hints(term, country), competition(term, country, ourIds, { maxWait: opts?.maxWait })]);
   const out = { term, country, popularity: { value: null, source: null, unavailable: true }, related: [] };
   out.hints = h.status === "fulfilled" ? { rows: h.value.rows.filter((t) => t.toLowerCase() !== term), supported: h.value.supported !== false } : { rows: [], supported: true, error: true };
   if (c.status === "fulfilled") { out.competition = exploreSummary(c.value); out.competitionRaw = c.value; }
+  else if (c.reason instanceof Busy) throw c.reason;
   else { out.competition = null; out.competitionError = true; }
   return out;
 }
@@ -260,9 +270,10 @@ export function topHistory(term, country, tracked, explored) {
 // ---------- names → tracked terms ----------
 // "Term: Brand", "Term - Brand", "Brand : Term" → the parts that are not the brand, lower-cased.
 const parts = (name) => String(name || "").split(/\s*[:：]\s*|\s+[-–—]\s+/u).map((p) => p.trim()).filter(Boolean);
+// Only a part that is the brand itself goes: "Running Log: Run" keeps "running log".
 export function nameTerms(name, brand) {
   const b = squash(brand);
-  return parts(name).filter((p) => { const s = squash(p); return s && !(b && (b.includes(s) || s.includes(b))); }).map((p) => p.toLowerCase());
+  return parts(name).filter((p) => { const s = squash(p); return s && s !== b; }).map((p) => p.toLowerCase());
 }
 // The brand of an app, from its names in every locale: the part that comes back most often across locales.
 // With a tie (one locale, or every locale translated), the last part: names put the search term first and the brand last.

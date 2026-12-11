@@ -71,7 +71,8 @@ export async function runRanks({ history, io, save, log = (_m) => {}, force = fa
   // The list of terms is built once a day, then kept so a run that was cut short resumes on the same list.
   if (history.day !== day || !history.tracked || force) {
     let names = [], liveApps = null, listings = null;
-    try { ({ terms: names, liveApps, listings } = await namesFromStore(io, log)); } catch (e) { log(`store names: ${e.message}`); }
+    let ascFailed = false;
+    try { ({ terms: names, liveApps, listings } = await namesFromStore(io, log)); } catch (e) { ascFailed = true; log(`store names: ${e.message}`); }
     if (listings && Object.keys(listings).length) history.listings = listings;
     // App Store Connect did not answer: yesterday's name terms are reused.
     if (!liveApps && history.tracked) names = history.tracked.filter((t) => t.source === "name" || t.source === "nextName");
@@ -86,11 +87,13 @@ export async function runRanks({ history, io, save, log = (_m) => {}, force = fa
     if (list.length > maxTerms) log(`${list.length} terms, only the first ${maxTerms} are checked`);
     history.tracked = list.slice(0, maxTerms);
     history.day = day; history.done = false;
+    // App Store Connect did not answer and there was no list to reuse: try again at the next pass.
+    if (ascFailed && !history.tracked.length) history.tracked = null;
     for (const s of Object.values(history.series)) s.tracked = false;
   }
 
-  let checked = 0, errors = 0, streak = 0;
-  for (const t of history.tracked) {
+  let checked = 0, errors = history.tracked ? 0 : 1, streak = 0;
+  for (const t of history.tracked || []) {
     // Several failures in a row mean iTunes is blocking us: stop, and let the next pass pick up what is missing.
     if (streak >= 5) { errors++; log("5 failures in a row, stopping until the next pass"); break; }
     const s = (history.series[keyOf(t)] ??= { appId: t.appId, app: t.app, country: t.country, term: t.term, source: t.source, ranks: {} });

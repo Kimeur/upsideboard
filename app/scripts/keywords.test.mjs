@@ -124,3 +124,27 @@ test('ranks: name terms of live apps per storefront, one check a day, resumes, l
   const resumed = await runRanks({ history: half, io, save, gap: 0 });
   assert.equal(resumed.checked, 1);
 });
+
+test('the shared iTunes queue: page lookups give up instead of waiting long, and a "slow down" pauses everyone in line', async () => {
+  let n = 0, firstAt = 0, after = [];
+  L._setFetch(async (url) => {
+    n++;
+    if (n === 1) { firstAt = Date.now(); return new Response('', { status: 429 }); }
+    after.push(Date.now() - firstAt);
+    return new Response(JSON.stringify({ results: [] }), { status: 200 });
+  }, 600);
+  // Ten callers line up 50 ms apart; a page lookup that would wait more than 200 ms is refused.
+  const queued = Array.from({ length: 3 }, (_, i) => L.search(`t${i}`, 'US', { gap: 50 }));
+  await assert.rejects(L.search('late', 'US', { gap: 50, maxWait: 10 }), (e) => e instanceof L.Busy);
+  // The first answer is a 429: nobody else reaches Apple during the minute that follows.
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(n, 1, 'callers already in line waited for the pause');
+  await Promise.all(queued);
+  assert.ok(after.every((ms) => ms >= 600), 'nobody called Apple before the pause ended');
+});
+
+test('a brand inside a word does not remove the term', () => {
+  assert.deepEqual(L.nameTerms('Running Log: Run', 'Run'), ['running log']);
+  assert.deepEqual(L.nameTerms('Tides: Tides Pro', 'Tides Pro'), ['tides']);
+  assert.deepEqual(L.nameTerms('Go Tracker: Go', L.brandOf(['Go Tracker: Go'])), ['go tracker']);
+});
