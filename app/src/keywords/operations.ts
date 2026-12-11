@@ -2,8 +2,12 @@ import { HttpError } from "wasp/server";
 import { trackRankings as rankJob, type TrackRankings } from "wasp/server/jobs";
 import type { ExploreKeyword, GetRankings, LookupKeyword } from "wasp/server/operations";
 import { clientFor, PROVIDER_ASC } from "../connectors/ascService";
-import { competition, EXPLORE_COUNTRIES, explore, hints, noteTop, topHistory } from "./lookup";
-import { ranksView, runRanks } from "./ranks";
+import * as lookupModule from "./lookup";
+import * as ranksModule from "./ranks";
+
+// The ported modules are untyped JavaScript (// @ts-nocheck): TypeScript would type their parameters from the defaults.
+const { competition, EXPLORE_COUNTRIES, explore, hints, noteTop, topHistory } = lookupModule as any;
+const { ranksView, runRanks } = ranksModule as any;
 
 // The rank record of a connection and the first tens of the terms looked up by hand live in RawReport,
 // kind "ranks", so they go with the connection.
