@@ -18,6 +18,7 @@ model User {
   isAdmin  Boolean @default(false)
 
   connections StoreConnection[]
+  liveHook    LiveHook?
 }
 
 // A store key someone connected (App Store Connect for now; RevenueCat and Google Play
@@ -92,4 +93,42 @@ model SalesDay {
 
   @@unique([connectionId, date, appleId])
   @@index([connectionId, date])
+}
+
+// The person's RevenueCat webhook: RevenueCat posts every purchase, trial, renewal, cancellation and refund to
+// /hooks/revenuecat/<id> with the Authorization header set in its dashboard. Only a SHA-256 of that secret is kept;
+// it is shown once, when made.
+model LiveHook {
+  id          String      @id @default(uuid())
+  createdAt   DateTime    @default(now())
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String      @unique
+  secretHash  String
+  lastEventAt DateTime?
+  events      LiveEvent[]
+}
+
+// One RevenueCat event, trimmed for privacy: no user ids and no subscriber attributes (they can hold emails).
+// Kept 90 days; the dashboard shows the last 30.
+model LiveEvent {
+  hook              LiveHook @relation(fields: [hookId], references: [id], onDelete: Cascade)
+  hookId            String
+  eventId           String
+  type              String
+  periodType        String?
+  productId         String?
+  store             String?
+  environment       String?
+  country           String?
+  currency          String?
+  priceLocal        Float?
+  priceUsd          Float?
+  taxPct            Float?
+  commissionPct     Float?
+  isTrialConversion Boolean?
+  eventAt           DateTime
+  receivedAt        DateTime @default(now())
+
+  @@id([hookId, eventId])
+  @@index([hookId, eventAt])
 }

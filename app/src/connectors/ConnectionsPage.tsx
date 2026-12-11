@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from "react";
 import {
   addAscConnection,
+  createLiveHook,
+  deleteLiveHook,
+  getLiveHook,
   deleteConnection,
   getConnections,
   getDownloads,
@@ -10,6 +13,7 @@ import {
   testConnection,
   useQuery,
 } from "wasp/client/operations";
+import { config } from "wasp/client";
 import { Seo } from "../site/Seo";
 import { SELF_HOSTED } from "../site/edition";
 import type { PublicConnection } from "./operations";
@@ -284,6 +288,77 @@ function AddAscForm({ canSave }: { canSave: boolean }) {
   );
 }
 
+const RC_WEBHOOKS_URL = "https://app.revenuecat.com/";
+
+// RevenueCat: one webhook per account. Its secret is shown once, right after it is made.
+function RevenueCatHook() {
+  const hook = useQuery(getLiveHook);
+  const [made, setMade] = useState<{ id: string; secret: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const urlOf = (id: string) => `${config.apiUrl.replace(/\/$/, "")}/hooks/revenuecat/${id}`;
+  const run = (fn: () => Promise<void>) => async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(errMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const make = run(async () => setMade(await createLiveHook()));
+  const remove = run(async () => {
+    if (!window.confirm("Remove the RevenueCat webhook? RevenueCat's calls will be refused and the events received are deleted from this server.")) return;
+    await deleteLiveHook();
+    setMade(null);
+  });
+  const h = hook.data;
+  return (
+    <section aria-labelledby="rc-h">
+      <h2 id="rc-h" className="hd">RevenueCat (live purchases)</h2>
+      <p>RevenueCat can tell Upsideboard about every trial, purchase, renewal, cancellation and refund as it happens. They show in the dashboard's Live view within 20 seconds.</p>
+      {made && (
+        <div className="conn-add">
+          <ol className="steps">
+            <li>In <a href={RC_WEBHOOKS_URL} target="_blank" rel="noreferrer">RevenueCat</a>, open your project, then Integrations, Webhooks, and add a new webhook.</li>
+            <li>Paste the URL and the Authorization header value shown here. Send events for production (sandbox purchases are not shown), all apps, all event types.</li>
+            <li>Click Send test event: this page then shows when it arrived.</li>
+          </ol>
+          <div className="form conn-form">
+            <label className="fld">
+              Webhook URL
+              <input readOnly value={urlOf(made.id)} onFocus={(e) => e.currentTarget.select()} spellCheck={false} />
+            </label>
+            <label className="fld">
+              Authorization header value
+              <input readOnly value={made.secret} onFocus={(e) => e.currentTarget.select()} spellCheck={false} />
+            </label>
+            <p className="fine">Copy the Authorization value now: it is shown this once. If you lose it, make a new one below.</p>
+          </div>
+        </div>
+      )}
+      {h && !made && (
+        <p className="msg">
+          Webhook URL <code>{urlOf(h.id)}</code>. {h.lastEventAt ? `Last event received ${fmtDate(h.lastEventAt)}.` : "No event received yet: send a test event from RevenueCat."}
+        </p>
+      )}
+      {error && <p className="msg err" role="alert">{error}</p>}
+      <div className="conn-a">
+        {!h && !made ? (
+          <button type="button" className="btn" disabled={busy} onClick={make}>Make the webhook</button>
+        ) : (
+          <>
+            {h && !made && <button type="button" className="btn gh sm" disabled={busy} onClick={make}>New Authorization value</button>}
+            <button type="button" className="btn gh sm" disabled={busy} onClick={remove}>Remove</button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function ConnectionsPage() {
   const syncing = (data?: { connections: PublicConnection[] }) => data?.connections.some((c) => c.status === "syncing");
   // Poll while a sync runs. react-query passes the data (v4) or the query (v5): accept both.
@@ -351,6 +426,8 @@ export function ConnectionsPage() {
         )}
         <AddAscForm canSave={conns.data?.canSave ?? false} />
       </section>
+      {/* Also without a key, so a webhook made earlier can still be seen and removed. */}
+      {conns.data && <RevenueCatHook />}
       <p className="msg"><a href="/account">Your account</a></p>
     </main>
   );
