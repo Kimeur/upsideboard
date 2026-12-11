@@ -141,6 +141,8 @@ test('the shared iTunes queue: page lookups give up instead of waiting long, and
   assert.equal(n, 1, 'callers already in line waited for the pause');
   await Promise.all(queued);
   assert.ok(after.every((ms) => ms >= 600), 'nobody called Apple before the pause ended');
+  const sorted = [...after].sort((a, b) => a - b);
+  assert.ok(sorted.slice(1).every((ms, i) => ms - sorted[i] >= 40), 'after the pause, calls are spaced again');
 });
 
 test('a brand inside a word does not remove the term', () => {

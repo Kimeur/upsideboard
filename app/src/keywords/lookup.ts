@@ -36,8 +36,14 @@ async function turn(gap, maxWait) {
   if (start - Date.now() > maxWait) throw new Busy("busy");
   lastCall = start;
   await sleep(start - Date.now());
-  // Apple may have said "slow down" while this caller was waiting: wait for the end of that pause too.
-  while (Date.now() < blockedUntil) await sleep(blockedUntil - Date.now());
+  // Apple may have said "slow down" while this caller was waiting: wait for the end of that pause, then take a
+  // fresh turn, so the callers who were in line do not all reach Apple in the same instant.
+  while (Date.now() < blockedUntil) {
+    await sleep(blockedUntil - Date.now());
+    const next = Math.max(Date.now(), lastCall + gap);
+    lastCall = next;
+    await sleep(next - Date.now());
+  }
 }
 
 // The first DEPTH results for a term, trimmed to the fields the dashboard reads. Cached an hour per country and term,
