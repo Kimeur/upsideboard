@@ -1,6 +1,7 @@
 import { syncAppStoreSales as syncJob, type SyncAppStoreSales } from "wasp/server/jobs";
 import { AscError } from "./asc/client";
 import { nextAlerts } from "./alerts";
+import { notify } from "./notify";
 import { buildFacts, fetchAscRaw } from "./asc/report";
 import { BACKFILL_DAYS, clientFor, PROVIDER_ASC, reportDates } from "./ascService";
 import { decrypt, playSecretContext, serverKeys } from "./crypto";
@@ -16,14 +17,16 @@ const FACTS_DAYS = 185;
 // up the others. A connection's job downloads what is new since last time (older days are kept in RawReport),
 // rebuilds its dashboard figures and the downloads shown on the Connections page.
 export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, context) => {
-  const { StoreConnection, RawReport, ConnectionFacts, SalesDay } = context.entities;
+  const { StoreConnection, RawReport, ConnectionFacts, SalesDay, User } = context.entities;
 
   if (!args?.connectionId) {
     const all = await StoreConnection.findMany({
       where: { provider: PROVIDER_ASC, status: { not: "broken" } },
       select: { id: true },
     });
-    for (const c of all) await syncJob.submit({ connectionId: c.id });
+    // One job per connection at a time (pg-boss singletonKey): two passes reading the same alert state at once would
+    // record and email the same alerts twice. A click on "sync" while one runs is folded into it.
+    for (const c of all) await syncJob.submit({ connectionId: c.id }, { singletonKey: c.id });
     return;
   }
 
@@ -122,6 +125,11 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
       create: { connectionId: c.id, ...row },
       update: row,
     });
+    if (next) {
+      const user = await User.findUnique({ where: { id: c.userId }, select: { email: true, alertEmails: true } });
+      const sent = await notify({ user, label: c.label, fresh: next.fresh, week: next.week, firstPass: !prev }, io.log);
+      if (sent.length) io.log(`emailed: ${sent.join(", ")}`);
+    }
 
     // The Connections page's downloads: the same first-time downloads as the dashboard (Analytics where it covers
     // the day, the sales reports otherwise), for the last BACKFILL_DAYS days.

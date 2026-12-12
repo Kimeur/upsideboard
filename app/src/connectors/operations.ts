@@ -151,7 +151,7 @@ export const addAscConnection: AddAscConnection<z.infer<typeof addAscSchema>, Pu
     },
     select: PUBLIC_FIELDS,
   });
-  await syncAppStoreSales.submit({ connectionId: id });
+  await syncAppStoreSales.submit({ connectionId: id }, { singletonKey: id });
   return created;
 };
 
@@ -184,7 +184,7 @@ export const syncConnection: SyncConnection<{ id: string }, void> = async (rawAr
   const c = await context.entities.StoreConnection.findFirst({ where: { id, userId: user.id }, select: { id: true } });
   if (!c) throw new HttpError(404, "No such connection.");
   await context.entities.StoreConnection.update({ where: { id: c.id }, data: { status: "syncing", lastError: null } });
-  await syncAppStoreSales.submit({ connectionId: c.id });
+  await syncAppStoreSales.submit({ connectionId: c.id }, { singletonKey: c.id });
 };
 
 export const deleteConnection: DeleteConnection<{ id: string }, void> = async (rawArgs, context) => {
@@ -268,7 +268,7 @@ export const setPlayAccess: SetPlayAccess<z.infer<typeof playSchema>, { connecti
     },
     select: PUBLIC_FIELDS,
   });
-  await syncAppStoreSales.submit({ connectionId: c.id });
+  await syncAppStoreSales.submit({ connectionId: c.id }, { singletonKey: c.id });
   return { connection, packages: packages.length, warning };
 };
 
@@ -284,7 +284,7 @@ export const removePlayAccess: RemovePlayAccess<{ id: string }, PublicConnection
     data: { playSecret: null, playBucket: null, status: "syncing", lastError: null },
     select: PUBLIC_FIELDS,
   });
-  await syncAppStoreSales.submit({ connectionId: c.id });
+  await syncAppStoreSales.submit({ connectionId: c.id }, { singletonKey: c.id });
   return connection;
 };
 

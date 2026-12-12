@@ -2,6 +2,7 @@ import { type User } from "wasp/entities";
 import { HttpError, prisma } from "wasp/server";
 import {
   type GetPaginatedUsers,
+  type SetAlertEmails,
   type UpdateIsUserAdminById,
 } from "wasp/server/operations";
 import * as z from "zod";
@@ -75,4 +76,11 @@ export const getPaginatedUsers: GetPaginatedUsers<
     context.entities.User.count({ where }),
   ]);
   return { users, totalPages: Math.max(1, Math.ceil(total / pageSize)) };
+};
+
+// The account's own switch for alert and weekly summary emails.
+export const setAlertEmails: SetAlertEmails<{ on: boolean }, { alertEmails: boolean }> = async (rawArgs, context) => {
+  if (!context.user) throw new HttpError(401, "Log in first.");
+  const { on } = ensureArgsSchemaOrThrowHttpError(z.object({ on: z.boolean() }), rawArgs);
+  return context.entities.User.update({ where: { id: context.user.id }, data: { alertEmails: on }, select: { alertEmails: true } });
 };

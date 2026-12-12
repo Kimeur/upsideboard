@@ -269,3 +269,32 @@ test('nextAlerts: first sync is the baseline, a later change is logged once, wee
   assert.deepEqual(three.fresh, []);
   assert.equal(three.alerts.length, 1);
 });
+
+test('emails: none on the first pass or when switched off; serious alerts first, info left out, links at the bottom', async () => {
+  const { mailsFor, formatMessage, weeklyMessage } = await import('../src/connectors/alerts.ts');
+  const a = (level, title) => ({ level, title, text: `${title} text` });
+  const fresh = [a('info', 'New ratings'), a('good', 'Downloads up'), a('high', 'Rating dropped <b>')];
+  const user = { email: 'e2e@example.com', alertEmails: true };
+  const week = { start: '2026-11-30', end: '2026-12-06', text: 'Week of …\nDownloads: 10' };
+  assert.equal(formatMessage([a('info', 'x')]), null);
+  assert.match(formatMessage(fresh).text, /^2 App Store alerts\n\n- Rating dropped <b>\. .*\n- Downloads up/);
+  assert.equal(weeklyMessage(week).subject, 'Your week, November 30 to December 6, 2026');
+  assert.deepEqual(mailsFor({ user, label: 'Main', fresh, week, firstPass: true, base: 'https://x.test' }), []);
+  assert.deepEqual(mailsFor({ user: { ...user, alertEmails: false }, label: 'Main', fresh, week, firstPass: false, base: 'https://x.test' }), []);
+  assert.deepEqual(mailsFor({ user: { email: null, alertEmails: true }, label: 'Main', fresh, week, firstPass: false, base: 'https://x.test' }), []);
+  const mails = mailsFor({ user, label: 'Main', fresh, week, firstPass: false, base: 'https://x.test/' });
+  assert.deepEqual(mails.map((m) => [m.kind, m.to, m.subject]), [['alerts', user.email, '2 App Store alerts (Main)'], ['weekly', user.email, 'Your week, November 30 to December 6, 2026 (Main)']]);
+  assert.match(mails[0].text, /Stop these emails: https:\/\/x\.test\/account$/);
+  assert.ok(mails[0].html.includes('Rating dropped &lt;b&gt;') && !mails[0].html.includes('<b>'));
+  assert.deepEqual(mailsFor({ user, label: 'Main', fresh: [a('info', 'x')], week: null, firstPass: false, base: 'https://x.test' }), []);
+});
+
+test('nextAlerts says which week is new, once', async () => {
+  const { nextAlerts } = await import('../src/connectors/alerts.ts');
+  const facts = { apps: [{ id: '1', name: 'A' }], currency: 'EUR', daily: { cols: ['date', 'app', 'downloads'], rows: [['2026-12-01', '1', 5]] }, latestSalesDate: '2026-12-08' };
+  const now = new Date('2026-12-09T08:00:00Z');
+  const first = nextAlerts({ facts, prev: null, now });
+  assert.equal(first.week?.start, '2026-11-30');
+  const again = nextAlerts({ facts, prev: { alerts: first.alerts, weekly: first.weekly, state: first.state }, now });
+  assert.equal(again.week, null);
+});

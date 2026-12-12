@@ -26,7 +26,10 @@ export const RULES = {
   maxWeeks: 12,
   weeklyRankMoves: 8,
   seenKeepDays: 400, // seen keys older than this are forgotten
+  messageMaxItems: 25, // alerts listed in one message
 };
+// Levels worth a message; "info" alerts stay on the dashboard.
+const SENT_LEVELS = new Set(["high", "medium", "good"]);
 const LEVEL_ORDER = { high: 0, medium: 1, good: 2, info: 3 };
 const WEEK_METRICS = ["downloads", "revenue", "trials", "conversions", "impressions", "sessions"];
 
@@ -323,5 +326,46 @@ export function nextAlerts({ facts, ranks = null, prev, now }) {
   const log = [...alerts, ...(Array.isArray(prev?.alerts) ? prev.alerts : [])].slice(0, RULES.maxAlerts);
   const weeks = Array.isArray(prev?.weekly) ? prev.weekly : [];
   const week = buildWeekly({ facts, ranks, alertsLog: log, today, existing: weeks, now: at });
-  return { fresh: alerts, alerts: log, weekly: (week ? [week, ...weeks] : weeks).slice(0, RULES.maxWeeks), state };
+  return { fresh: alerts, week, alerts: log, weekly: (week ? [week, ...weeks] : weeks).slice(0, RULES.maxWeeks), state };
+}
+
+// ---- Messages ----
+export const deliverable = (alerts) => (Array.isArray(alerts) ? alerts : []).filter((a) => SENT_LEVELS.has(a.level));
+
+// One message for the new alerts of a pass, most serious first. null: nothing worth sending.
+export function formatMessage(alerts) {
+  const list = deliverable(alerts).sort((x, y) => (LEVEL_ORDER[x.level] ?? 9) - (LEVEL_ORDER[y.level] ?? 9));
+  if (!list.length) return null;
+  if (list.length === 1) return { subject: list[0].title, text: `${list[0].title}\n${list[0].text}` };
+  const subject = `${list.length} App Store alerts`;
+  const shown = list.slice(0, RULES.messageMaxItems);
+  const lines = shown.map((a) => `- ${a.title}. ${a.text}`);
+  if (list.length > shown.length) lines.push(`… and ${list.length - shown.length} more on the dashboard.`);
+  return { subject, text: `${subject}\n\n${lines.join("\n")}` };
+}
+
+export function weeklyMessage(week) {
+  if (!week?.text) return null;
+  return { subject: `Your week, ${enDay(week.start)} to ${enDay(week.end, true)}`, text: week.text };
+}
+
+// The emails one pass sends: none on the first pass (it only records where things stand), none when the account has
+// no email or switched them off. `base` is the site address, for the links at the bottom.
+export function mailsFor({ user, label, fresh, week, firstPass, base }) {
+  if (firstPass || !user?.email || !user.alertEmails) return [];
+  const site = String(base || "").replace(/\/+$/, "");
+  const esc = (t) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const out = [];
+  for (const [kind, m] of [["alerts", formatMessage(fresh)], ["weekly", weeklyMessage(week)]]) {
+    if (!m) continue;
+    const paras = m.text.split("\n").filter(Boolean).map((l) => `<p style="margin:0 0 6px">${esc(l)}</p>`).join("");
+    out.push({
+      kind,
+      to: user.email,
+      subject: `${m.subject} (${label})`.slice(0, 180),
+      text: `${m.text}\n\nDashboard: ${site}/dashboard\nStop these emails: ${site}/account`,
+      html: `<div style="font:15px/1.5 system-ui,sans-serif">${paras}<p style="margin:16px 0 0;font-size:13px"><a href="${esc(site)}/dashboard">Open the dashboard</a> · <a href="${esc(site)}/account">Stop these emails</a></p></div>`,
+    });
+  }
+  return out;
 }
