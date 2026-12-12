@@ -147,11 +147,13 @@ export function nicheOf(app, maxMarkets = 8) {
 
 // A popular search is about the app when one of its words is a word of the app's listing (or, for a script we cannot
 // split into words, when it holds one). Plurals and simple endings count ("recipe" matches "recipes").
+// Filler words and Latin words of one or two letters never make a match ("ai" is not "ais").
 const stem = (w) => w.replace(/(ies|es|s)$/, "");
+const weak = (w) => stop.has(w) || stop.has(w.replace(/'s$|'$/g, "")) || (/^[\p{Script=Latin}\p{N}']+$/u.test(w) && w.length < 3);
 export function matches(term, vocab) {
-  const ws = wordsOf(term);
-  const stems = new Set([...vocab].map(stem));
-  if (ws.some((w) => vocab.has(w) || stems.has(stem(w)))) return true;
+  const ws = wordsOf(term).filter((w) => !weak(w));
+  const stems = new Set([...vocab].map(stem).filter((s) => s.length >= 3));
+  if (ws.some((w) => vocab.has(w) || (stem(w).length >= 3 && stems.has(stem(w))))) return true;
   return [...vocab].some((v) => !/^[\p{Script=Latin}\p{N}']+$/u.test(v) && v.length > 1 && plain(term).includes(v));
 }
 // The first word of the term that is neither in the app's listing nor a filler word: most of the time another brand,

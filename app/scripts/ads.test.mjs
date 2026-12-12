@@ -77,6 +77,7 @@ test('niche: genres from the categories, markets where the listing is live, word
   assert.ok(P.matches('tide chart', n.vocab));
   assert.ok(P.matches('surfing tides', n.vocab), 'plural of a listing word');
   assert.ok(!P.matches('weather radar', n.vocab));
+  assert.ok(!P.matches('meta ai', new Set(['ais', 'tide'])), 'a filler word never matches through a stem');
   assert.equal(P.unknownWord('tide chart boston', n.vocab), 'boston');
   assert.equal(P.unknownWord('tide charts for fishing', n.vocab), null);
   assert.deepEqual(P.nicheOf({ categories: [], listing: [] }), { genres: [], markets: [], vocab: new Set() });
