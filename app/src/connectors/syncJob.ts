@@ -24,7 +24,9 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
       where: { provider: PROVIDER_ASC, status: { not: "broken" } },
       select: { id: true },
     });
-    for (const c of all) await syncJob.submit({ connectionId: c.id });
+    // One job per connection at a time (pg-boss singletonKey): two passes reading the same alert state at once would
+    // record and email the same alerts twice. A click on "sync" while one runs is folded into it.
+    for (const c of all) await syncJob.submit({ connectionId: c.id }, { singletonKey: c.id });
     return;
   }
 
