@@ -1552,7 +1552,7 @@
       { key: 'popularity', label: 'Popularity /100', num: true, cell: (x) => popCell(x.popularity) },
       { key: 'startsWith', label: 'Names taken', num: true, fmt: (v) => nf.format(v) },
       { key: 'top1Ratings', label: 'Ratings of #1', num: true, cell: (x) => el('span', {}, x.top1Ratings == null ? '—' : nf.format(x.top1Ratings), x.top1Name ? [el('br'), el('span', { class: 'sub kw-top1', title: x.top1Name, text: x.top1Name })] : null), text: (x) => x.top1Name || '' },
-      { key: 'rankSort', label: 'Your rank', num: true, cell: (x) => el('span', { class: x.ourRank == null ? 'rk-pos out' : 'rk-pos', text: x.ourRank == null ? 'not in top 25' : `#${x.ourRank}` }), cls: (x) => (x.ourRank != null && x.ourRank <= 10 ? 'rate ok' : '') },
+      { key: 'rankSort', label: 'Your rank', num: true, cell: (x) => el('span', { class: x.ourRank == null ? 'rk-pos out' : 'rk-pos', text: x.ourRank == null ? 'not in top 200' : `#${x.ourRank}` }), cls: (x) => (x.ourRank != null && x.ourRank <= 10 ? 'rate ok' : '') },
       { key: 'verdict', label: 'Verdict', cell: (x) => verdictTag(x.verdict, x.unknown) },
       { key: 'live', label: 'Live', cell: (x) => { const b = el('button', { type: 'button', class: 'btn kw-act', text: 'Explore', 'aria-label': `Explore "${x.term}", ${regionName(x.country)}` }); b.addEventListener('click', () => kwsOpen(x.term, x.country, String(x.appId))); return b; } },
     ], inCountry.filter(test(kwVerdict)).map((x) => ({ ...x, countryName: regionName(x.country), rankSort: x.ourRank ?? 999 })), { defaultSort: { key: 'popularity', dir: -1 }, limit: 300, pageSize: 10, search: true, empty: ['No terms for this filter', 'Try another verdict, country or app. Only the 500 most frequent searches in each category are known.'] });
