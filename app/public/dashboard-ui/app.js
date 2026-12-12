@@ -495,7 +495,7 @@
     return out;
   }
   const onPlay = (id) => Object.values(F.play?.apps || {}).includes(String(id));
-  // What waits on someone: the hand-kept list (seed/todo.json) and what the data says by itself.
+  // What waits on someone: the hand-kept list (F.todo, empty unless an install fills it) and what the data says by itself.
   function todoItems() {
     const today = localDay(Date.now());
     const out = (F.todo || []).map((x) => ({ who: x.who === 'toi' ? 'toi' : 'moi', app: x.app, text: x.text }));
@@ -521,14 +521,29 @@
       x.date ? el('span', { class: `who ${x.who}`, text: WHO[x.who] || x.who }) : null)) : [el('li', { class: 'empty-row' }, el('span', { class: 'hint', text: empty }))]));
   }
 
+  // Dates the store data sets by itself: when an event shows on the App Store (a draft must be approved before then) and
+  // when a product page test ends. They join the hand-kept list (F.calendar), which a self-hosted install may fill.
+  function storeDeadlines() {
+    const out = [];
+    for (const a of F.apps) {
+      for (const e of F.store?.[a.id]?.events || []) {
+        if (!e.publishStart || ['ARCHIVED', 'PAST'].includes(e.state)) continue;
+        const draft = ['DRAFT', 'READY_FOR_REVIEW', 'REJECTED'].includes(e.state);
+        out.push({ app: a.id, date: e.publishStart.slice(0, 10), who: draft ? 'toi' : 'apple', text: draft ? `Event "${e.name}" shows on the store: submit it before.` : `Event "${e.name}" shows on the store.` });
+      }
+      for (const t of F.store?.[a.id]?.tests || []) if (t.end && ['ACCEPTED', 'APPROVED'].includes(t.state)) out.push({ app: a.id, date: t.end.slice(0, 10), who: 'toi', text: `Product page test "${t.name}" ends: pick the winner.` });
+    }
+    return out;
+  }
   function calendar() {
     const today = localDay(Date.now()), start = addDays(today, -1), days = 42, end = addDays(start, days - 1);
+    const dated = [...(F.calendar || []), ...storeDeadlines()];
     const x = (d) => Math.max(0, Math.min(100, (Date.parse(`${d}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / (days * 864e5) * 100));
     const lanes = [];
     for (const a of F.apps) {
       const bars = (F.store?.[a.id]?.events || []).filter((e) => e.start && e.end && !['ARCHIVED', 'REJECTED'].includes(e.state) && (e.end || '').slice(0, 10) >= start && (e.start || '').slice(0, 10) <= end)
         .map((e) => ({ from: e.start.slice(0, 10), to: e.end.slice(0, 10), label: e.name, draft: e.state === 'DRAFT' }));
-      const pins = (F.calendar || []).filter((c) => String(c.app) === String(a.id) && c.date >= start && c.date <= end);
+      const pins = dated.filter((c) => String(c.app) === String(a.id) && c.date >= start && c.date <= end);
       if (bars.length || pins.length) lanes.push({ a, bars, pins });
     }
     const ticks = el('div', { class: 'cal-axis' }, el('span'), el('div', { class: 'cal-ticks' }, ...[0, 7, 14, 21, 28, 35, 41].map((n) => el('span', { text: dayFmt(addDays(start, n)) }))));
@@ -549,7 +564,7 @@
       return el('div', { class: 'cal-lane' }, appLink(a.id), track);
     });
     $('#cal-lanes').replaceChildren(ticks, ...(rows.length ? rows : [el('p', { class: 'hint', text: 'Nothing planned in these six weeks.' })]));
-    const due = (F.calendar || []).filter((c) => c.date >= today).sort((p, q) => (p.date < q.date ? -1 : 1)).map((c) => ({ ...c, who: c.who === 'toi' ? 'toi' : 'moi' }));
+    const due = dated.filter((c) => c.date >= today).sort((p, q) => (p.date < q.date ? -1 : 1)).map((c) => ({ ...c, who: WHO[c.who] ? c.who : 'moi' }));
     todoList($('#cal-due'), [...todoItems().filter((t) => t.who === 'toi'), ...due], 'No deadlines.');
   }
 
@@ -1826,7 +1841,7 @@
     }, (e) => { parts.compErr = e; drawHead(); failTable($('#t-kws-comp'), e, 'kws-comp'); failIn($('#kws-diff'), e); failTable($('#t-kws-hist'), e, 'kws-hist'); });
   }
   const TITLE_FR = { start: 'At the start', in: 'In the name' };
-  const DIFF_CLS = { Facile: 'rate ok', Moyenne: 'rate warn', Élevée: 'rate bad' };
+  const DIFF_CLS = { Low: 'rate ok', Medium: 'rate warn', High: 'rate bad' };
   const levelOf = (v) => (v < 35 ? 'Low' : v < 65 ? 'Medium' : 'High');
   // Why the term is hard: the overall score, its four parts, and the figures behind them.
   function kwsDifficulty(d) {
@@ -2203,13 +2218,13 @@
     $('#ap-activity').replaceChildren(...(acts.length ? acts.map((x) => x.node()) : [el('li', { class: 'empty' }, el('span', { text: 'No alerts or purchases for this app in the last 30 days.' }))]));
   }
   // ---------- store listing preview, one language at a time ----------
-  // /api/store?app=… gives the app's localisations (App Store Connect) and /api/store?app=…&locale=… the listing:
+  // UB.store({ app }) gives the app's localisations (App Store Connect) and UB.store({ app, locale }) the listing:
   // live from the App Store in that storefront and language, and the version being prepared from App Store Connect.
   const SP = { lists: {}, pages: {}, locale: {}, src: {} };
   const langName = (() => { try { const dn = new Intl.DisplayNames(['en'], { type: 'language' }); return (l) => { try { const n = dn.of(l); return n ? n[0].toUpperCase() + n.slice(1) : l; } catch { return l; } }; } catch { return (l) => l; } })();
   const RTL = /^(ar|he|fa|ur)\b/;
   const NEXT_STATE = { PREPARE_FOR_SUBMISSION: 'in preparation', WAITING_FOR_REVIEW: 'waiting for review', IN_REVIEW: 'in review', PENDING_DEVELOPER_RELEASE: 'accepted, to release', PENDING_APPLE_RELEASE: 'accepted, release in progress', PROCESSING_FOR_DISTRIBUTION: 'accepted, release in progress', REJECTED: 'rejected', METADATA_REJECTED: 'metadata rejected', DEVELOPER_REJECTED: 'removed from review', READY_FOR_REVIEW: 'ready to submit', ACCEPTED: 'accepted', INVALID_BINARY: 'invalid build' };
-  const spGet = (key, url) => (SP.pages[key] ??= fetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))).catch((e) => { delete SP.pages[key]; throw e; }));
+  const spGet = (key, params) => (SP.pages[key] ??= UB.store(params).catch((e) => { delete SP.pages[key]; throw e; }));
   function storePanel(a) {
     $('#ap-store').hidden = OFF.has('store-page');
     if (OFF.has('store-page')) return;
@@ -2219,7 +2234,7 @@
       sel.replaceChildren(); sel.disabled = true; $('#sp-src').hidden = true;
       note.textContent = 'Loading the product page languages…';
       body.replaceChildren(el('div', { class: 'skel', style: 'height:260px' }));
-      spGet(id, `api/store?app=${encodeURIComponent(id)}`).then((r) => { SP.lists[id] = r; if (state.view === 'app' && String(state.app) === id) storePanel(a); })
+      spGet(id, { app: id }).then((r) => { SP.lists[id] = r; if (state.view === 'app' && String(state.app) === id) storePanel(a); })
         .catch(() => { if (String(state.app) === id) { note.textContent = ''; body.replaceChildren(el('p', { class: 'empty', text: 'The product page could not be read. Try again in a moment.' })); } });
       return;
     }
@@ -2253,7 +2268,7 @@
     const page = SP.pages[`${key}|done`];
     if (!page) {
       body.replaceChildren(el('div', { class: 'skel', style: 'height:260px' }));
-      spGet(key, `api/store?app=${encodeURIComponent(id)}&locale=${encodeURIComponent(pick)}`)
+      spGet(key, { app: id, locale: pick })
         .then((r) => { SP.pages[`${key}|done`] = r; if (state.view === 'app' && String(state.app) === id && SP.locale[id] === pick) storePanel(a); })
         .catch(() => { if (SP.locale[id] === pick) body.replaceChildren(el('p', { class: 'empty', text: 'The product page could not be read. Try again in a moment.' })); });
       return;
