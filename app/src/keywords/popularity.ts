@@ -182,7 +182,8 @@ export function verdict(c, pop, term, unknown) {
   return "Possible";
 }
 
-export const RULES = 1;
+// Same version as the stats dashboard's keywords.json: the dashboard reads the rows when rules >= 3.
+export const RULES = 3;
 // The terms to aim for, per live app and storefront (stats' keywords.json).
 // apps: [{ id, name, brand, categories, listing }]; the Search Term Popularity tables are read once per country and genre.
 export async function keywordTargets({ ads, account, apps, candidates = 8, log = (_m) => {}, gap }) {

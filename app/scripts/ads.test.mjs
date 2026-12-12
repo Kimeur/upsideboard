@@ -140,3 +140,12 @@ test('last full Sunday to Saturday week', () => {
   assert.deepEqual(P.lastWeek(new Date('2026-12-12T10:00:00Z')), { start: '2026-11-29', end: '2026-12-05' });
   assert.deepEqual(P.lastWeek(new Date('2026-12-13T10:00:00Z')), { start: '2026-12-06', end: '2026-12-12' });
 });
+
+test('the targets file carries the rules version the dashboard reads (>= 3), and an iTunes failure counts as an error', async () => {
+  assert.ok(P.RULES >= 3);
+  const ads = { call: async () => ({ result: { rows: [{ searchTerm: 'tide chart', rankInGenre: 1, searchPopularity1to100: 50 }] } }) };
+  L._setFetch(async () => new Response('', { status: 503 }));
+  const kw = await P.keywordTargets({ ads, account: '9', apps: [tide], gap: 1 });
+  assert.ok(kw.errors > 0, 'the job keeps the last list when errors > 0');
+  assert.equal(kw.rules, P.RULES);
+});

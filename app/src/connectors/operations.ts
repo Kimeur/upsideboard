@@ -309,6 +309,8 @@ export const startAdsKey: StartAdsKey<{ id: string }, PublicConnection> = async 
   if (!c) throw new HttpError(404, "No such connection.");
   const keys = storeKeys();
   const pair = newKeyPair();
+  // A new key pair replaces any working key: its terms to aim for go too.
+  await context.entities.RawReport.deleteMany({ where: { connectionId: c.id, kind: "ranks", key: "targets" } });
   return context.entities.StoreConnection.update({
     where: { id: c.id },
     data: { adsSecret: encrypt(JSON.stringify({ privateKey: pair.privateKey }), keys.current, adsSecretContext(c.id, user.id)), adsPublicKey: pair.publicKey, adsAccount: null },
@@ -360,6 +362,8 @@ export const setAdsAccess: SetAdsAccess<z.infer<typeof adsSchema>, { connection:
   }
   if (!account) throw new HttpError(400, "This key works but reads no Apple Ads account. Give its user a role on the account (API Read Only is enough).");
 
+  // The list of the previous key (maybe another Apple Ads account) is redone by the job submitted below.
+  await context.entities.RawReport.deleteMany({ where: { connectionId: c.id, kind: "ranks", key: "targets" } });
   const connection = await context.entities.StoreConnection.update({
     where: { id: c.id },
     data: {

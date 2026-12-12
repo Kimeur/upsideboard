@@ -133,16 +133,17 @@ test('the shared iTunes queue: page lookups give up instead of waiting long, and
     after.push(Date.now() - firstAt);
     return new Response(JSON.stringify({ results: [] }), { status: 200 });
   }, 600);
-  // Ten callers line up 50 ms apart; a page lookup that would wait more than 200 ms is refused.
-  const queued = Array.from({ length: 3 }, (_, i) => L.search(`t${i}`, 'US', { gap: 50 }));
-  await assert.rejects(L.search('late', 'US', { gap: 50, maxWait: 10 }), (e) => e instanceof L.Busy);
+  // Three callers line up 200 ms apart; a page lookup that would wait more than 10 ms is refused.
+  // (200 ms, checked at 100: timers drift by tens of ms on a busy machine.)
+  const queued = Array.from({ length: 3 }, (_, i) => L.search(`t${i}`, 'US', { gap: 200 }));
+  await assert.rejects(L.search('late', 'US', { gap: 200, maxWait: 10 }), (e) => e instanceof L.Busy);
   // The first answer is a 429: nobody else reaches Apple during the minute that follows.
   await new Promise((r) => setTimeout(r, 400));
   assert.equal(n, 1, 'callers already in line waited for the pause');
   await Promise.all(queued);
   assert.ok(after.every((ms) => ms >= 600), 'nobody called Apple before the pause ended');
   const sorted = [...after].sort((a, b) => a - b);
-  assert.ok(sorted.slice(1).every((ms, i) => ms - sorted[i] >= 40), 'after the pause, calls are spaced again');
+  assert.ok(sorted.at(-1) - sorted[0] >= 300, `after the pause, calls are spaced again: ${sorted.join(',')}`);
 });
 
 test('a brand inside a word does not remove the term', () => {

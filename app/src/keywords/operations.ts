@@ -30,7 +30,7 @@ async function queued<T>(userId: string, fn: () => Promise<T>): Promise<T> {
     else inFlight.delete(userId);
   }
 }
-const { ranksView, runRanks } = ranksModule as any;
+const { namesFromStore, ranksView, runRanks } = ranksModule as any;
 const { explorePopularity, ideas, keywordTargets, popular, related, RULES, targetTerms } = popularityModule as any;
 
 // The Apple Ads key of a connection, when it is complete (a key pair made here waits for its ids). null otherwise.
@@ -180,7 +180,7 @@ export const getKeywordTargets: GetKeywordTargets<void, any> = async (_args, con
   let out: any = null;
   for (const c of await connectionsOf(context)) {
     const kw = await readJson(context, c.id, TARGETS);
-    if (!kw?.rows) continue;
+    if (!kw?.rows?.length) continue;
     if (!out) out = { ...kw, rows: [...kw.rows] };
     else out.rows.push(...kw.rows);
   }
@@ -310,15 +310,32 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
   // Terms to aim for: once a day (Apple's popularity is weekly), when the connection has Apple Ads.
   const creds = adsCredsOf(c);
   if (!creds) return;
-  const fresh = before && before.kw?.rules === RULES && Date.now() - before.at.getTime() < 20 * 3600e3;
+  // A list from a pass with errors is not fresh: the next hour tries again.
+  const fresh = before && before.kw?.rules === RULES && !before.kw?.errors && Date.now() - before.at.getTime() < 20 * 3600e3;
   if (fresh) return;
-  const h = r.history;
+  let h = r.history;
+  // A day whose ranks list was built before this version has no apps yet: read them now.
+  if (!h.apps) {
+    try {
+      const got = await namesFromStore({ all: (p: string) => client.all(p) }, log);
+      h = { ...h, apps: got.apps, listings: got.listings };
+    } catch (e) {
+      log(`keyword targets: apps: ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
+  }
   const apps = (h.apps || []).filter((a: any) => a.live).map((a: any) => ({ ...a, listing: h.listings?.[a.id] || [] }));
   if (!apps.length) return;
   const kw = await keywordTargets({ ads: new AdsClient(creds), account: String(creds.accountId), apps, log });
-  // A pass where Apple Ads failed everywhere keeps the last good list.
-  if (!kw.rows.length && kw.errors && before) {
+  // Any error (Apple Ads or iTunes) keeps the last list: a partial pass is worse than yesterday's whole one.
+  if (kw.errors && before?.kw?.rows?.length) {
     log(`keyword targets: ${kw.errors} errors, last list kept`);
+    return;
+  }
+  // The key may have been removed or changed while this ran: its list goes with it.
+  const now = await StoreConnection.findUnique({ where: { id: c.id }, select: { adsSecret: true } });
+  if (now?.adsSecret !== c.adsSecret) {
+    log("keyword targets: Apple Ads key changed during the pass, not saved");
     return;
   }
   const text = JSON.stringify(kw);
