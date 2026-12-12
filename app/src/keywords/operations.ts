@@ -68,6 +68,9 @@ const HISTORY = "history";
 const EXPLORED = "explored";
 // The terms to aim for (Apple Ads popularity + competition), once a day per connection with Apple Ads.
 const TARGETS = "targets";
+// Last keyword pass per connection in this process: a connection with a list whose passes keep failing is retried
+// every 6 hours, not every hour (each pass holds the iTunes queue every account shares).
+const targetTries = new Map<string, number>();
 
 function requireUser(context: { user?: { id: string } | null }) {
   if (!context.user) throw new HttpError(401);
@@ -313,6 +316,8 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
   // A list from a pass with errors is not fresh: the next hour tries again.
   const fresh = before && before.kw?.rules === RULES && !before.kw?.errors && Date.now() - before.at.getTime() < 20 * 3600e3;
   if (fresh) return;
+  if (before?.kw?.rows?.length && Date.now() - (targetTries.get(c.id) ?? 0) < 6 * 3600e3) return;
+  targetTries.set(c.id, Date.now());
   let h = r.history;
   // A day whose ranks list was built before this version has no apps yet: read them now.
   if (!h.apps) {
