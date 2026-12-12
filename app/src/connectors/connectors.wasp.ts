@@ -39,7 +39,7 @@ export const connectorsSpec: Spec = [
   action(deleteConnection, { entities: ["StoreConnection", "SalesDay"] }),
   job(syncAppStoreSales, {
     executor: "PgBoss",
-    entities: ["StoreConnection", "RawReport", "ConnectionFacts", "SalesDay"],
+    entities: ["StoreConnection", "RawReport", "ConnectionFacts", "SalesDay", "User"],
     // A first sync downloads six months of reports and every Analytics file: give it time (pg-boss 8 default: 15 min).
     performExecutorOptions: { pgBoss: { expireInHours: 3, retryLimit: 1, retryDelay: 600 } },
     // Every 4 hours: Apple publishes each daily report the next morning, Pacific time.

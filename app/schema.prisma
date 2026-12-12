@@ -16,6 +16,8 @@ model User {
   email    String? @unique
   username String? @unique
   isAdmin  Boolean @default(false)
+  // Alerts and the weekly summary by email (connectors/notify.ts). On by default; off from the Account page.
+  alertEmails Boolean @default(true)
 
   connections StoreConnection[]
   liveHook    LiveHook?
