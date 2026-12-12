@@ -418,6 +418,9 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .conn-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .conn-play{margin-top:16px;padding-top:16px;border-top:1px solid var(--rule)}
 .conn-play .steps{margin-bottom:16px}
+.conn-play+.conn-play{margin-top:12px}
+.conn-play .fine{margin-top:8px}
+.fld textarea[readonly]{font-family:var(--mono,monospace);font-size:13px;color:var(--ink2)}
 .conn-add{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
 .steps{margin:0;padding-left:22px;list-style:decimal}
 .steps li::marker{color:var(--mu)}

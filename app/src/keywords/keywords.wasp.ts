@@ -1,11 +1,12 @@
 import { job, query, type Spec } from "@wasp.sh/spec";
 
-import { exploreKeyword, getRankings, lookupKeyword, trackRankings } from "./operations" with { type: "ref" };
+import { exploreKeyword, getKeywordTargets, getRankings, lookupKeyword, trackRankings } from "./operations" with { type: "ref" };
 
 // Keywords: where the apps rank for their own name terms (a daily job per connection), and the live lookups of the
-// Keywords and Explorer views. Apple Ads popularity comes with the next step.
+// Keywords and Explorer views, with Apple Ads popularity when the connection has an Apple Ads key.
 export const keywordsSpec: Spec = [
   query(getRankings, { entities: ["StoreConnection", "RawReport"] }),
+  query(getKeywordTargets, { entities: ["StoreConnection", "RawReport"] }),
   query(lookupKeyword, { entities: ["StoreConnection", "RawReport", "ConnectionFacts"] }),
   query(exploreKeyword, { entities: ["StoreConnection", "RawReport", "ConnectionFacts"] }),
   job(trackRankings, {

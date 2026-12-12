@@ -7,8 +7,11 @@ import {
   deleteConnection,
   getConnections,
   getDownloads,
+  removeAdsAccess,
   removePlayAccess,
+  setAdsAccess,
   setPlayAccess,
+  startAdsKey,
   syncConnection,
   testConnection,
   useQuery,
@@ -23,6 +26,7 @@ const ASC_VENDOR_URL = "https://appstoreconnect.apple.com/itc/payments_and_finan
 const GCP_SA_URL = "https://console.cloud.google.com/iam-admin/serviceaccounts";
 const GCP_API_URL = "https://console.cloud.google.com/apis/library/playdeveloperreporting.googleapis.com";
 const PLAY_CONSOLE_URL = "https://play.google.com/console";
+const ADS_URL = "https://app-ads.apple.com/cm/app";
 
 const fmtDate = (d: Date | string | null) =>
   d ? new Date(d).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never";
@@ -148,6 +152,129 @@ function PlayAccess({ c }: { c: PublicConnection }) {
   );
 }
 
+// Apple Ads, for keyword popularity. The server makes the key pair: only the public half is shown, to paste into
+// Apple Ads; the ids Apple then gives are entered here. A key made elsewhere can be pasted instead.
+function AdsAccess({ c }: { c: PublicConnection }) {
+  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const [clientId, setClientId] = useState("");
+  const [teamId, setTeamId] = useState("");
+  const [keyId, setKeyId] = useState("");
+  const [privateKey, setPrivateKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const act = (fn: () => Promise<void>) => async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setError(errMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    await act(async () => {
+      const r = await setAdsAccess({ id: c.id, clientId, teamId, keyId, ...(own ? { privateKey } : {}) });
+      setNote(`Apple Ads connected: ${r.account}. The terms to aim for appear in the dashboard within the hour.`);
+      setPrivateKey("");
+      setOpen(false);
+    })();
+  };
+  const remove = act(async () => {
+    if (!window.confirm("Remove Apple Ads from this key? Its key and the terms to aim for are deleted from this server.")) return;
+    await removeAdsAccess({ id: c.id });
+    setNote(null);
+  });
+  const copy = async () => {
+    if (!c.adsPublicKey) return;
+    await navigator.clipboard.writeText(c.adsPublicKey);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  if (c.adsAccount) {
+    return (
+      <div className="conn-play">
+        <p className="msg">Apple Ads: {c.adsAccount}, for search popularity.</p>
+        {note && <p className="msg" role="status">{note}</p>}
+        {error && <p className="msg err" role="alert">{error}</p>}
+        <button type="button" className="btn gh sm" disabled={busy} onClick={remove}>Remove Apple Ads</button>
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <div className="conn-play">
+        <button type="button" className="btn gh sm" onClick={() => setOpen(true)} aria-expanded={false}>Add Apple Ads</button>
+        <p className="fine">Optional. Gives search popularity, the terms to aim for and related searches. No campaign needed.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="conn-play">
+      <ol className="steps">
+        <li>
+          In <a href={ADS_URL} target="_blank" rel="noreferrer">Apple Ads</a>, Account settings, User management, invite a user with the <strong>API Read Only</strong> role (an email address you can open), and accept the invitation.
+        </li>
+        <li>
+          Signed in as that user, in Account settings, API, paste the public key below and save. Apple then shows a client ID, a team ID and a key ID.
+        </li>
+        <li>Enter the three ids here.</li>
+      </ol>
+      {!own &&
+        (c.adsPublicKey ? (
+          <div className="fld">
+            <span>Public key (paste it in Apple Ads)</span>
+            <textarea readOnly rows={5} value={c.adsPublicKey} spellCheck={false} onFocus={(e) => e.currentTarget.select()} />
+            <div className="conn-a">
+              <button type="button" className="btn gh sm" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+              <button type="button" className="btn gh sm" disabled={busy} onClick={act(async () => { await startAdsKey({ id: c.id }); })}>Make a new key pair</button>
+            </div>
+          </div>
+        ) : (
+          <div className="conn-a">
+            <button type="button" className="btn" disabled={busy} onClick={act(async () => { await startAdsKey({ id: c.id }); })}>{busy ? "Making the key…" : "Make a key pair"}</button>
+          </div>
+        ))}
+      <form className="form conn-form" onSubmit={submit}>
+        <label className="fld">
+          Client ID
+          <input value={clientId} onChange={(e) => setClientId(e.target.value)} required autoComplete="off" spellCheck={false} placeholder="SEARCHADS.1a2b3c4d-…" />
+        </label>
+        <label className="fld">
+          Team ID
+          <input value={teamId} onChange={(e) => setTeamId(e.target.value)} required autoComplete="off" spellCheck={false} placeholder="SEARCHADS.1a2b3c4d-…" />
+        </label>
+        <label className="fld">
+          Key ID
+          <input value={keyId} onChange={(e) => setKeyId(e.target.value)} required autoComplete="off" spellCheck={false} placeholder="1a2b3c4d-…" />
+        </label>
+        <label className="box">
+          <input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} /> I made the key pair myself
+        </label>
+        {own && (
+          <label className="fld">
+            Private key (.pem)
+            <textarea value={privateKey} onChange={(e) => setPrivateKey(e.target.value)} required rows={5} autoComplete="off" spellCheck={false} placeholder="-----BEGIN EC PRIVATE KEY-----" />
+          </label>
+        )}
+        {error && <p className="msg err" role="alert">{error}</p>}
+        <div className="conn-a">
+          <button type="submit" className="btn" disabled={busy || (!own && !c.adsPublicKey)}>{busy ? "Checking with Apple…" : "Test and add"}</button>
+          <button type="button" className="btn gh sm" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+        </div>
+        <p className="fine">The private key stays encrypted on this server and is never shown. Upsideboard only reads search popularity and keyword suggestions: it never creates or changes a campaign.</p>
+      </form>
+    </div>
+  );
+}
+
 function ConnectionRow({ c }: { c: PublicConnection }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -192,6 +319,7 @@ function ConnectionRow({ c }: { c: PublicConnection }) {
         </button>
       </div>
       <PlayAccess c={c} />
+      <AdsAccess c={c} />
     </li>
   );
 }

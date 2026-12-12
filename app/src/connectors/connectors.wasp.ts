@@ -8,8 +8,11 @@ import {
   getDashboardAlerts,
   getDashboardFacts,
   getDownloads,
+  removeAdsAccess,
   removePlayAccess,
+  setAdsAccess,
   setPlayAccess,
+  startAdsKey,
   syncConnection,
   testConnection,
 } from "./operations" with { type: "ref" };
@@ -29,6 +32,9 @@ export const connectorsSpec: Spec = [
   action(setPlayAccess, { entities: ["StoreConnection"] }),
   // RawReport too: the Play files and kept reviews are deleted with the account.
   action(removePlayAccess, { entities: ["StoreConnection", "RawReport"] }),
+  action(startAdsKey, { entities: ["StoreConnection", "RawReport"] }),
+  action(setAdsAccess, { entities: ["StoreConnection", "RawReport"] }),
+  action(removeAdsAccess, { entities: ["StoreConnection", "RawReport"] }),
   // SalesDay too, so the downloads on screen refresh once a key is removed.
   action(deleteConnection, { entities: ["StoreConnection", "SalesDay"] }),
   job(syncAppStoreSales, {

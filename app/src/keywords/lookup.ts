@@ -61,7 +61,8 @@ export async function search(term, country, opts) {
     // Apple asks us to slow down: everyone waits a minute (callers already in line too), then one more try.
     blockedUntil = Date.now() + pauseMs;
     lastCall = Math.max(lastCall, blockedUntil);
-    await sleep(pauseMs);
+    // The retry takes a turn too: first in line after the pause, then the others, spaced.
+    await turn(gap, Infinity);
     res = await fetchImpl(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
   }
   if (!res.ok) throw new Error(`itunes ${res.status}`);

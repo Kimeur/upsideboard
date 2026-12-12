@@ -65,3 +65,5 @@ export function serverKeys(env: Record<string, string | undefined> = process.env
 export const secretContext = (connectionId: string, userId: string) => `store-connection:${connectionId}:${userId}`;
 // The Google Play service account of the same connection: another context, so one secret can never be read as the other.
 export const playSecretContext = (connectionId: string, userId: string) => `${secretContext(connectionId, userId)}:google-play`;
+// Apple Ads keys get their own context, like Google Play's.
+export const adsSecretContext = (connectionId: string, userId: string) => `${secretContext(connectionId, userId)}:apple-ads`;

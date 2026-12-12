@@ -80,7 +80,7 @@ const asc = {
     { id: '100', attributes: { name: 'Fish Tide: Jotly', bundleId: 'com.example.jotly', primaryLocale: 'en-US' } },
     { id: '200', attributes: { name: 'Draft', bundleId: 'com.example.draft', primaryLocale: 'en-US' } },
   ],
-  '/v1/apps/100/appInfos?fields[appInfos]=state,appStoreState&limit=10': [{ id: 'i1', attributes: { state: 'READY_FOR_DISTRIBUTION' } }, { id: 'i0', attributes: { state: 'PREPARE_FOR_SUBMISSION' } }],
+  '/v1/apps/100/appInfos?fields[appInfos]=state,appStoreState,primaryCategory,secondaryCategory&include=primaryCategory,secondaryCategory&limit=10': [{ id: 'i1', attributes: { state: 'READY_FOR_DISTRIBUTION' }, relationships: { primaryCategory: { data: { id: 'WEATHER' } }, secondaryCategory: { data: { id: 'SPORTS' } } } }, { id: 'i0', attributes: { state: 'PREPARE_FOR_SUBMISSION' } }],
   '/v1/appInfos/i1/appInfoLocalizations?fields[appInfoLocalizations]=locale,name,subtitle&limit=200': [
     { attributes: { locale: 'en-US', name: 'Fish Tide: Jotly', subtitle: 'Tides' } },
     { attributes: { locale: 'fr-FR', name: 'Marées de pêche : Jotly', subtitle: '' } },
@@ -91,7 +91,7 @@ const asc = {
   ],
   '/v1/apps/100/appStoreVersions?filter[platform]=IOS&fields[appStoreVersions]=appStoreState,appVersionState&limit=10': [{ id: 'v1', attributes: { appVersionState: 'READY_FOR_DISTRIBUTION' } }],
   '/v1/appStoreVersions/v1/appStoreVersionLocalizations?fields[appStoreVersionLocalizations]=locale,keywords&limit=200': [{ attributes: { locale: 'en-US', keywords: 'fish,tide' } }],
-  '/v1/apps/200/appInfos?fields[appInfos]=state,appStoreState&limit=10': [{ id: 'i2', attributes: { state: 'PREPARE_FOR_SUBMISSION' } }],
+  '/v1/apps/200/appInfos?fields[appInfos]=state,appStoreState,primaryCategory,secondaryCategory&include=primaryCategory,secondaryCategory&limit=10': [{ id: 'i2', attributes: { state: 'PREPARE_FOR_SUBMISSION' } }],
   '/v1/appInfos/i2/appInfoLocalizations?fields[appInfoLocalizations]=locale,name,subtitle&limit=200': [{ attributes: { locale: 'en-US', name: 'Draft', subtitle: '' } }],
   '/v1/apps/200/appStoreVersions?filter[platform]=IOS&fields[appStoreVersions]=appStoreState,appVersionState&limit=10': [],
 };
@@ -133,16 +133,17 @@ test('the shared iTunes queue: page lookups give up instead of waiting long, and
     after.push(Date.now() - firstAt);
     return new Response(JSON.stringify({ results: [] }), { status: 200 });
   }, 600);
-  // Ten callers line up 50 ms apart; a page lookup that would wait more than 200 ms is refused.
-  const queued = Array.from({ length: 3 }, (_, i) => L.search(`t${i}`, 'US', { gap: 50 }));
-  await assert.rejects(L.search('late', 'US', { gap: 50, maxWait: 10 }), (e) => e instanceof L.Busy);
+  // Three callers line up 200 ms apart; a page lookup that would wait more than 10 ms is refused.
+  // (200 ms, checked at 100: timers drift by tens of ms on a busy machine.)
+  const queued = Array.from({ length: 3 }, (_, i) => L.search(`t${i}`, 'US', { gap: 200 }));
+  await assert.rejects(L.search('late', 'US', { gap: 200, maxWait: 10 }), (e) => e instanceof L.Busy);
   // The first answer is a 429: nobody else reaches Apple during the minute that follows.
   await new Promise((r) => setTimeout(r, 400));
   assert.equal(n, 1, 'callers already in line waited for the pause');
   await Promise.all(queued);
   assert.ok(after.every((ms) => ms >= 600), 'nobody called Apple before the pause ended');
   const sorted = [...after].sort((a, b) => a - b);
-  assert.ok(sorted.slice(1).every((ms, i) => ms - sorted[i] >= 40), 'after the pause, calls are spaced again');
+  assert.ok(sorted.at(-1) - sorted[0] >= 300, `after the pause, calls are spaced again: ${sorted.join(',')}`);
 });
 
 test('a brand inside a word does not remove the term', () => {

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { HttpError } from "wasp/server";
-import { syncAppStoreSales } from "wasp/server/jobs";
+import { syncAppStoreSales, trackRankings } from "wasp/server/jobs";
 import type {
   AddAscConnection,
   DeleteConnection,
@@ -8,8 +8,11 @@ import type {
   GetDashboardAlerts,
   GetDashboardFacts,
   GetDownloads,
+  RemoveAdsAccess,
   RemovePlayAccess,
+  SetAdsAccess,
   SetPlayAccess,
+  StartAdsKey,
   SyncConnection,
   TestConnection,
 } from "wasp/server/operations";
@@ -18,7 +21,8 @@ import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
 import { AscClient, AscError } from "./asc/client";
 import { reportDates } from "./asc/sales";
 import { clientFor, probeSales, PROVIDER_ASC } from "./ascService";
-import { encrypt, playSecretContext, secretContext, serverKeys } from "./crypto";
+import { AdsClient, AdsError, newKeyPair, readPrivateKey } from "../keywords/ads";
+import { adsSecretContext, decrypt, encrypt, playSecretContext, secretContext, serverKeys } from "./crypto";
 import { bucketOf, getJson, parseServiceAccount, playPackages, token } from "./play";
 
 // What the browser may see of a connection. Never the secret.
@@ -34,6 +38,8 @@ const PUBLIC_FIELDS = {
   lastError: true,
   lastSyncAt: true,
   playBucket: true,
+  adsAccount: true,
+  adsPublicKey: true,
 } as const;
 
 export type PublicConnection = {
@@ -49,6 +55,9 @@ export type PublicConnection = {
   lastSyncAt: Date | null;
   // Set when Google Play is added to this connection (its service account is never sent back).
   playBucket: string | null;
+  // Apple Ads: the account name once the key works; the public half of a key pair made here, to paste into Apple Ads.
+  adsAccount: string | null;
+  adsPublicKey: string | null;
 };
 
 function requireUser(context: { user?: { id: string } | null }) {
@@ -277,6 +286,111 @@ export const removePlayAccess: RemovePlayAccess<{ id: string }, PublicConnection
   });
   await syncAppStoreSales.submit({ connectionId: c.id });
   return connection;
+};
+
+// ---------- Apple Ads (keyword popularity) ----------
+function storeKeys() {
+  let keys: ReturnType<typeof serverKeys> = null;
+  try {
+    keys = serverKeys();
+  } catch {
+    keys = null;
+  }
+  if (!keys) throw new HttpError(503, "This install can't store keys: its admin must set a valid ENCRYPTION_KEY and restart.");
+  return keys;
+}
+
+// Step 1 (optional): this server makes a key pair. The private half is encrypted here and never leaves; the public half
+// is shown, to paste into Apple Ads (Account settings, API).
+export const startAdsKey: StartAdsKey<{ id: string }, PublicConnection> = async (rawArgs, context) => {
+  const user = requireUser(context);
+  const { id } = ensureArgsSchemaOrThrowHttpError(idSchema, rawArgs);
+  const c = await context.entities.StoreConnection.findFirst({ where: { id, userId: user.id }, select: { id: true } });
+  if (!c) throw new HttpError(404, "No such connection.");
+  const keys = storeKeys();
+  const pair = newKeyPair();
+  // A new key pair replaces any working key: its terms to aim for go too.
+  await context.entities.RawReport.deleteMany({ where: { connectionId: c.id, kind: "ranks", key: "targets" } });
+  return context.entities.StoreConnection.update({
+    where: { id: c.id },
+    data: { adsSecret: encrypt(JSON.stringify({ privateKey: pair.privateKey }), keys.current, adsSecretContext(c.id, user.id)), adsPublicKey: pair.publicKey, adsAccount: null },
+    select: PUBLIC_FIELDS,
+  });
+};
+
+const adsSchema = z.object({
+  id: z.string().uuid(),
+  clientId: z.string().trim().regex(/^SEARCHADS\.[0-9a-f-]{36}$/i, "The client ID looks like SEARCHADS.1234abcd-…"),
+  teamId: z.string().trim().regex(/^SEARCHADS\.[0-9a-f-]{36}$/i, "The team ID looks like SEARCHADS.1234abcd-…"),
+  keyId: z.string().trim().regex(/^[0-9a-f-]{36}$/i, "The key ID is a long id with dashes."),
+  // Only when the key pair was made elsewhere; otherwise the one made by startAdsKey is used.
+  privateKey: z.string().max(5000).optional(),
+});
+
+// Step 2: the ids Apple Ads gives for the public key (or a key made elsewhere). Checked with Apple before it is kept.
+export const setAdsAccess: SetAdsAccess<z.infer<typeof adsSchema>, { connection: PublicConnection; account: string }> = async (rawArgs, context) => {
+  const user = requireUser(context);
+  const args = ensureArgsSchemaOrThrowHttpError(adsSchema, rawArgs);
+  const c = await context.entities.StoreConnection.findFirst({ where: { id: args.id, userId: user.id }, select: { id: true, adsSecret: true } });
+  if (!c) throw new HttpError(404, "No such connection.");
+  const keys = storeKeys();
+  let privateKey: string | null = null;
+  if (args.privateKey?.trim()) {
+    privateKey = readPrivateKey(args.privateKey);
+    if (!privateKey) throw new HttpError(400, "This isn't an Apple Ads private key: paste the whole .pem file (BEGIN EC PRIVATE KEY or BEGIN PRIVATE KEY), a P-256 key.");
+  } else if (c.adsSecret) {
+    try {
+      privateKey = JSON.parse(decrypt(c.adsSecret, keys.all, adsSecretContext(c.id, user.id))).privateKey ?? null;
+    } catch {
+      privateKey = null;
+    }
+  }
+  if (!privateKey) throw new HttpError(400, "Make a key first (Make a key pair), or paste the private key of the one you made.");
+
+  const creds = { privateKey, clientId: args.clientId, teamId: args.teamId, keyId: args.keyId };
+  let account: { id: string; name: string } | undefined;
+  try {
+    account = (await new AdsClient(creds).accounts())[0];
+  } catch (e) {
+    const status = e instanceof AdsError ? e.status : 0;
+    throw new HttpError(
+      400,
+      status === 400 || status === 401
+        ? "Apple Ads refused this key: check the three ids, and that the public key pasted in Apple Ads is the one shown here."
+        : "Apple Ads did not answer. Try again in a few minutes.",
+    );
+  }
+  if (!account) throw new HttpError(400, "This key works but reads no Apple Ads account. Give its user a role on the account (API Read Only is enough).");
+
+  // The list of the previous key (maybe another Apple Ads account) is redone by the job submitted below.
+  await context.entities.RawReport.deleteMany({ where: { connectionId: c.id, kind: "ranks", key: "targets" } });
+  const connection = await context.entities.StoreConnection.update({
+    where: { id: c.id },
+    data: {
+      adsSecret: encrypt(JSON.stringify({ ...creds, accountId: account.id }), keys.current, adsSecretContext(c.id, user.id)),
+      adsAccount: `${account.name || "Apple Ads"} (${account.id})`,
+      // A key made elsewhere: no public key of ours to show.
+      ...(args.privateKey?.trim() ? { adsPublicKey: null } : {}),
+    },
+    select: PUBLIC_FIELDS,
+  });
+  // The terms to aim for are computed by the ranks job: run it now instead of at the next hour.
+  await trackRankings.submit({ connectionId: c.id });
+  return { connection, account: connection.adsAccount ?? "" };
+};
+
+export const removeAdsAccess: RemoveAdsAccess<{ id: string }, PublicConnection> = async (rawArgs, context) => {
+  const user = requireUser(context);
+  const { id } = ensureArgsSchemaOrThrowHttpError(idSchema, rawArgs);
+  const c = await context.entities.StoreConnection.findFirst({ where: { id, userId: user.id }, select: { id: true } });
+  if (!c) throw new HttpError(404, "No such connection.");
+  // The terms to aim for came from Apple Ads: they go with the key.
+  await context.entities.RawReport.deleteMany({ where: { connectionId: c.id, kind: "ranks", key: "targets" } });
+  return context.entities.StoreConnection.update({
+    where: { id: c.id },
+    data: { adsSecret: null, adsPublicKey: null, adsAccount: null },
+    select: PUBLIC_FIELDS,
+  });
 };
 
 export type DownloadsOutput = {

@@ -44,6 +44,12 @@ model StoreConnection {
   // context) and the Cloud Storage bucket of the Play Console bulk reports (pubsite_prod_...).
   playSecret   String?
   playBucket   String?
+  // Apple Ads (search popularity for keywords), on top of this App Store connection. adsSecret is encrypted JSON
+  // ({ privateKey, clientId, teamId, keyId, accountId }); adsPublicKey is the public half of a key pair this server
+  // made, shown until the ids are entered; adsAccount names the Apple Ads account once it answers.
+  adsSecret    String?
+  adsPublicKey String?
+  adsAccount   String?
 
   salesDays  SalesDay[]
   rawReports RawReport[]
