@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { User } from "wasp/entities";
 import { exploreKeyword, getConnections, getDashboardAlerts, getDashboardFacts, getKeywordTargets, getLiveFeed, getRankings, getStorePreview, lookupKeyword } from "wasp/client/operations";
 import markup from "./dashboard.html?raw";
+import { SettingsView, UsersView } from "./SettingsViews";
 
 // The dashboard is the stats client ported as it is: plain scripts that draw into the markup above, served from
 // public/dashboard-ui/ (absolute paths, nginx asks browsers to revalidate them on every load). They boot once per
@@ -31,9 +34,16 @@ const LOADER_MAX_MS = 20_000;
 // The markup the scripts booted into, so a later mount in the same page load can be told apart.
 let bootedInto: HTMLElement | null = null;
 
-export function DashboardPage() {
+export function DashboardPage({ user }: { user: User }) {
   const [ready, setReady] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  // The Settings and Users sections of the markup, found once it is in the page: React draws into them.
+  const [hosts, setHosts] = useState<{ settings: HTMLElement | null; users: HTMLElement | null }>({ settings: null, users: null });
+  useEffect(() => {
+    setHosts({ settings: document.getElementById("settings-root"), users: document.getElementById("users-root") });
+    const link = document.getElementById("nav-users");
+    if (link) link.hidden = !user.isAdmin;
+  }, [user.isAdmin]);
   useEffect(() => {
     // StrictMode runs effects twice in development, on the same markup: the scripts must be added only once.
     if (window.__ub) {
@@ -80,6 +90,8 @@ export function DashboardPage() {
         </div>
       )}
       <div ref={root} style={ready ? undefined : { visibility: "hidden" }} dangerouslySetInnerHTML={{ __html: markup }} />
+      {hosts.settings && createPortal(<SettingsView user={user} />, hosts.settings)}
+      {hosts.users && user.isAdmin && createPortal(<UsersView user={user} />, hosts.users)}
     </>
   );
 }

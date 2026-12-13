@@ -44,7 +44,8 @@
   </nav>
   <nav class="side-links" aria-label="Account">
     <a href="/connections">Connections</a>
-    <a href="/account">Account</a>
+    <a href="#settings" data-view="settings">Settings</a>
+    <a href="#users" data-view="users" id="nav-users" hidden>Users</a>
     <button type="button" class="side-tour" data-tour="side">Take the tour</button>
   </nav>
   <div class="side-foot" id="status">
@@ -471,6 +472,16 @@
   <section class="view" id="view-apps" data-view="apps" aria-labelledby="h-apps" hidden>
     <h1 id="h-apps" class="visually-hidden">Apps</h1>
     <article class="panel"><header class="panel-h"><h2>All apps</h2><p class="hint">Click an app to open its page. Live App Store ratings: worldwide (all countries), then United States and France.</p><p class="hint" id="apps-ratings-total"></p></header><div class="scroll"><table class="tbl" id="t-apps"></table></div></article>
+  </section>
+
+  <!-- Settings and Users: drawn by React (DashboardPage.tsx renders SettingsViews.tsx into these two roots). -->
+  <section class="view" id="view-settings" data-view="settings" aria-labelledby="h-settings" hidden>
+    <h1 id="h-settings" class="visually-hidden">Settings</h1>
+    <div class="view" id="settings-root"></div>
+  </section>
+  <section class="view" id="view-users" data-view="users" aria-labelledby="h-users" hidden>
+    <h1 id="h-users" class="visually-hidden">Users</h1>
+    <div class="view" id="users-root"></div>
   </section>
 
   <details class="defs" id="definitions">

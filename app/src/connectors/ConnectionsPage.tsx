@@ -621,7 +621,7 @@ export function ConnectionsPage() {
           </div>
           {/* A plain link: the dashboard boots its own scripts on a full page load. */}
           {ready && list.length > 0 && <p className="msg"><a href="/dashboard">Open the dashboard</a></p>}
-          <p className="msg"><a href="/account">Your account</a></p>
+          <p className="msg"><a href="/dashboard#settings">Settings</a></p>
         </div>
 
         <div className={"guide-panel" + (ready ? " in" : "")} id="guide-panel" aria-busy={!ready}>
