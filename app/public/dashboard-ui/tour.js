@@ -25,8 +25,10 @@
   // On screen sideways too: on a phone the menu is folded away off the left edge, still laid out.
   const shown = (n) => { if (!n) return false; const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth; };
   const KEY = 'ub.tourDone';
-  const done = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return true; } };
-  const mark = () => { try { localStorage.setItem(KEY, '1'); } catch {} };
+  // The public demo keeps its own memory (window.__ub.storage), apart from a signed-in dashboard on the same site.
+  const store = () => window.__ub?.storage || window.localStorage;
+  const done = () => { try { return store().getItem(KEY) === '1'; } catch { return true; } };
+  const mark = () => { try { store().setItem(KEY, '1'); } catch {} };
 
   function place() {
     const s = steps[i], t = s.sel ? $(s.sel) : null;

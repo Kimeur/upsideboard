@@ -1,4 +1,5 @@
-// Demo data. Every app and every figure here is made up.
+// Demo data. Every app and every figure here is made up. The figures are the 30-day totals the demo dashboard is
+// built around (scripts/demo-facts.mjs writes public/dashboard-ui/demo/data.json from them).
 // App names checked as absent from the App Store (us, gb, fr, de, jp, br, in, au, ca) on 8 Dec 2026.
 import type { FunnelRow } from "../tools/aso";
 
@@ -38,31 +39,3 @@ export const DEMO_APPS: DemoApp[] = [
     impressions: 7700, pageViews: 590, downloads: 260, trials: 37, paid: 15, revenue: 410, prevRevenue: 330, rating: 4.7, ratings: 230,
     keywords: [{ term: "tide times", rank: 17, prev: 23 }, { term: "tide chart", rank: 11, prev: 12 }] },
 ];
-
-// Deterministic made-up daily revenue: same chart on every load, server and browser alike.
-function seeded(seed: number) {
-  let s = seed;
-  return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
-}
-
-export function dailyRevenue(app: DemoApp, days = 30): number[] {
-  const rnd = seeded(app.key.length * 7919 + app.revenue + 13);
-  const base = app.revenue / days;
-  const growth = (app.revenue - app.prevRevenue) / app.prevRevenue || 0;
-  const raw = Array.from({ length: days }, (_, i) => {
-    const trend = 1 - growth / 2 + (growth * i) / (days - 1);
-    const weekend = i % 7 === 5 || i % 7 === 6 ? 1.18 : 1;
-    return Math.max(0, base * trend * weekend * (0.75 + rnd() * 0.5));
-  });
-  // Scale so the days add up to the app's 30-day revenue.
-  const total = raw.reduce((a, b) => a + b, 0) || 1;
-  return raw.map((v) => (v * app.revenue) / total);
-}
-
-export const funnelRows = (apps: DemoApp[]): FunnelRow[] =>
-  apps.map((a) => ({ ...a, hasTrial: a.model === "Subscription" }));
-
-export const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-export const money = (n: number) => "$" + Math.round(n).toLocaleString("en");
-export const num = (n: number) => n.toLocaleString("en");
-export const delta = (a: number, b: number) => (b > 0 ? (a - b) / b : null);
