@@ -24,7 +24,7 @@
   One dashboard for every app you ship: App Store Connect, Google Play and RevenueCat side by side,
   with the leaks in each funnel ranked and the fix written for you.
   <br />
-  <em>Early access: the connected dashboard is being built in this repository. Today an install gives you accounts, an admin page, the demo and three free ASO tools.</em>
+  <em>Early access: connect your App Store Connect key and the dashboard fills with your own apps. Google Play, Apple Ads, RevenueCat and an MCP server for AI assistants come on top.</em>
   <br />
 </p>
 
@@ -54,22 +54,27 @@
 | **Keywords you rank for, in every country** | **Try it with sample apps** |
 | ![Tracked keyword positions, movers and free targets](.github/assets/keywords.jpg) | ![The public demo with seven made-up apps](.github/assets/demo.jpg) |
 
-The first three screenshots come from the dashboard its author runs on their own live apps (interface in French). That dashboard is what Upsideboard is being built from; the connected part is not in this repository yet. The demo uses made-up apps and figures.
+The first three screenshots come from the dashboard its author runs on their own live apps (interface in French); the connected dashboard in this repository is that dashboard, in English. The demo uses made-up apps and figures.
 
 # Intro
 
-What Upsideboard does once the connected dashboard lands here (it runs today on its author's own apps, as in the screenshots):
+What an install does once you connect your stores:
 
-- **All your apps on one board.** Impressions, page views, downloads, trials, paying users and revenue, per app and all together, iOS and Android.
+- **All your apps on one board.** Impressions, page views, downloads, sessions, crashes, trials, conversions and proceeds, per app and all together, iOS and Android, up to six months back. A sync runs every four hours.
 - **The funnel, step by step.** From impression to payment, each app compared with your other apps and with market benchmarks, so the weak step stands out.
-- **Upsides, ranked.** Each leak is sized in people lost per month and comes with what to change, written as a prompt you can hand to your coding agent.
-- **Keywords.** Tracked positions in every country, terms close to the top 10, free terms nobody ranks for yet.
-- **Releases on the curve.** Versions, name changes and in-app events marked on every chart, to see what moved the numbers.
-- **Your keys stay yours.** Self-hosted, your App Store Connect, Google Play and RevenueCat keys and data will never leave your server.
+- **Upsides, ranked.** The Opportunities view sizes each leak and writes what to change as a prompt you can hand to your coding agent.
+- **Alerts and a weekly summary.** Download spikes and drops, rating and ranking moves, crash rises, revenue gaps: on the board and by email (you can turn the email off).
+- **Live purchases.** Trials, subscriptions, renewals and refunds as they happen, from a RevenueCat webhook.
+- **Keywords.** Daily positions in every country, terms close to the top 10, and a keyword explorer; search popularity when you add an Apple Ads key.
+- **Releases on the curve.** Versions, name changes and in-app events marked on the charts, to see what moved the numbers.
+- **Ask your AI assistant.** An MCP server lets Claude, Cursor and other assistants read your figures ([MCP.md](MCP.md)).
+- **Your keys stay yours.** Self-hosted, your App Store Connect, Google Play, Apple Ads and RevenueCat keys and data never leave your server. Store keys are encrypted at rest.
 
 ### Where it stands today
 
-Upsideboard is in early access. An install today gives you accounts (invite-only, email confirmation, password reset), an admin page, the demo board and three free ASO tools ([name checker](https://upsideboard.com/tools/app-store-name-checker/), [keyword field builder](https://upsideboard.com/tools/keyword-field-builder/), [funnel leak finder](https://upsideboard.com/tools/funnel-leak-finder/)). The connected dashboard arrives here through normal updates.
+Upsideboard is in early access. An install gives you invite-only accounts (email confirmation, password reset), an admin page, the **connected dashboard** (Overview, Live, Opportunities, Acquisition, App Store page and events, Engagement, Retention, Quality, Monetization, Countries, Keywords, Explorer, Store calendar, Apps), the demo board and three free ASO tools ([name checker](https://upsideboard.com/tools/app-store-name-checker/), [keyword field builder](https://upsideboard.com/tools/keyword-field-builder/), [funnel leak finder](https://upsideboard.com/tools/funnel-leak-finder/)).
+
+Not there yet: creating the MCP key from the Account page (the server is in, the page section comes next), sign-in with OAuth for claude.ai connectors, and ARM servers.
 
 <p align="center">
   <img alt="The free App funnel leak finder tool" src=".github/assets/funnel-tool.jpg" width="720" />
