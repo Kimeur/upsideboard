@@ -3,7 +3,8 @@
 # Build context: the `app/` folder (Coolify: base directory /app, Dockerfile deploy/Dockerfile).
 # Runtime env (Coolify, never in git): DATABASE_URL, JWT_SECRET, WASP_WEB_CLIENT_URL,
 # WASP_SERVER_URL, ADMIN_EMAILS, SIGNUP_ALLOWLIST, SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD,
-# ENCRYPTION_KEY (store keys at rest; optional, keys can't be saved without it).
+# ENCRYPTION_KEY (store keys at rest; optional, keys can't be saved without it),
+# GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (only when googleSignIn is on in src/cloud/cloud.wasp.ts).
 #
 # Build args. The defaults build upsideboard.com; self-hosted installs set them
 # (see ../SELF_HOSTING.md and ../docker-compose.yml):
