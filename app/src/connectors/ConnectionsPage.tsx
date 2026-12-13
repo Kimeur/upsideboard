@@ -6,7 +6,6 @@ import {
   getLiveHook,
   deleteConnection,
   getConnections,
-  getDownloads,
   removeAdsAccess,
   removePlayAccess,
   setAdsAccess,
@@ -36,7 +35,6 @@ const ADS_URL = "https://app-ads.apple.com/cm/app";
 
 const fmtDate = (d: Date | string | null) =>
   d ? new Date(d).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never";
-const fmtNum = (n: number) => n.toLocaleString("en");
 const errMessage = (e: unknown) =>
   (e as { data?: { message?: string } })?.data?.message ?? (e as Error)?.message ?? "Something went wrong.";
 
@@ -549,9 +547,6 @@ export function ConnectionsPage() {
   // No retries: the landing source waits on this query, and a failing one would move the panel seconds later.
   const hook = useQuery(getLiveHook, undefined, { retry: false });
   const list = conns.data?.connections ?? [];
-  const downloads = useQuery(getDownloads, { days: 30 }, { enabled: list.length > 0, refetchInterval: syncing(conns.data) ? 5000 : false });
-  const dl = downloads.data;
-  const total = dl ? dl.total.reduce((a, b) => a + b, 0) : 0;
   // addKey: the form stays mounted (same place in the tree) after the first key is added, so its "Key saved" note shows.
   const [addKey, setAddKey] = useState(false);
   const [firstKey, setFirstKey] = useState(false);
@@ -573,9 +568,11 @@ export function ConnectionsPage() {
   const loaded = !!conns.data && !hook.isLoading;
   // Everything on the page is shown in one go, once the keys, the webhook and (with a key) the downloads are in:
   // no row, count or check popping in on its own.
-  // Latched: once shown, the page stays shown (adding the first key refetches the keys and starts the downloads
+  // Latched: once shown, the page stays shown (adding the first key refetches the keys
   // query, and the form must not unmount under its "Key saved" note). A failed keys query shows the page too.
-  const readyNow = (loaded && (list.length === 0 || !!dl || downloads.isError)) || conns.isError;
+  // Two queries in parallel (the database is far from the server: about 1.5 s each); the downloads total was a third,
+  // run after the keys, and kept the page waiting 3 s more for one line: the dashboard shows it.
+  const readyNow = loaded || conns.isError;
   const [shown, setShown] = useState(false);
   useEffect(() => {
     if (readyNow) setShown(true);
@@ -593,7 +590,7 @@ export function ConnectionsPage() {
     const c = list[0];
     if (!c) return SOURCES[0]!.what;
     if (c.status === "syncing") return "First sync running";
-    if (c.status === "ok") return dl ? `${fmtNum(total)} downloads in 30 days` : `Synced ${fmtDate(c.lastSyncAt)}`;
+    if (c.status === "ok") return `Synced ${fmtDate(c.lastSyncAt)}`;
     return c.status === "broken" ? "Key needs attention" : "Last sync failed";
   })();
 
