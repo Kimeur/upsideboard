@@ -369,14 +369,25 @@ const fmtPct = (c, p) => `${c >= p ? "+" : ""}${Math.round((c / p - 1) * 100)}%`
   const crashed = (id, v) => facts.byVersion.rows.filter((r) => r[1] === id && r[2] === v).reduce((t, r) => [t[0] + r[col(facts.byVersion, "sessions")], t[1] + r[col(facts.byVersion, "crashes")]], [0, 0]);
   const [fs, fc] = crashed(F.id, F.versions[1]), [os, oc] = crashed(F.id, F.versions[0]);
   add(10, "high", "crashes", F.id, `Crash rate up on version ${F.versions[1]}`, `${(fc / fs * 100).toFixed(2)}% of sessions crash on ${F.versions[1]}, against ${(oc / os * 100).toFixed(2)}% on ${F.versions[0]}.`);
-  add(2, "good", "revenue", H.id, "Revenue up week over week", `${Math.round(w(H.id, "revenue", 1))} € in the last 7 days (${fmtPct(w(H.id, "revenue", 1), ws(H.id, "revenue", 1))} vs the 7 days before).`);
-  add(3, "medium", "downloads", M.id, "Downloads down week over week", `${w(M.id, "downloads", 2)} downloads in 7 days, ${ws(M.id, "downloads", 2)} the week before (${fmtPct(w(M.id, "downloads", 2), ws(M.id, "downloads", 2))}).`);
+  // Week-over-week moves: the title follows the sign of the figures it quotes.
+  const move = (b, app, metric, noun, text) => {
+    const c = w(app.id, metric, b), p = ws(app.id, metric, b);
+    if (c === p) return;
+    add(b, c > p ? "good" : "medium", metric, app.id, `${noun} ${c > p ? "up" : "down"} week over week`, text(c, p));
+  };
+  move(2, H, "revenue", "Revenue", (c, p) => `${Math.round(c)} € in the last 7 days (${fmtPct(c, p)} vs the 7 days before).`);
+  move(3, M, "downloads", "Downloads", (c, p) => `${c} downloads in 7 days, ${p} the week before (${fmtPct(c, p)}).`);
   add(1, "good", "rank", S.id, "\"tide times\" climbs in the United States", "From #23 to #17 in a week.");
   add(4, "medium", "rank", M.id, "\"mood journal\" slips in the United States", "From #18 to #22 in a week.");
   add(6, "info", "version", H.id, `Version ${H.next.version} sent for review`, "Waiting for Apple's review.");
   add(12, "info", "version", F.id, `Version ${F.versions[1]} is live`, "First day in the sales reports.");
-  add(5, "good", "trials", S.id, "Trials up week over week", `${w(S.id, "trials", 4)} trials started in 7 days, ${ws(S.id, "trials", 4)} the week before.`);
-  add(8, "medium", "conversion", P.id, "Few trials convert", `${sumDaily(P.id, "conversions", daysBack(30), daysBack(1))} paid conversions from ${sumDaily(P.id, "trials", daysBack(30), daysBack(1))} trials in 30 days.`);
+  move(5, S, "trials", "Trials", (c, p) => `${c} trials started in 7 days, ${p} the week before.`);
+  move(5, F, "downloads", "Downloads", (c, p) => `${c} downloads in 7 days, ${p} the week before (${fmtPct(c, p)}).`);
+  {
+    const conv = sumDaily(F.id, "conversions", daysBack(30), daysBack(1)), tri = sumDaily(F.id, "trials", daysBack(30), daysBack(1));
+    if (conv / tri > 0.25) throw new Error(`Fennory converts ${conv} of ${tri} trials: "few trials convert" would not hold`);
+    add(8, "medium", "conversion", F.id, "Few trials convert", `${conv} paid conversions from ${tri} trials in 30 days (${Math.round((conv / tri) * 100)}%).`);
+  }
   add(20, "info", "event", H.id, "In-app event started: Winter sleep week", "Seen on the App Store until the end of the week.");
   alerts.sort((x, y) => (x.at < y.at ? 1 : -1));
 }

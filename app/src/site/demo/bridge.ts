@@ -38,11 +38,16 @@ function load(): Promise<Demo> {
       const facts = shift(raw.facts, days) as any;
       facts.generatedAt = new Date(now - 25 * 60_000).toISOString(); // "checked 25 min ago"
       const events = (raw.live as LiveSeed[]).map(({ ago, ...x }) => ({ ...x, at: new Date(now - ago * 1000).toISOString() }));
+      // Weeks stay Monday to Sunday: their first and last days move by whole weeks only.
+      const weeks = days - (((days % 7) + 7) % 7);
+      const alerts = shift(raw.alerts, days) as any, targets = shift(raw.targets, days) as any;
+      alerts.weekly.forEach((w: any, i: number) => Object.assign(w, shift({ start: raw.alerts.weekly[i].start, end: raw.alerts.weekly[i].end }, weeks)));
+      if (targets.week) targets.week = shift(raw.targets.week, weeks);
       return {
         facts,
-        alerts: shift(raw.alerts, days),
+        alerts,
         ranks: shift(raw.ranks, days),
-        targets: shift(raw.targets, days),
+        targets,
         live: { enabled: true, stored: true, events, lastEventAt: (events[0] as { at?: string })?.at ?? null, hookLastEventAt: null },
       };
     })

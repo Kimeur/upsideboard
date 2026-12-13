@@ -106,7 +106,8 @@
   function start() {
     if (root) return;
     // Parts that only some pages show (the overview panels) are left out when they are not there.
-    steps = STEPS.filter((s) => !s.opt || shown($(s.sel)));
+    // A step whose part is not in the page at all (the demo has no Connections link) is left out too.
+    steps = STEPS.filter((s) => !s.sel || (s.opt ? shown($(s.sel)) : $(s.sel)));
     from = document.activeElement;
     i = 0;
     mark(); // once started, it never starts by itself again, even if the page is closed halfway
