@@ -15,8 +15,8 @@ const CTA = SELF_HOSTED
   ? { href: "/login", label: "Log in" }
   : { href: "/#join", label: "Join the waitlist" };
 
-// Signed in: the call to action leads to the person's connected apps instead.
-const SIGNED_IN_CTA = { href: "/connections", label: "Connections" };
+// Signed in: the call to action leads to the person's dashboard instead.
+const SIGNED_IN_CTA = { href: "/dashboard", label: "Dashboard" };
 
 export function SiteHeader({ current }: { current?: string }) {
   const [stuck, setStuck] = useState(false);
