@@ -33,7 +33,7 @@ export function DemoPage() {
         <a href={NEXT.href}>{NEXT.label}</a>
       </div>
       {/* The made-up apps have no App Store page: no "Not on the App Store yet" chip on their pages. */}
-      <style>{".ap-name > .chip{display:none}"}</style>
+      <style dangerouslySetInnerHTML={{ __html: ".ap-name > .chip{display:none}" }} />
       <DashboardMount markup={DEMO_MARKUP} bridge={demoBridge} loading="Loading the demo…" />
     </>
   );

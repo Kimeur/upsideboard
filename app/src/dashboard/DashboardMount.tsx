@@ -89,7 +89,8 @@ export function DashboardMount({ markup, bridge, loading }: { markup: string; br
     <>
       {!ready && (
         <div className="ub-loader" role="status" aria-live="polite">
-          <style>{LOADER_CSS}</style>
+          {/* CSS as innerHTML: the prerender minifies style text, which React would report as a hydration mismatch (#418). */}
+          <style dangerouslySetInnerHTML={{ __html: LOADER_CSS }} />
           <i aria-hidden="true" />
           {loading}
         </div>
