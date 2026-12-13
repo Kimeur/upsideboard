@@ -31,6 +31,9 @@
   document.addEventListener('DOMContentLoaded', sync);
   // The React pages render their toggle after this script: state it once they are up.
   addEventListener('load', sync);
+  // The dashboard injects its markup later still: state any switch that shows up unstated.
+  new MutationObserver(() => { if (document.querySelector('[data-theme-toggle]:not([aria-pressed])')) sync(); })
+    .observe(root, { childList: true, subtree: true });
 
   document.addEventListener('click', (e) => {
     const b = e.target instanceof Element ? e.target.closest('[data-theme-toggle]') : null;
