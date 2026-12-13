@@ -58,6 +58,9 @@ export type PublicConnection = {
   // Apple Ads: the account name once the key works; the public half of a key pair made here, to paste into Apple Ads.
   adsAccount: string | null;
   adsPublicKey: string | null;
+  // Store parts Apple refused to this key at the last sync because of its role (e.g. "events", "pages", "tests").
+  // Only getConnections fills it.
+  storeDenied?: string[];
 };
 
 function requireUser(context: { user?: { id: string } | null }) {
@@ -88,7 +91,14 @@ export const getConnections: GetConnections<void, { canSave: boolean; connection
     select: PUBLIC_FIELDS,
     orderBy: { createdAt: "asc" },
   });
-  return { canSave, connections };
+  // Only the storeDenied list of each connection's facts, not the whole facts blob.
+  const ids = connections.map((c) => c.id);
+  const denied = ids.length
+    ? await prisma.$queryRaw<{ connectionId: string; denied: unknown }[]>`
+        SELECT "connectionId", "data"->'storeDenied' AS denied FROM "ConnectionFacts" WHERE "connectionId" = ANY(${ids})`
+    : [];
+  const byId = new Map(denied.map((d) => [d.connectionId, Array.isArray(d.denied) ? d.denied.filter((x): x is string => typeof x === "string") : []]));
+  return { canSave, connections: connections.map((c) => ({ ...c, storeDenied: byId.get(c.id) ?? [] })) };
 };
 
 const addAscSchema = z.object({

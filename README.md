@@ -60,7 +60,7 @@ The first three screenshots come from the dashboard its author runs on their own
 
 What an install does once you connect your stores:
 
-- **All your apps on one board.** Impressions, page views, downloads, sessions, crashes, trials, conversions and proceeds, per app and all together, iOS and Android, up to six months back. A sync runs every four hours. Impressions, page views, sessions and crashes come from Apple's Analytics reports, which start a day or two after an Admin key asks for them (see [SELF_HOSTING.md](SELF_HOSTING.md#connect-your-stores)).
+- **All your apps on one board.** Impressions, page views, downloads, sessions, crashes, trials, conversions and proceeds, per app and all together, iOS and Android, up to six months back. A sync runs every four hours. Impressions, page views, sessions and crashes come from Apple's Analytics reports, which start a day or two after an Admin key asks for them; Admin is also the only key role that reads in-app events, custom product pages and product page tests (see [SELF_HOSTING.md](SELF_HOSTING.md#connect-your-stores)).
 - **The funnel, step by step.** From impression to payment, each app compared with your other apps and with market benchmarks, so the weak step stands out.
 - **Upsides, ranked.** The Opportunities view sizes each leak and writes what to change as a prompt you can hand to your coding agent.
 - **Alerts and a weekly summary.** Download spikes and drops, rating and ranking moves, crash days, revenue coming back after quiet days: on the board and by email (you can turn the email off).
