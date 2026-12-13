@@ -428,18 +428,33 @@ export const getDownloads: GetDownloads<{ days: 30 | 90 }, DownloadsOutput> = as
 // The dashboard's figures for one of the user's connections (the first one when none is named): every metric by day
 // and dimension, as the sync job last built them. null until the first sync is done.
 const factsSchema = z.object({ connectionId: z.string().uuid().optional() }).optional();
-// facts: the plain JSON object the sync job stored (see asc/report.ts buildFacts).
-type FactsOutput = { connectionId: string; label: string; generatedAt: Date; facts: any } | null;
+// factsJson: the plain JSON object the sync job stored (see asc/report.ts buildFacts), as JSON text. The object is
+// several hundred kB: read from a database far from this server and serialized as an object it took long enough
+// for the browser to give up (10 s). The text of each connection's latest figures is kept in memory, so a load only
+// asks the database which version is current.
+type FactsOutput = { connectionId: string; label: string; generatedAt: Date; factsJson: string } | null;
+const factsText = new Map<string, { at: number; json: string }>();
+const FACTS_CACHE_MAX = 200;
 export const getDashboardFacts: GetDashboardFacts<{ connectionId?: string } | undefined, FactsOutput> = async (rawArgs, context) => {
   const user = requireUser(context);
   const args = ensureArgsSchemaOrThrowHttpError(factsSchema, rawArgs);
-  const row = await context.entities.ConnectionFacts.findFirst({
+  const head = await context.entities.ConnectionFacts.findFirst({
     where: { connection: { userId: user.id, ...(args?.connectionId ? { id: args.connectionId } : {}) } },
     orderBy: { connection: { createdAt: "asc" } },
-    select: { connectionId: true, generatedAt: true, data: true, connection: { select: { label: true } } },
+    select: { connectionId: true, generatedAt: true, connection: { select: { label: true } } },
   });
-  if (!row) return null;
-  return { connectionId: row.connectionId, label: row.connection.label, generatedAt: row.generatedAt, facts: row.data };
+  if (!head) return null;
+  const at = head.generatedAt.getTime();
+  let hit = factsText.get(head.connectionId);
+  if (!hit || hit.at !== at) {
+    const row = await context.entities.ConnectionFacts.findUnique({ where: { connectionId: head.connectionId }, select: { generatedAt: true, data: true } });
+    if (!row) return null;
+    hit = { at: row.generatedAt.getTime(), json: JSON.stringify(row.data) };
+    factsText.delete(head.connectionId);
+    if (factsText.size >= FACTS_CACHE_MAX) factsText.delete(factsText.keys().next().value!);
+    factsText.set(head.connectionId, hit);
+  }
+  return { connectionId: head.connectionId, label: head.connection.label, generatedAt: new Date(hit.at), factsJson: hit.json };
 };
 
 // The alerts and weekly summaries of the same connection getDashboardFacts picks (the dashboard's Opportunities
