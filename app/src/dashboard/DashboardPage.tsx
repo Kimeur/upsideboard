@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { exploreKeyword, getConnections, getDashboardAlerts, getDashboardFacts, getKeywordTargets, getLiveFeed, getRankings, getStorePreview, lookupKeyword } from "wasp/client/operations";
 import markup from "./dashboard.html?raw";
 
@@ -28,13 +28,21 @@ const LOADER_CSS = `
 `;
 // Past this, the dashboard shows whatever it has (its own error panel retries on its own).
 const LOADER_MAX_MS = 20_000;
+// The markup the scripts booted into, so a later mount in the same page load can be told apart.
+let bootedInto: HTMLElement | null = null;
 
 export function DashboardPage() {
   const [ready, setReady] = useState(false);
-
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // StrictMode runs effects twice in development: the scripts must be added only once.
-    if (window.__ub) return;
+    // StrictMode runs effects twice in development, on the same markup: the scripts must be added only once.
+    if (window.__ub) {
+      // A new mount without a page load (log in again after the session ran out, then the router comes back here):
+      // the scripts drew into markup that is gone and never boot twice, so load the page afresh.
+      if (bootedInto && root.current && bootedInto !== root.current) window.location.reload();
+      return;
+    }
+    bootedInto = root.current;
     window.__ub = { base: BASE, off: OFF, facts: async () => { const r = await getDashboardFacts({}); return r && { ...r, facts: JSON.parse(r.factsJson) }; }, alerts: () => getDashboardAlerts({}), live: () => getLiveFeed(), ranks: () => getRankings(), targets: () => getKeywordTargets(), kw: (what: string, params: Record<string, string>) => lookupKeyword({ what, ...params }), explore: (params: Record<string, string>) => exploreKeyword(params), store: (params: Record<string, string>) => getStorePreview(params), connections: () => getConnections() };
     let css = 0;
     let drawn = false;
@@ -71,7 +79,7 @@ export function DashboardPage() {
           Loading your figures…
         </div>
       )}
-      <div style={ready ? undefined : { visibility: "hidden" }} dangerouslySetInnerHTML={{ __html: markup }} />
+      <div ref={root} style={ready ? undefined : { visibility: "hidden" }} dangerouslySetInnerHTML={{ __html: markup }} />
     </>
   );
 }
