@@ -506,7 +506,7 @@ const isSource = (v: string): v is Source => SOURCES.some((x) => x.id === v);
 function Ring({ done, of }: { done: number; of: number }) {
   const r = 27, len = 2 * Math.PI * r;
   return (
-    <svg className="ring" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+    <svg className="prog" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
       <circle className="track" cx="32" cy="32" r={r} />
       {done > 0 && <circle className="arc" cx="32" cy="32" r={r} strokeDasharray={`${(len * done) / of} ${len}`} transform="rotate(-90 32 32)" />}
     </svg>
@@ -557,7 +557,8 @@ export function ConnectionsPage() {
   const [firstKey, setFirstKey] = useState(false);
 
   const done: Record<Source, boolean> = {
-    asc: list.some((c) => c.status === "ok"),
+    // Connected once it has synced: a later failed run is shown on the key, not as "not connected".
+    asc: list.some((c) => c.status === "ok" || !!c.lastSyncAt),
     rc: !!hook.data?.lastEventAt,
     ads: list.some((c) => !!c.adsAccount),
     play: list.some((c) => !!c.playBucket),
