@@ -425,6 +425,10 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .steps{margin:0;padding-left:22px;list-style:decimal}
 .steps li::marker{color:var(--mu)}
 .steps li{margin:0 0 14px}
+.steps .shot{display:block;margin:10px 0 4px;border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:var(--deep)}
+.steps .shot img{display:block;width:100%;height:auto}
+.steps .shot:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.steps .shots{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:8px;align-items:start}
 .seg{display:flex;gap:6px}
 .seg .btn.on{border-color:var(--ink);color:var(--ink)}
 .page .big{font-family:var(--display);font-size:clamp(40px,6vw,64px);line-height:1;letter-spacing:-.03em;color:var(--ink);margin:8px 0}

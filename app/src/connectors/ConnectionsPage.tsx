@@ -20,6 +20,12 @@ import { config } from "wasp/client";
 import { Seo } from "../site/Seo";
 import { SELF_HOSTED } from "../site/edition";
 import type { PublicConnection } from "./operations";
+// App Store Connect screens for the key steps, with the account's own names and ids blurred out.
+import ascKeysList from "./guide/asc-keys-list.webp";
+import ascKeyGenerate from "./guide/asc-key-generate.webp";
+import ascKeyRole from "./guide/asc-key-role.webp";
+import ascKeyIds from "./guide/asc-key-ids.webp";
+import ascVendor from "./guide/asc-vendor.webp";
 
 const ASC_KEYS_URL = "https://appstoreconnect.apple.com/access/integrations/api";
 const ASC_VENDOR_URL = "https://appstoreconnect.apple.com/itc/payments_and_financial_reports";
@@ -50,7 +56,7 @@ function Chart({ series, label }: { series: number[]; label: string }) {
 }
 
 function statusText(c: PublicConnection) {
-  if (c.status === "syncing") return "Fetching your sales reports. The first sync takes a minute or two.";
+  if (c.status === "syncing") return "Fetching up to six months of App Store reports. The first sync takes 5 to 15 minutes; the dashboard fills in by itself.";
   if (c.status === "broken") return "Not syncing: fix the key, then test it again.";
   if (c.status === "error") return "The last sync failed. It is tried again every 4 hours, or now with Sync now.";
   if (c.status === "ok") return `Synced ${fmtDate(c.lastSyncAt)}.`;
@@ -324,6 +330,15 @@ function ConnectionRow({ c }: { c: PublicConnection }) {
   );
 }
 
+// A screenshot under a step: opens full size in a new tab, for the small print.
+function Shot({ src, w, h, alt }: { src: string; w: number; h: number; alt: string }) {
+  return (
+    <a className="shot" href={src} target="_blank" rel="noreferrer">
+      <img src={src} width={w} height={h} alt={alt} loading="lazy" decoding="async" />
+    </a>
+  );
+}
+
 function AddAscForm({ canSave }: { canSave: boolean }) {
   const [issuerId, setIssuerId] = useState("");
   const [keyId, setKeyId] = useState("");
@@ -361,7 +376,7 @@ function AddAscForm({ canSave }: { canSave: boolean }) {
   if (done) {
     return (
       <p className="done" role="status">
-        Key saved and working. Upsideboard is fetching the last 90 days of sales reports; your downloads appear above in a minute or two.{" "}
+        Key saved and working. Upsideboard is fetching up to six months of App Store reports: the first sync takes 5 to 15 minutes, then the <a href="/dashboard">dashboard</a> fills in by itself.{" "}
         <button type="button" className="btn gh sm" onClick={() => setDone(false)}>Add another key</button>
       </p>
     );
@@ -372,15 +387,22 @@ function AddAscForm({ canSave }: { canSave: boolean }) {
       <ol className="steps">
         <li>
           In App Store Connect, open <a href={ASC_KEYS_URL} target="_blank" rel="noreferrer">Users and Access, Integrations, App Store Connect API</a>, tab Team Keys. You need the Account Holder or an Admin to create a key.
+          <Shot src={ascKeysList} w={2000} h={793} alt="The Team Keys tab in App Store Connect, with the plus button next to Active circled." />
         </li>
         <li>
-          Click the plus button, name the key Upsideboard and choose the role <strong>Sales and Reports</strong>. Upsideboard only reads reports, and that role can't change your apps.
+          Click the plus button, name the key Upsideboard, open Access and choose the role <strong>Sales and Reports</strong>. Upsideboard only reads reports, and that role can't change your apps. Then click Generate.
+          <div className="shots">
+            <Shot src={ascKeyGenerate} w={1392} h={702} alt="The Generate API Key window: a Name field, and the Access field circled." />
+            <Shot src={ascKeyRole} w={404} h={452} alt="The list of roles, with Sales and Reports circled." />
+          </div>
         </li>
         <li>
-          Download the key. Apple lets you download the .p8 file once only: keep a copy somewhere safe. Copy the Issuer ID shown above the list and the key's Key ID.
+          Download the key from its row. Apple lets you download the .p8 file once only: keep a copy somewhere safe. Copy the Issuer ID shown above the list and the key's Key ID.
+          <Shot src={ascKeyIds} w={2000} h={793} alt="The Team Keys tab with the Issuer ID and the Key ID column circled." />
         </li>
         <li>
           Open <a href={ASC_VENDOR_URL} target="_blank" rel="noreferrer">Payments and Financial Reports</a> and copy the vendor number shown at the top left, under your name.
+          <Shot src={ascVendor} w={1920} h={244} alt="Payments and Financial Reports, with the vendor number under the account name circled." />
         </li>
       </ol>
       <form className="form conn-form" onSubmit={submit}>
