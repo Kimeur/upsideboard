@@ -1,7 +1,6 @@
 import { type ReactNode } from "react";
 import { Seo } from "../site/Seo";
 import { SELF_HOSTED } from "../site/edition";
-import { Mark } from "../site/Logo";
 import marble from "./auth-marble.webp";
 
 // Colours for Wasp's built-in auth forms, from the site tokens (src/site/site.css).
@@ -13,13 +12,22 @@ export const authAppearance = {
   },
 };
 
-// The art half of the auth card: a marbled coral painting (auth-marble.webp) with the logo on a glass tile.
-// Decorative only.
+// The art half of the auth card: the marbled coral painting (auth-marble.webp), kept moving like wet paint by a
+// slowly changing displacement filter. Decorative only; still on small screens and under reduced motion (site.css).
 function AuthArt() {
   return (
     <div className="auth-art" aria-hidden="true">
-      <img className="auth-marble" src={marble} alt="" width={1086} height={1448} decoding="async" />
-      <span className="ab ab-mark"><Mark /></span>
+      <svg className="auth-marble" viewBox="0 0 1086 1448" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <filter id="am-liquid" x="0" y="0" width="100%" height="100%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.0032 0.0048" numOctaves="2" seed="4">
+              <animate attributeName="baseFrequency" dur="22s" repeatCount="indefinite" values="0.0032 0.0048;0.0046 0.0034;0.0036 0.0056;0.0032 0.0048" />
+            </feTurbulence>
+            <feDisplacementMap in="SourceGraphic" scale="46" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+        </defs>
+        <image href={marble} x="-40" y="-40" width="1166" height="1528" preserveAspectRatio="xMidYMid slice" filter="url(#am-liquid)" />
+      </svg>
     </div>
   );
 }
