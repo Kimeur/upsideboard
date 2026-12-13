@@ -70,7 +70,7 @@ const fmtDate = (d: Date | string) =>
 // The account's MCP key, for AI assistants (Claude Code, Cursor, ...). The server keeps only its hash,
 // so the key itself is shown once, right after it is made.
 function McpKey() {
-  const { data: info, isLoading, refetch } = useQuery(getMcpKey);
+  const { data: info, isLoading } = useQuery(getMcpKey);
   const [fresh, setFresh] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -81,8 +81,7 @@ function McpKey() {
     setBusy(true);
     setError("");
     try {
-      await fn();
-      await refetch();
+      await fn(); // Wasp refetches getMcpKey after each McpKey action.
     } catch {
       setError("That did not work. Try again.");
     } finally {
