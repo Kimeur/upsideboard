@@ -30,6 +30,9 @@
   // `off` lists the views whose data has no backend here yet (they are hidden, and their loaders ask nothing).
   const UB = window.__ub || { base: '', off: [] };
   const OFF = new Set(UB.off || []);
+  // The small per-browser memory below (alerts read, live strip, notifications…): the public demo (src/site/demo) passes
+  // its own, so it never marks a signed-in account's alerts as read on the same site.
+  const localStorage = UB.storage || { getItem: (k) => window.localStorage.getItem(k), setItem: (k, v) => window.localStorage.setItem(k, v), removeItem: (k) => window.localStorage.removeItem(k) };
 
   // ---------- state in the URL ----------
   const VIEWS = ['overview', 'live', 'acquisition', 'store', 'engagement', 'retention', 'crashes', 'calendar', 'revenue', 'countries', 'keywords', 'explore', 'opportunities', 'alerts', 'apps', 'app', 'settings', 'users'];
@@ -1703,7 +1706,7 @@
   async function kwsFetch(what, params) {
     let j;
     try { j = await UB.kw(what, params); }
-    catch (e) { throw new Error(e?.statusCode === 429 ? 'Too many searches at once. Try again in a moment.' : e?.statusCode === 503 ? 'Many searches are waiting for Apple right now. Try again in a moment.' : 'Apple did not answer for this part. Try again.'); }
+    catch (e) { if (e?.demo) throw e; throw new Error(e?.statusCode === 429 ? 'Too many searches at once. Try again in a moment.' : e?.statusCode === 503 ? 'Many searches are waiting for Apple right now. Try again in a moment.' : 'Apple did not answer for this part. Try again.'); }
     if (j?.unavailable) throw new Error('Search popularity needs Apple Ads: add an Apple Ads key on the Connections page.');
     return j;
   }
