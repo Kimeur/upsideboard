@@ -1,4 +1,5 @@
 import { prisma, type ServerSetupFn } from "wasp/server";
+import { syncAppStoreSales } from "wasp/server/jobs";
 import { warmFactsCache } from "../connectors/operations";
 
 // A redeploy stops the server in the middle of whatever sync is running. pg-boss still has that job as active and only
@@ -25,4 +26,20 @@ async function requeueOrphanedSyncs(bootedAt: Date) {
     UPDATE pgboss.job SET state = 'retry', startafter = now()
     WHERE name = 'syncAppStoreSales' AND state = 'active' AND startedon < ${bootedAt}`;
   if (n) console.log(`requeued ${n} sync job(s) cut by the last restart`);
+  await resubmitStuckConnections();
+}
+
+// A connection shown as "syncing" with no sync job queued, retrying or running (the job was cut and closed by the
+// restart, or never got queued): "Sync now" is disabled while it says syncing, so it would stay stuck. Queue it again.
+// A "Sync now" racing this is folded into the same job by its singletonKey.
+async function resubmitStuckConnections() {
+  const syncing = await prisma.storeConnection.findMany({ where: { status: "syncing" }, select: { id: true } });
+  if (!syncing.length) return;
+  const live = await prisma.$queryRaw<{ singletonkey: string }[]>`
+    SELECT singletonkey FROM pgboss.job
+    WHERE name = 'syncAppStoreSales' AND state IN ('created', 'retry', 'active') AND singletonkey IS NOT NULL`;
+  const busy = new Set(live.map((j) => j.singletonkey));
+  const stuck = syncing.filter((c) => !busy.has(c.id));
+  for (const { id } of stuck) await syncAppStoreSales.submit({ connectionId: id }, { singletonKey: id });
+  if (stuck.length) console.log(`queued ${stuck.length} connection(s) left syncing with no job`);
 }
