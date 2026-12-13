@@ -190,7 +190,7 @@
     for (const a of data.apps || []) {
       const c = a.cur || {}, p = a.prev || {};
       const n = (k, o = c) => o[k] || 0;
-      const subs = a.model === 'Subscription', paid = a.model !== 'Free';
+      const subs = a.model === 'Subscription', paid = a.model === 'Subscription' || a.model === 'In-app purchase';
       const items = [];
       const add = (lever, impact, title, evidence, action, view, gain = null, tone = null) => {
         const g = gain && gain.value >= 1 ? gain : null;

@@ -877,7 +877,7 @@
       ...(live ? [{ key: 'impTot', m: 'impressions', label: 'Impressions', num: true, fmt: fmt.int }, { key: 'pvTot', m: 'pageViews', label: 'Views', num: true, fmt: fmt.int }, { key: 'conv', label: 'Page → download', num: true, fmt: (v) => pct(v), cls: (x) => rateCls(x.conv, 'page') }, { key: 'sessions', label: 'Sessions', num: true, fmt: fmt.int }] : []),
       { key: 'trials', label: 'Trials', num: true, fmt: fmt.int },
       { key: 'conversions', label: 'Paid', num: true, fmt: fmt.int },
-      { key: 'revenue', label: 'Revenue', num: true, fmt: fmt.eur, cls: (x) => (!android() && state.app && F.apps.find((a) => a.id === state.app)?.model !== 'Free' && x.downloads >= 10 && !x.trials && !x.revenue ? 'rate bad' : '') },
+      { key: 'revenue', label: 'Revenue', num: true, fmt: fmt.eur, cls: (x) => (!android() && state.app && ['Subscription', 'In-app purchase'].includes(F.apps.find((a) => a.id === state.app)?.model) && x.downloads >= 10 && !x.trials && !x.revenue ? 'rate bad' : '') },
     ], rows, { defaultSort: { key: 'downloads', dir: -1 } });
   }
 
