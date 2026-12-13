@@ -22,8 +22,7 @@
   --bar-h: 56px;
   --wrap: 1360px;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+:root[data-theme="dark"] {
     color-scheme: dark;
     --color-paper: oklch(17% 0.006 50);
     --color-paper-2: oklch(22% 0.007 50);
@@ -42,7 +41,6 @@
     --color-series-2: oklch(52% 0.01 50);
     --color-grid: oklch(26% 0.006 50);
   }
-}
 
 /* Redesign of 2 Dec 2026 (Claude Design canvas): Inter for text and figures,
  * Space Grotesk for titles and big numbers, a graphite dark theme with one coral accent, 14px panels. */
@@ -53,8 +51,7 @@
   --radius-card: 14px; --radius-input: 10px;
   --tracking-display: -0.01em;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+:root[data-theme="dark"] {
     --color-paper: #141517;
     --color-paper-2: #1C1E21;
     --color-paper-3: #23252A;
@@ -74,7 +71,6 @@
     --color-series-2: #6FB3E8;
     --color-grid: #26282C;
   }
-}
 body { font-family: var(--font-body); font-variant-numeric: tabular-nums; }
 .kpi-v, .f-val, .live-totals dd, .globe-total strong, .kws-pop-n { letter-spacing: -0.01em; }
 
@@ -790,3 +786,5 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .tour-dots button[aria-current="step"] { width: 16px; background: var(--color-focus); }
 @media (prefers-reduced-motion: reduce) { .tour-hole, .tour-box, .tour-bar i, .tour-dots button { transition: none; } .tour-box.swap .tour-t, .tour-box.swap .tour-p { animation: none; } }
 @media (max-width: 420px) { .tour-dots { display: none; } }
+
+.bar-tt { margin-left: var(--space-xs); }
