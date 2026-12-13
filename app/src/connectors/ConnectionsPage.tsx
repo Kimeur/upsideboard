@@ -286,6 +286,9 @@ function ConnectionRow({ c }: { c: PublicConnection }) {
       </div>
       <p className="msg">Key {c.keyId}, vendor {c.vendorNumber}. {statusText(c)}</p>
       {c.lastError && <p className="msg err" role="alert">{c.lastError}</p>}
+      {(c.storeDenied?.length ?? 0) > 0 && (
+        <p className="msg">This key's role can't read in-app events, custom product pages or product page tests, so the Store calendar stays empty. Add a key with the Admin role.</p>
+      )}
       {error && <p className="msg err" role="alert">{error}</p>}
       <div className="conn-a">
         <button type="button" className="btn gh sm" disabled={!!busy} onClick={run("test", () => testConnection({ id: c.id }))}>
@@ -372,10 +375,11 @@ function AddAscForm({ canSave, onAdded }: { canSave: boolean; onAdded?: () => vo
           <Shot src={ascKeysList} w={2000} h={793} alt="The Team Keys tab in App Store Connect, with the plus button next to Active circled." />
         </li>
         <li>
-          Click the plus button, name the key Upsideboard, open Access and choose the role <strong>Sales and Reports</strong>. Upsideboard only reads reports, and that role can't change your apps. Then click Generate.
+          Click the plus button, name the key Upsideboard, open Access and choose the role <strong>Admin</strong>. Then click Generate.
+          <p className="msg">Admin is the only key role Apple lets read everything the board shows. Sales and Reports gets sales and downloads, but not in-app events, custom product pages or product page tests, so the Store calendar stays empty. App Manager gets those, but not sales or app analytics.</p>
           <div className="shots">
             <Shot src={ascKeyGenerate} w={1392} h={702} alt="The Generate API Key window: a Name field, and the Access field circled." />
-            <Shot src={ascKeyRole} w={404} h={452} alt="The list of roles, with Sales and Reports circled." />
+            <Shot src={ascKeyRole} w={404} h={452} alt="The list of roles, with Admin circled." />
           </div>
         </li>
         <li>
@@ -413,7 +417,7 @@ function AddAscForm({ canSave, onAdded }: { canSave: boolean; onAdded?: () => vo
           {SELF_HOSTED
             ? "The key is checked with Apple, then encrypted and kept on this server. It is never shown again."
             : "The key is checked with Apple, then encrypted on our server. It is never shown again, and you can remove it at any time."}{" "}
-          Apple keys can't be made read-only. Upsideboard reads your reports; the one thing it asks Apple to create is the Analytics report request for each app that has none yet (Admin keys only), so Apple starts making impressions, page views and sessions reports.
+          Apple keys can't be made read-only. Upsideboard only reads; the one thing it asks Apple to create is the Analytics report request for each app that has none yet (Admin keys only), so Apple starts making impressions, page views and sessions reports. It never changes your apps, prices or listings.
         </p>
       </form>
     </div>
