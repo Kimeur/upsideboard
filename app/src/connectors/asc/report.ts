@@ -363,12 +363,16 @@ export async function fetchAscRaw(io, opts) {
 
   // Store assets: last versions, custom product pages, in-app events, product page tests.
   const storeAssets = {};
+  // Parts Apple refused for this key (401/403): its role is too narrow (Sales and Reports can't read app metadata).
+  // The dashboard says so instead of showing an empty list.
+  const denied = new Set();
+  const refused = (part, e) => { if (e?.status === 401 || e?.status === 403) denied.add(part); };
   for (const a of apps) {
     const S = (storeAssets[a.id] = { pages: [], events: [], tests: [], versions: [] });
     try {
       const v = await io.json(`/v1/apps/${a.id}/appStoreVersions?limit=4&fields[appStoreVersions]=versionString,appStoreState,appVersionState,platform,createdDate`);
       for (const x of v.data || []) if ((x.attributes.platform || 'IOS') === 'IOS') S.versions.push({ version: x.attributes.versionString, state: x.attributes.appVersionState || x.attributes.appStoreState || null, created: (x.attributes.createdDate || '').slice(0, 10) || null });
-    } catch (e) { log(`versions ${a.id}: ${e.message}`); }
+    } catch (e) { refused('versions', e); log(`versions ${a.id}: ${e.message}`); }
     try {
       const c = await io.json(`/v1/apps/${a.id}/appCustomProductPages?limit=200&include=appCustomProductPageVersions`);
       const versions = Object.fromEntries((c.included || []).filter((x) => x.type === 'appCustomProductPageVersions').map((x) => [x.id, x.attributes]));
@@ -378,13 +382,13 @@ export async function fetchAscRaw(io, opts) {
         const live = p.attributes.visible !== false && vs.some((v) => ['ACCEPTED', 'APPROVED', 'READY_FOR_DISTRIBUTION', 'READY_FOR_SALE'].includes(v.state));
         S.pages.push({ name: p.attributes.name, visible: p.attributes.visible, url: p.attributes.url, state: latest?.state || null, live });
       }
-    } catch (e) { log(`cpp ${a.id}: ${e.message}`); }
+    } catch (e) { refused('pages', e); log(`cpp ${a.id}: ${e.message}`); }
     try {
       for (const x of await io.all(`/v1/apps/${a.id}/appEvents?limit=200`)) {
         const sch = x.attributes.territorySchedules?.[0] || {};
         S.events.push({ name: x.attributes.referenceName, badge: x.attributes.badge, state: x.attributes.eventState, publishStart: sch.publishStart || null, start: sch.eventStart || null, end: sch.eventEnd || null });
       }
-    } catch (e) { log(`events ${a.id}: ${e.message}`); }
+    } catch (e) { refused('events', e); log(`events ${a.id}: ${e.message}`); }
     try {
       const t = await io.json(`/v1/apps/${a.id}/appStoreVersionExperimentsV2?limit=200&include=appStoreVersionExperimentTreatments`);
       const treatments = Object.fromEntries((t.included || []).filter((x) => x.type === 'appStoreVersionExperimentTreatments').map((x) => [x.id, x.attributes?.name || null]));
@@ -392,7 +396,7 @@ export async function fetchAscRaw(io, opts) {
         name: x.attributes.name, state: x.attributes.state, traffic: x.attributes.trafficProportion, start: x.attributes.startDate || null, end: x.attributes.endDate || null,
         treatments: (x.relationships?.appStoreVersionExperimentTreatments?.data || []).map((v) => treatments[v.id]).filter(Boolean),
       });
-    } catch (e) { log(`tests ${a.id}: ${e.message}`); }
+    } catch (e) { refused('tests', e); log(`tests ${a.id}: ${e.message}`); }
   }
 
   // Ratings and store page details, live from the public App Store (US storefront first, France otherwise).
@@ -435,7 +439,7 @@ export async function fetchAscRaw(io, opts) {
     }
   }
 
-  return { now, dates, today: daysBack(0), apps, sales, events, subs, productApp, an, anFailed: [...anFailed], storeAssets, ratings, storeInfo, world: worldRatings(worldRes), worldFailed, rates, requestsCreated };
+  return { now, dates, today: daysBack(0), apps, sales, events, subs, productApp, an, anFailed: [...anFailed], storeAssets, storeDenied: [...denied].sort(), ratings, storeInfo, world: worldRatings(worldRes), worldFailed, rates, requestsCreated };
 }
 
 // ---------- facts ----------
@@ -472,7 +476,7 @@ const pageType = (v) => PT_LC[(v || '').toLowerCase()] ?? (v || '—');
 const src = (v) => SRC_LC[(v || '').toLowerCase()] ?? (v || 'Unknown');
 
 export function buildFacts(raw, log = (_message) => {}) {
-  const { dates, sales, events, subs, an, storeAssets, ratings, storeInfo, world, worldFailed, rates } = raw;
+  const { dates, sales, events, subs, an, storeAssets, storeDenied, ratings, storeInfo, world, worldFailed, rates } = raw;
   const apps = raw.apps.map((a) => ({ ...a, short: a.name }));
   const productApp = { ...raw.productApp };
   const anFailed = new Set(raw.anFailed);
@@ -664,6 +668,8 @@ export function buildFacts(raw, log = (_message) => {}) {
     latestAnalyticsDate: lastAnalytics,
     currency: 'EUR',
     store: storeAssets,
+    // Store metadata Apple refused for this key: versions, pages (custom product pages), events, tests.
+    storeDenied: storeDenied ?? [],
     markers,
     pagesDataUntil: null,
     crashesSeededUntil: null,

@@ -535,6 +535,9 @@
     }
     return out;
   }
+  // Store metadata Apple refused for the connected key (its role is too narrow): said in the views instead of an empty list.
+  const denied = (part) => (F.storeDenied || []).includes(part);
+  const DENIED_TEXT = 'Apple refused this to the connected App Store Connect key: its role is too narrow (a Sales and Reports key can\'t read in-app events, custom product pages or product page tests). On Connections, add a key with the App Manager or Admin role.';
   function calendar() {
     const today = localDay(Date.now()), start = addDays(today, -1), days = 42, end = addDays(start, days - 1);
     const dated = [...(F.calendar || []), ...storeDeadlines()];
@@ -563,7 +566,7 @@
       const t = el('span', { class: 'cal-today' }); t.style.left = `${x(today)}%`; track.append(t);
       return el('div', { class: 'cal-lane' }, appLink(a.id), track);
     });
-    $('#cal-lanes').replaceChildren(ticks, ...(rows.length ? rows : [el('p', { class: 'hint', text: 'Nothing planned in these six weeks.' })]));
+    $('#cal-lanes').replaceChildren(ticks, ...(rows.length ? rows : [el('p', { class: 'hint', text: denied('events') || denied('tests') ? DENIED_TEXT : 'Nothing planned in these six weeks.' })]));
     const due = dated.filter((c) => c.date >= today).sort((p, q) => (p.date < q.date ? -1 : 1)).map((c) => ({ ...c, who: WHO[c.who] ? c.who : 'moi' }));
     todoList($('#cal-due'), [...todoItems().filter((t) => t.who === 'toi'), ...due], 'No deadlines.');
   }
@@ -1045,6 +1048,7 @@
       partialUntil ? `Per-page figures up to ${longDay(partialUntil)}; Apple publishes the rest one to two days later.` : '',
       apiFrom != null ? `${apiFrom ? `After ${longDay(apiFrom)}, the` : 'The'} custom product pages come from Apple's detailed reports, which hide every row under 5 (country, device, iOS version): these are minimums, and "—" means Apple published nothing. The default product page gets the rest of the app's traffic.` : '',
       pendingN || partialUntil || apiFrom != null ? '' : 'A custom product page only gets traffic once it is live, through keywords or an Apple Ads campaign.',
+      denied('pages') ? DENIED_TEXT : '',
     ].filter(Boolean).join(' ');
     table($('#t-cpp'), 'cpp', [
       { key: 'name', label: 'Page', cell: (x) => el('span', {}, el('span', { class: 'name', text: x.name }), el('br'), el('span', { class: 'sub' }, appTag(x.appId), x.note ? `, ${x.note}` : null)), text: (x) => `${x.name} ${x.app} ${x.note || ''}` },
@@ -1061,14 +1065,14 @@
       { key: 'start', label: 'From', fmt: shortDate, cls: () => 'nw' },
       { key: 'end', label: 'To', fmt: shortDate, cls: () => 'nw' },
       { key: 'imp', label: 'In-app event impressions (app)', num: true, cell: (x) => document.createTextNode(nf.format(evImp(x.appId))) },
-    ], events, { defaultSort: { key: 'start', dir: -1 }, empty: ['No in-app events', 'Create one for a real moment in the app: a new feature, a season, a challenge.'] });
+    ], events, { defaultSort: { key: 'start', dir: -1 }, empty: denied('events') ? ['In-app events not readable', DENIED_TEXT] : ['No in-app events', 'Create one for a real moment in the app: a new feature, a season, a challenge.'] });
     table($('#t-tests'), 'tests', [
       { key: 'name', label: 'Test', cell: (x) => el('span', {}, el('span', { class: 'name', text: x.name }), el('br'), el('span', { class: 'sub' }, appTag(x.appId), x.treatments?.length ? `, ${x.treatments.length !== 1 ? 'treatments' : 'treatment'}: ${x.treatments.join(', ')}` : null)), text: (x) => `${x.name} ${x.app} ${(x.treatments || []).join(' ')}` },
       { key: 'state', label: 'Status', cell: (x) => stateCell(ST_TEST, x.state) },
       { key: 'traffic', label: 'Traffic tested', num: true, fmt: (v) => (v == null ? '—' : `${v}%`) },
       { key: 'start', label: 'Start', fmt: shortDate, cls: () => 'nw' },
       { key: 'end', label: 'Planned end', fmt: shortDate, cls: () => 'nw' },
-    ], tests, { defaultSort: { key: 'start', dir: -1 }, empty: ['No product page optimization tests', 'Test the first screenshot once the app gets enough visits.'] });
+    ], tests, { defaultSort: { key: 'start', dir: -1 }, empty: denied('tests') ? ['Product page tests not readable', DENIED_TEXT] : ['No product page optimization tests', 'Test the first screenshot once the app gets enough visits.'] });
   }
 
 

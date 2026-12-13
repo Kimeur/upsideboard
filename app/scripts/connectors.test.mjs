@@ -88,7 +88,7 @@ const SALES_HEAD = "Provider\tProvider Country\tSKU\tDeveloper\tTitle\tVersion\t
 const salesLine = (o) => SALES_HEAD.split("\t").map((c) => o[c] ?? "").join("\t");
 
 // A fake Apple: two days of sales, one app, an Analytics downloads file covering the second day only.
-function fakeIo({ appsStatus = 200, analytics = true, salesStatus = 200 } = {}) {
+function fakeIo({ appsStatus = 200, analytics = true, salesStatus = 200, metaStatus = 200 } = {}) {
   const store = new Map(), calls = [];
   const err = (status) => Object.assign(new Error(`status ${status}`), { status });
   const day = (date) => [SALES_HEAD,
@@ -109,13 +109,14 @@ function fakeIo({ appsStatus = 200, analytics = true, salesStatus = 200 } = {}) 
         if (appsStatus !== 200) throw err(appsStatus);
         return [{ id: "111", attributes: { name: "Demo", bundleId: "com.example.demo" } }];
       }
+      if (metaStatus !== 200 && /\/(appEvents|appCustomProductPages)\b/.test(path)) throw err(metaStatus);
       if (path.endsWith("/analyticsReportRequests")) return analytics ? [{ id: "rq", attributes: { accessType: "ONGOING" } }] : [];
       if (path.includes("/reports?")) return [{ id: "rp", attributes: { name: "App Downloads Standard" } }];
       if (path.includes("/instances?")) return [{ id: "in1", attributes: { processingDate: "2026-03-03" } }];
       if (path.includes("/segments")) return [{ attributes: { url: "https://example.invalid/seg" } }];
       return [];
     },
-    async json(path, method) { calls.push(`${method ?? "GET"} ${path}`); return { data: [] }; },
+    async json(path, method) { calls.push(`${method ?? "GET"} ${path}`); if (metaStatus !== 200 && /\/(appCustomProductPages|appStoreVersionExperimentsV2)\b/.test(path)) throw err(metaStatus); return { data: [] }; },
     async download() { return "Date\tApp Apple Identifier\tDownload Type\tCounts\tTerritory\tDevice\tSource Type\tPage Type\n2026-03-02\t111\tFirst-time download\t7\tFR\tiPhone\tApp Store Search\tProduct Page"; },
     async publicJson(url) { if (url.includes("currency-api")) return { eur: { usd: 1.25 } }; return { results: [] }; },
     cache: { get: async (k, key) => store.get(`${k}|${key}`) ?? null, put: async (k, key, t) => void store.set(`${k}|${key}`, t) },
@@ -165,4 +166,13 @@ test("facts: an app without Analytics requests gets them created only when allow
 test("facts: every sales report failing with 500 is reported as a vendor number problem", async () => {
   const { io } = fakeIo({ salesStatus: 500 });
   await assert.rejects(fetchAscRaw(io, { vendor: "123456", days: 10, now: NOW, worldRatings: false }), /vendor number/);
+});
+
+test("store metadata Apple refuses (403, a Sales and Reports key) is listed in facts.storeDenied; other errors are not", async () => {
+  const denied = buildFacts(await fetchAscRaw(fakeIo({ metaStatus: 403 }).io, { vendor: "123456", days: 2, now: NOW, worldRatings: false }));
+  assert.deepEqual(denied.storeDenied, ["events", "pages", "tests"]);
+  const ok = buildFacts(await fetchAscRaw(fakeIo().io, { vendor: "123456", days: 2, now: NOW, worldRatings: false }));
+  assert.deepEqual(ok.storeDenied, []);
+  const flaky = buildFacts(await fetchAscRaw(fakeIo({ metaStatus: 500 }).io, { vendor: "123456", days: 2, now: NOW, worldRatings: false }));
+  assert.deepEqual(flaky.storeDenied, []);
 });
