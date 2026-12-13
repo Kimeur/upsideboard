@@ -60,15 +60,15 @@ The first three screenshots come from the dashboard its author runs on their own
 
 What an install does once you connect your stores:
 
-- **All your apps on one board.** Impressions, page views, downloads, sessions, crashes, trials, conversions and proceeds, per app and all together, iOS and Android, up to six months back. A sync runs every four hours.
+- **All your apps on one board.** Impressions, page views, downloads, sessions, crashes, trials, conversions and proceeds, per app and all together, iOS and Android, up to six months back. A sync runs every four hours. Impressions, page views, sessions and crashes come from Apple's Analytics reports, which start a day or two after an Admin key asks for them (see [SELF_HOSTING.md](SELF_HOSTING.md#connect-your-stores)).
 - **The funnel, step by step.** From impression to payment, each app compared with your other apps and with market benchmarks, so the weak step stands out.
 - **Upsides, ranked.** The Opportunities view sizes each leak and writes what to change as a prompt you can hand to your coding agent.
-- **Alerts and a weekly summary.** Download spikes and drops, rating and ranking moves, crash rises, revenue gaps: on the board and by email (you can turn the email off).
+- **Alerts and a weekly summary.** Download spikes and drops, rating and ranking moves, crash days, revenue coming back after quiet days: on the board and by email (you can turn the email off).
 - **Live purchases.** Trials, subscriptions, renewals and refunds as they happen, from a RevenueCat webhook.
-- **Keywords.** Daily positions in every country, terms close to the top 10, and a keyword explorer; search popularity when you add an Apple Ads key.
+- **Keywords.** Daily positions for the terms in each app's name, in the countries of its App Store languages, terms close to the top 10, and a keyword explorer; search popularity when you add an Apple Ads key.
 - **Releases on the curve.** Versions, name changes and in-app events marked on the charts, to see what moved the numbers.
 - **Ask your AI assistant.** An MCP server lets Claude, Cursor and other assistants read your figures ([MCP.md](MCP.md)).
-- **Your keys stay yours.** Self-hosted, your App Store Connect, Google Play, Apple Ads and RevenueCat keys and data never leave your server. Store keys are encrypted at rest.
+- **Your keys stay yours.** Self-hosted, your App Store Connect, Google Play and Apple Ads keys and your data stay on your server, encrypted at rest. RevenueCat sends its events to your server through a webhook; only a hash of its secret is kept.
 
 ### Where it stands today
 
