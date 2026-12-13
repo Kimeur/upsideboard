@@ -2496,28 +2496,38 @@
     try { conns = UB.connections ? (await UB.connections()).connections : null; } catch { conns = null; }
     if (F) return; // the figures arrived while the connections were being read
     const asc = (conns || []).filter((c) => c.provider === 'app_store_connect');
-    const ok = asc.filter((c) => c.status !== 'broken');
+    const running = asc.filter((c) => c.status === 'syncing' || c.status === 'ok');
+    const failed = asc.find((c) => c.status === 'error');
+    const stopPoll = () => { if (firstSyncPoll) { clearInterval(firstSyncPoll); firstSyncPoll = null; } };
     const tour = () => el('button', { type: 'button', class: 'btn', 'data-tour': '', text: 'Take the tour' });
     let body;
-    if (ok.length) {
-      const since = Math.min(...ok.map((c) => new Date(c.createdAt).getTime() || Date.now()));
+    if (running.length) {
+      const since = Math.min(...running.map((c) => new Date(c.createdAt).getTime() || Date.now()));
       const min = Math.max(0, Math.round((Date.now() - since) / 60_000));
-      const err = ok.find((c) => c.lastError)?.lastError;
       body = [
         el('strong', { text: 'Your first sync is running' }),
         el('span', { text: `Upsideboard is reading up to six months of App Store reports. It started ${min < 1 ? 'just now' : min === 1 ? 'a minute ago' : `${min} minutes ago`} and usually takes 5 to 15 minutes. This page fills in by itself.` }),
-        err ? el('span', { class: 'error', text: `Last message from Apple: ${err}` }) : null,
         el('span', { class: 'acts' }, tour(), el('a', { class: 'btn', href: '/connections', text: 'Connections' })),
       ];
       if (!firstSyncPoll) firstSyncPoll = setInterval(() => { if (F) { clearInterval(firstSyncPoll); firstSyncPoll = null; } else load(); }, 30_000);
-      syncPopup(ok[0].id);
+      syncPopup(running[0].id);
+    } else if (failed) {
+      stopPoll();
+      body = [
+        el('strong', { text: 'The first sync failed' }),
+        el('span', { class: 'error', text: failed.lastError || 'Sync failed on the server.' }),
+        el('span', { text: 'It is tried again within 4 hours, or now with Sync now on the Connections page.' }),
+        el('span', { class: 'acts' }, el('a', { class: 'btn primary', href: '/connections', text: 'Open Connections' }), tour()),
+      ];
     } else if (asc.length) {
+      stopPoll();
       body = [
         el('strong', { text: 'Your App Store Connect key stopped working' }),
         el('span', { text: asc[0].lastError || 'Apple refused it. Add a new key on the Connections page.' }),
         el('span', { class: 'acts' }, el('a', { class: 'btn primary', href: '/connections', text: 'Open Connections' })),
       ];
     } else {
+      stopPoll();
       body = [
         el('strong', { text: 'No figures yet' }),
         el('span', { text: 'Add an App Store Connect key: the first sync takes 5 to 15 minutes, then this page fills in.' }),

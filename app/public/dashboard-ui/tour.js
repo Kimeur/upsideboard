@@ -56,8 +56,10 @@
     root.remove();
     root = null;
     removeEventListener('resize', place);
+    removeEventListener('scroll', place, true);
+    document.removeEventListener('keydown', key, true);
     try { localStorage.setItem('ub.tourDone', '1'); } catch {}
-    from?.focus?.();
+    (from?.isConnected ? from : document.querySelector('#no-data .btn'))?.focus?.();
   }
 
   function key(ev) {
@@ -93,8 +95,9 @@
     next.addEventListener('click', () => go(1));
     back.addEventListener('click', () => go(-1));
     root.querySelector('.tour-skip').addEventListener('click', stop);
-    root.addEventListener('keydown', key);
+    document.addEventListener('keydown', key, true);
     addEventListener('resize', place);
+    addEventListener('scroll', place, true);
     place();
     next.focus();
   }
