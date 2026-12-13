@@ -34,11 +34,19 @@ declare global {
 // Until the stylesheet is in and the first figures are drawn, one loading screen covers the page: without it the
 // markup showed unstyled (giant icons) and then the dashboard's own skeleton, one after the other.
 const LOADER_CSS = `
-.ub-loader{position:fixed;inset:0;z-index:1000;display:grid;place-content:center;justify-items:center;gap:14px;background:oklch(96.4% 0.002 60);color:oklch(47% 0.013 45);font:500 14px/1.4 "General Sans",ui-sans-serif,system-ui,sans-serif}
-.ub-loader i{width:22px;height:22px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:ub-spin .8s linear infinite}
-@keyframes ub-spin{to{transform:rotate(360deg)}}
-:root[data-theme="dark"] .ub-loader{background:oklch(17% 0.006 50);color:oklch(70% 0.01 60)}
-@media (prefers-reduced-motion:reduce){.ub-loader i{animation:none;border-right-color:currentColor;opacity:.5}}
+.ub-loader{position:fixed;inset:0;z-index:1000;display:grid;place-content:center;justify-items:center;gap:22px;background:#FFFFFF;color:#101114;font:600 20px/1.3 "Space Grotesk",ui-sans-serif,system-ui,sans-serif;letter-spacing:-.01em}
+.ub-loader svg{width:64px;height:64px;overflow:visible}
+.ub-loader rect{fill:#101114;transform-box:fill-box;transform-origin:50% 100%;animation:ub-bar 1.4s cubic-bezier(.45,0,.2,1) infinite}
+.ub-loader .b2{animation-delay:.14s}
+.ub-loader .b3{fill:#F0735A;animation-delay:.28s}
+@keyframes ub-bar{0%,100%{transform:scaleY(1)}45%{transform:scaleY(.28)}}
+.ub-loader p{margin:0}
+.ub-loader p span{display:inline-block;width:1.2em;text-align:left}
+.ub-loader p span::after{content:"";animation:ub-dots 1.4s steps(4,end) infinite}
+@keyframes ub-dots{0%{content:""}25%{content:"."}50%{content:".."}75%,100%{content:"..."}}
+:root[data-theme="dark"] .ub-loader{background:#0E0F12;color:#F3F4F6}
+:root[data-theme="dark"] .ub-loader rect:not(.b3){fill:#F3F4F6}
+@media (prefers-reduced-motion:reduce){.ub-loader rect,.ub-loader p span::after{animation:none}.ub-loader p span::after{content:"..."}}
 `;
 // Past this, the dashboard shows whatever it has (its own error panel retries on its own).
 const LOADER_MAX_MS = 20_000;
@@ -91,8 +99,13 @@ export function DashboardMount({ markup, bridge, loading }: { markup: string; br
         <div className="ub-loader" role="status" aria-live="polite">
           {/* CSS as innerHTML: the prerender minifies style text, which React would report as a hydration mismatch (#418). */}
           <style dangerouslySetInnerHTML={{ __html: LOADER_CSS }} />
-          <i aria-hidden="true" />
-          {loading}
+          {/* The logo's three bars, falling and rising one after the other. */}
+          <svg viewBox="0 0 28 28" aria-hidden="true">
+            <rect className="b1" x="3" y="13" width="6" height="11" rx="2" />
+            <rect className="b2" x="11" y="9" width="6" height="15" rx="2" />
+            <rect className="b3" x="19" y="3" width="6" height="21" rx="2" />
+          </svg>
+          <p>{loading.replace(/[.…]+$/, "")}<span aria-hidden="true" /></p>
         </div>
       )}
       <div ref={root} style={ready ? undefined : { visibility: "hidden" }} dangerouslySetInnerHTML={{ __html: markup }} />
