@@ -371,3 +371,17 @@ export async function playFacts({ apps, from, toEUR, sa, bucket, cache, log = co
   const last = (t) => out[t].rows.reduce((m, r) => (r[0] > m ? r[0] : m), '') || null;
   return { apps: pkgApp, status, statsUntil: last('daily'), vitalsUntil: last('vitals'), reviews: reviews.filter((r) => r.date >= from).slice(0, 500), ...out };
 }
+
+// What the Connections page says when Google Play failed while the App Store part worked. Only the parts and the
+// HTTP status: Google's error text is never shown.
+export function playFailure(play): string | null {
+  if (!play) return "Google Play could not be read this time (see that the service account can open the app in Play Console). The App Store figures are up to date.";
+  const parts = ["apps", "stats", "sales", "vitals", "reviews"]
+    .filter((k) => String(play.status?.[k] || "").startsWith("error"))
+    .map((k) => {
+      const code = /^error (\d{3})\b/.exec(String(play.status[k]))?.[1];
+      return code ? `${k} (HTTP ${code})` : k;
+    });
+  if (!parts.length) return null;
+  return `Google Play: ${parts.join(", ")} failed this time; the last good Play figures are kept where there are some. The App Store figures are up to date.`;
+}

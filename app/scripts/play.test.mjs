@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
 import { generateKeyPairSync } from 'node:crypto';
-import { decodeText, playFacts, csv, statsFile, packageMap, addStats, addSale, unzip, tables, PLAY_FEE, MAX_UNZIPPED, readCapped, bucketOf, parseServiceAccount } from '../src/connectors/play.ts';
+import { decodeText, playFacts, csv, statsFile, packageMap, addStats, addSale, unzip, tables, PLAY_FEE, MAX_UNZIPPED, readCapped, bucketOf, parseServiceAccount, playFailure } from '../src/connectors/play.ts';
 
 const utf16 = (s) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(s, 'utf16le')]);
 
@@ -155,4 +155,12 @@ test('a streamed download stops as soon as it passes the cap', async () => {
   assert.ok(pulled < 10, `read ${pulled} chunks`);
   const ok = await readCapped(new Response('hello'), 10);
   assert.equal(ok.toString(), 'hello');
+});
+
+test('playFailure: names the failed parts and the HTTP status only, null when all is well', () => {
+  assert.equal(playFailure({ status: { apps: 'ok', stats: 'ok (3 files)', sales: 'ok (0 orders)', vitals: 'ok', reviews: 'ok' } }), null);
+  const m = playFailure({ status: { apps: 'ok', stats: 'error 403', sales: 'error some text from Google with a token abc', vitals: 'ok' } });
+  assert.match(m, /stats \(HTTP 403\), sales failed/);
+  assert.doesNotMatch(m, /token|abc/);
+  assert.match(playFailure(null), /Google Play could not be read/);
 });

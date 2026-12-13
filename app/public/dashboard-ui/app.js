@@ -1086,7 +1086,8 @@
   const HOUR_KINDS = ['trial', 'subscription', 'conversion', 'renewal', 'purchase'];
   const bundleApp = (b) => F?.apps.find((a) => a.bundleId.split('.').pop() === b);
   // The app behind a live event. RevenueCat names a product; only some product ids carry the bundle id,
-  // so: bundle suffix, then Apple's product list (facts.products), then a product id that starts with the app's name.
+  // so: bundle suffix, then Apple's product list (facts.products), then a product id under the app's bundle id,
+  // then a product id that starts with the app's name.
   const plain = (v) => String(v || '').normalize('NFD').replace(/[^a-z0-9]/gi, '').toLowerCase();
   const evAppMemo = new Map();
   function evApp(x) {
@@ -1095,6 +1096,7 @@
     if (!evAppMemo.has(key)) {
       const p = plain(x.product);
       evAppMemo.set(key, bundleApp(x.app) || appById(F.products?.[x.product])
+        || (x.product ? F.apps.find((a) => a.bundleId && x.product.startsWith(`${a.bundleId}.`)) : undefined)
         || (p ? F.apps.find((a) => [a.name, a.bundleId.split('.').pop()].some((n) => plain(n).length >= 4 && p.startsWith(plain(n)))) : undefined));
     }
     return evAppMemo.get(key);
@@ -1130,7 +1132,7 @@
       if (OFF.has('live') || !UB.live) throw new Error('off');
       // The app's server keeps the events its RevenueCat webhook received (getLiveFeed); null when none is set up.
       const j = await UB.live();
-      L = j?.enabled ? { events: j.events || [], stored: true } : null;
+      L = j?.enabled ? { events: j.events || [], stored: true, hookAt: j.hookLastEventAt || null } : null;
     } catch { L = null; }
     liveKnown = true;
     mem('stats.live', L ? '1' : '0');
@@ -1195,7 +1197,7 @@
       k('Trials started', 'trial'), k('New subscriptions', 'subscription'), k('Trials converted to paid', 'conversion'),
       k('Renewals', 'renewal'), k('Cancellations', 'cancellation', { goodIsUp: false }), k('Revenue today', 'revenue'),
     ]);
-    $('#lv-last').textContent = !L ? (liveKnown ? 'RevenueCat is not connected: add its webhook on the Connections page to see purchases here as they happen.' : 'Loading the live feed.') : all[0] ? `Last event: ${timeFmt(all[0].at)}.` : 'Waiting for the first event.';
+    $('#lv-last').textContent = !L ? (liveKnown ? 'RevenueCat is not connected: add its webhook on the Connections page to see purchases here as they happen.' : 'Loading the live feed.') : all[0] ? `Last event: ${timeFmt(all[0].at)}.` : L.hookAt ? `The webhook works (last call ${timeFmt(L.hookAt)}). Test and sandbox events are not shown: the first real purchase will appear here.` : 'Waiting for the first event.';
     $('#lv-feed').replaceChildren(...(all.length ? all.slice(0, 14).map(feedItem) : [el('li', { class: 'empty' }, el('span', { text: FEED_EMPTY }))]));
 
     // Hour by hour, local time: today against yesterday.
@@ -1220,12 +1222,12 @@
       { key: 'name', label: 'App', cell: (x) => (x.id ? appLink(x.id) : document.createTextNode(x.name)), text: (x) => x.name },
       num('dLast', dlLabel), num('d30', 'Downloads 30 d'),
       num('trial', 'Trials'), num('paid', 'New paying'), num('renewal', 'Renewals'), num('cancellation', 'Cancellations'), num('refund', 'Refunds'),
-      { key: 'revenue', label: 'Revenus', num: true, fmt: fmt.eur },
+      { key: 'revenue', label: 'Revenue', num: true, fmt: fmt.eur },
     ], [...byApp.values()], { defaultSort: { key: 'd30', dir: -1 }, pageSize: 10, empty: none });
     table($('#t-lv-countries'), 'lv-countries', [
       { key: 'country', label: 'Country', cell: (x) => (x.country ? countryCell(x.country) : document.createTextNode('Unknown')), text: (x) => (x.country ? `${regionName(x.country)} ${x.country}` : 'Unknown') },
       num('d30', 'Downloads 30 d'), num('n', 'Events'), num('trial', 'Trials'), num('paid', 'New paying'),
-      { key: 'revenue', label: 'Revenus', num: true, fmt: fmt.eur },
+      { key: 'revenue', label: 'Revenue', num: true, fmt: fmt.eur },
     ], [...byCountry.values()], { defaultSort: { key: 'd30', dir: -1 }, pageSize: 10, empty: none });
     table($('#t-lv-log'), 'lv-log', [
       { key: 'at', label: 'Date', fmt: (v) => timeFmt(v) },
@@ -1290,7 +1292,8 @@
       try { j = await UB.live(); } catch { streamOk = false; setStreamState(); return; }
       streamOk = true;
       if (!j?.enabled) { if (L) { L = null; drawLive(); } setStreamState(); return; }
-      if (!L) { L = { events: j.events || [], stored: true }; drawLive(); setStreamState(); return; }
+      if (!L) { L = { events: j.events || [], stored: true, hookAt: j.hookLastEventAt || null }; drawLive(); setStreamState(); return; }
+      L.hookAt = j.hookLastEventAt || null;
       const known = new Set(L.events.map((x) => x.id));
       const fresh = (j.events || []).filter((x) => !known.has(x.id)).reverse(); // oldest first, so the newest toast is last
       for (const x of fresh) onPurchase(x);
