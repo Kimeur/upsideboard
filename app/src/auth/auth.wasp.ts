@@ -18,6 +18,7 @@ import {
   getVerificationEmailContent,
 } from "./email-and-pass/emails" with { type: "ref" };
 import { onBeforeSignup } from "./signupGate" with { type: "ref" };
+import { googleSignIn } from "../cloud/cloud.wasp";
 import {
   getDiscordAuthConfig,
   getDiscordUserFields,
@@ -50,8 +51,7 @@ const emailAuthMethod: EmailAuthConfig = {
 // @ts-expect-error Demo purposes
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const usernameAndPasswordAuthMethod: UsernameAndPasswordConfig = {};
-// @ts-expect-error Demo purposes
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+// Google sign-in, on when src/cloud/cloud.wasp.ts says so (invite check: userSignupFields.ts).
 const googleAuthMethod: SocialAuthConfig = {
   userSignupFields: getGoogleUserFields,
   configFn: getGoogleAuthConfig,
@@ -77,7 +77,7 @@ export const authConfig: Auth = {
     //       (RequestPasswordResetRoute, PasswordResetRoute, EmailVerificationRoute)
     email: emailAuthMethod,
     // usernameAndPassword: usernameAndPasswordAuthMethod,
-    // google: googleAuthMethod,
+    ...(googleSignIn ? { google: googleAuthMethod } : {}),
     // gitHub: gitGubAuthMethod,
     // discord: discordAuthMethod,
   },

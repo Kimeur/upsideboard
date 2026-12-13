@@ -1,9 +1,11 @@
 import { defineUserSignupFields } from "wasp/auth/providers/types";
-import { env } from "wasp/server";
+import { env, HttpError, prisma } from "wasp/server";
+import { allowedEmails, socialSignupRefusal } from "./gate";
 import { z } from "zod";
 
 function isAdminEmail(email: string): boolean {
-  return env.ADMIN_EMAILS.includes(email);
+  const e = email.trim().toLowerCase();
+  return env.ADMIN_EMAILS.some((a) => a.toLowerCase() === e);
 }
 
 const emailDataSchema = z.object({
@@ -82,21 +84,33 @@ const googleDataSchema = z.object({
   }),
 });
 
+// Google sign-up: Wasp reads these fields after onBeforeSignup and before it creates the
+// user, so the invite check for Google happens here, on the verified email (gate.ts).
 export const getGoogleUserFields = defineUserSignupFields({
-  email: (data) => {
-    const googleData = googleDataSchema.parse(data);
-    return googleData.profile.email;
+  email: async (data) => {
+    const { profile } = googleDataSchema.parse(data);
+    const email = profile.email.trim().toLowerCase();
+    // Email sign-ups keep the address as typed, so compare without case.
+    const taken = (await prisma.user.count({ where: { email: { equals: email, mode: "insensitive" } } })) > 0;
+    const refusal = socialSignupRefusal({
+      email,
+      verified: profile.email_verified,
+      allowed: allowedEmails(process.env),
+      taken,
+    });
+    if (refusal) throw new HttpError(403, refusal);
+    return email;
   },
   username: (data) => {
     const googleData = googleDataSchema.parse(data);
-    return googleData.profile.email;
+    return googleData.profile.email.trim().toLowerCase();
   },
   isAdmin: (data) => {
     const googleData = googleDataSchema.parse(data);
     if (!googleData.profile.email_verified) {
       return false;
     }
-    return isAdminEmail(googleData.profile.email);
+    return isAdminEmail(googleData.profile.email.trim().toLowerCase());
   },
 });
 

@@ -10,3 +10,7 @@ export const homeSpec: Spec = [
 
 // No extra <head> tags (no analytics).
 export const cloudHead: string[] = [];
+
+// Sign in with Google. Off here: once on, Wasp won't start without GOOGLE_CLIENT_ID and
+// GOOGLE_CLIENT_SECRET (Google Cloud OAuth client, redirect URI <server URL>/auth/google/callback).
+export const googleSignIn = false;

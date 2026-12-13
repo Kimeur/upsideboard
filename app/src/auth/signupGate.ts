@@ -1,25 +1,17 @@
 import { HttpError } from "wasp/server";
 import type { OnBeforeSignupHook } from "wasp/server/auth";
 import { CLOUD } from "../cloud/edition";
+import { allowedEmails } from "./gate";
 
-// Accounts are for invited testers only. An email can sign up only if it is
-// listed in SIGNUP_ALLOWLIST or ADMIN_EMAILS (comma-separated, case ignored).
-// An empty list means nobody can sign up.
-function allowed(): Set<string> {
-  const list = [process.env.SIGNUP_ALLOWLIST, process.env.ADMIN_EMAILS]
-    .filter(Boolean)
-    .join(",");
-  return new Set(
-    list
-      .split(",")
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean),
-  );
-}
-
+// Accounts are for invited people only (see gate.ts).
+// Google sign-ups are checked in userSignupFields.ts instead: here their provider user id
+// is the Google account id, and the verified email is only known from the profile,
+// which Wasp reads after this hook and before it creates the user. Every other provider
+// is checked here on its provider user id, which for email sign-ups is the email.
 export const onBeforeSignup: OnBeforeSignupHook = async ({ providerId }) => {
+  if (providerId.providerName === "google") return;
   const email = providerId.providerUserId.trim().toLowerCase();
-  if (!allowed().has(email)) {
+  if (!allowedEmails(process.env).has(email)) {
     throw new HttpError(
       403,
       CLOUD
