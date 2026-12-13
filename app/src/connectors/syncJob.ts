@@ -161,7 +161,18 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
     const err = e as Error & { kind?: string };
     const broken = e instanceof AscError && (err.kind === "auth" || err.kind === "forbidden");
     const message = e instanceof AscError || err.kind === "input" ? err.message : "Sync failed on the server. It will be retried.";
-    if (!(e instanceof AscError)) console.error(`syncAppStoreSales ${c.id}:`, err.message);
+    // Some errors carry no message (an AggregateError from a failed connection, a thrown non-Error): log what
+    // identifies them, so a failing sync can be traced from the server logs.
+    if (!(e instanceof AscError)) {
+      const x = err as Error & { code?: unknown; cause?: unknown; errors?: unknown[] };
+      const cause = x?.cause instanceof Error ? `${x.cause.name}: ${x.cause.message}` : x?.cause != null ? String(x.cause) : "";
+      const inner = Array.isArray(x?.errors) ? x.errors.slice(0, 3).map((i) => (i instanceof Error ? `${i.name}: ${i.message}` : String(i))).join("; ") : "";
+      const where = typeof x?.stack === "string" ? x.stack.split("\n").slice(1, 6).map((l) => l.trim()).join(" | ") : "";
+      console.error(
+        `syncAppStoreSales ${c.id}: ${x?.name ?? typeof e} ${x?.message ?? String(e)}` +
+          `${x?.code != null ? ` code=${String(x.code)}` : ""}${cause ? ` cause=${cause}` : ""}${inner ? ` errors=${inner}` : ""}${where ? ` at ${where}` : ""}`,
+      );
+    }
     // updateMany: the connection may have been removed meanwhile.
     await StoreConnection.updateMany({
       where: { id: c.id },
