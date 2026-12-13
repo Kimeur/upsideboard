@@ -94,7 +94,7 @@
     else if (ev.key === 'ArrowLeft' && i > 0) { ev.preventDefault(); to(i - 1); }
     else if (ev.key === 'Tab') {
       // Focus stays inside the note while the tour is open.
-      const f = [...box.querySelectorAll('button:not([hidden])')];
+      const f = [...box.querySelectorAll('.tour-x, .tour-back:not([hidden]), .tour-next')];
       const k = f.indexOf(document.activeElement);
       ev.preventDefault();
       f[(k + (ev.shiftKey ? -1 : 1) + f.length) % f.length].focus();
