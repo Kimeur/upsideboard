@@ -22,7 +22,7 @@ import { syncAppStoreSales } from "./syncJob" with { type: "ref" };
 // next) and the background sync that turns them into figures.
 export const connectorsSpec: Spec = [
   route("ConnectionsRoute", "/connections", page(ConnectionsPage, { authRequired: true })),
-  query(getConnections, { entities: ["StoreConnection"] }),
+  query(getConnections, { entities: ["StoreConnection", "ConnectionFacts"] }),
   query(getDownloads, { entities: ["SalesDay"] }),
   query(getDashboardFacts, { entities: ["ConnectionFacts"] }),
   query(getDashboardAlerts, { entities: ["ConnectionFacts"] }),
