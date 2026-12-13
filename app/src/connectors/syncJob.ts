@@ -5,7 +5,7 @@ import { notify } from "./notify";
 import { buildFacts, fetchAscRaw } from "./asc/report";
 import { BACKFILL_DAYS, clientFor, PROVIDER_ASC, reportDates } from "./ascService";
 import { decrypt, playSecretContext, serverKeys } from "./crypto";
-import { parseServiceAccount, playFacts } from "./play";
+import { parseServiceAccount, playFacts, playFailure } from "./play";
 import { ranksView } from "../keywords/ranks";
 
 type Args = { connectionId?: string };
@@ -72,6 +72,8 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
 
     // Google Play, when this connection has it: a block of its own (facts.play), the App Store tables stay as they
     // are. A Google failure never fails the sync: it keeps the last good block, marked stale.
+    // A Google Play failure doesn't fail the App Store sync, but the Connections page says so (lastError).
+    let playProblem: string | null = null;
     if (c.playSecret && c.playBucket) {
       let play: any = null;
       try {
@@ -88,6 +90,7 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
         io.log(`play: ${e instanceof Error ? e.message : String(e)}`);
       }
       const broken = (p: any) => !p || ["apps", "stats", "sales"].some((k) => String(p.status?.[k] || "").startsWith("error"));
+      playProblem = playFailure(play);
       const last: any = (prev?.data as any)?.play ?? null;
       if (broken(play) && last && !broken(last)) {
         io.log("play: kept the last good figures");
@@ -98,6 +101,7 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
     // Google Play removed (maybe while this sync was reading it): its files and kept reviews go too.
     const now = await StoreConnection.findFirst({ where: { id: c.id }, select: { playSecret: true } });
     if (!now?.playSecret) {
+      playProblem = null;
       delete facts.play;
       await RawReport.deleteMany({ where: { connectionId: c.id, kind: { in: ["play", "play-reviews"] } } });
     }
@@ -152,7 +156,7 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
 
     await StoreConnection.updateMany({
       where: { id: c.id },
-      data: { status: "ok", lastError: null, lastSyncAt: new Date() },
+      data: { status: "ok", lastError: playProblem, lastSyncAt: new Date() },
     });
   } catch (e) {
     // A refused or under-privileged key stops being synced until the person fixes it; anything else (Apple down,
@@ -180,3 +184,4 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
     });
   }
 };
+

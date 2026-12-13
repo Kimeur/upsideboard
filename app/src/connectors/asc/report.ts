@@ -348,11 +348,18 @@ export async function fetchAscRaw(io, opts) {
     apps = [...seenApps.values()];
   }
 
+  // Parts Apple refused for this key (401/403): its role is too narrow (Sales and Reports can't read app metadata).
+  // The dashboard says so instead of showing an empty list.
+  const denied = new Set();
+  const refused = (part, e) => { if (e?.status === 401 || e?.status === 403) denied.add(part); };
+
   // Which apps sell something (subscription group or in-app purchase), and every product id of each app.
+  // When Apple refuses the list, the app's model is guessed from the sales reports later (buildFacts), never "Free".
   const productApp = {};
   for (const a of apps) {
-    const g = await io.json(`/v1/apps/${a.id}/subscriptionGroups?include=subscriptions&fields[subscriptions]=productId&limit=50&limit[subscriptions]=50`).catch(() => ({ data: [] }));
-    const i = await io.json(`/v2/apps/${a.id}/inAppPurchases?fields[inAppPurchases]=productId&limit=200`).catch(() => ({ data: [] }));
+    const productsRefused = (e) => { refused('products', e); if (e?.status !== 404) a.productsUnknown = true; log(`products ${a.id}: ${e?.status ?? e?.message ?? e}`); return { data: [] }; };
+    const g = await io.json(`/v1/apps/${a.id}/subscriptionGroups?include=subscriptions&fields[subscriptions]=productId&limit=50&limit[subscriptions]=50`).catch(productsRefused);
+    const i = await io.json(`/v2/apps/${a.id}/inAppPurchases?fields[inAppPurchases]=productId&limit=200`).catch(productsRefused);
     a.hasSubs = (g?.data ?? []).length > 0;
     a.monetized = a.hasSubs || (i?.data ?? []).length > 0;
     for (const x of [...(g?.included ?? []), ...(i?.data ?? [])]) if (x.attributes?.productId) productApp[x.attributes.productId] = a.id;
@@ -363,10 +370,6 @@ export async function fetchAscRaw(io, opts) {
 
   // Store assets: last versions, custom product pages, in-app events, product page tests.
   const storeAssets = {};
-  // Parts Apple refused for this key (401/403): its role is too narrow (Sales and Reports can't read app metadata).
-  // The dashboard says so instead of showing an empty list.
-  const denied = new Set();
-  const refused = (part, e) => { if (e?.status === 401 || e?.status === 403) denied.add(part); };
   for (const a of apps) {
     const S = (storeAssets[a.id] = { pages: [], events: [], tests: [], versions: [] });
     try {
@@ -503,12 +506,15 @@ export function buildFacts(raw, log = (_message) => {}) {
   // Sales: downloads, updates, in-app purchases and revenue, by country and device.
   const salesDownloads = [];
   const skuToApp = {};
+  // Apps the reports show selling: a fallback for the app's model when Apple's product list was not readable.
+  const soldIn = new Set(), soldSubs = new Set();
   for (const r of sales) if (!IAP.has(r['Product Type Identifier'])) skuToApp[r.SKU] = r['Apple Identifier'];
   for (const r of sales) {
     const t = r['Product Type Identifier'];
     const appId = IAP.has(t) ? skuToApp[r['Parent Identifier']] : r['Apple Identifier'];
     if (!appIds.has(appId)) continue;
     if (IAP.has(t) && r.SKU && !productApp[r.SKU]) productApp[r.SKU] = appId;
+    if (IAP.has(t)) (t === 'IAY' ? soldSubs : soldIn).add(appId);
     const units = num(r.Units);
     const revenue = toEUR(num(r['Developer Proceeds']) * units, r['Currency of Proceeds']);
     const d = r.date, cc = r['Country Code'] || '—', dev = r.Device || '—';
@@ -532,6 +538,7 @@ export function buildFacts(raw, log = (_message) => {}) {
   for (const r of events) {
     const appId = r['App Apple ID'];
     if (!appIds.has(appId)) continue;
+    soldSubs.add(appId);
     const q = num(r.Quantity) || 1, ev = r.Event, d = r['Event Date'] || r.date, cc = r.Country || '—';
     if (/^Start Introductory Offer/.test(ev)) { dailyT.add([d, appId], { trials: q }); byCountry.add([d, appId, cc], { trials: q }); }
     else if (/Paid Subscription from Introductory Offer/.test(ev)) { dailyT.add([d, appId], { conversions: q }); byCountry.add([d, appId, cc], { conversions: q }); }
@@ -543,6 +550,7 @@ export function buildFacts(raw, log = (_message) => {}) {
   const lastSnap = Object.keys(subs).filter((d) => subs[d].length).sort().pop();
   const subsNow = {};
   for (const r of subs[lastSnap] ?? []) {
+    if (appIds.has(r['App Apple ID'])) soldSubs.add(r['App Apple ID']);
     const s = (subsNow[r['App Apple ID']] ??= { subscribers: 0, activeTrials: 0 });
     s.subscribers += num(r['Active Standard Price Subscriptions']);
     s.activeTrials += num(r['Active Free Trial Introductory Offer Subscriptions']);
@@ -674,7 +682,7 @@ export function buildFacts(raw, log = (_message) => {}) {
     pagesDataUntil: null,
     crashesSeededUntil: null,
     pagesCoverage: pp.coverage,
-    apps: apps.map((a) => ({ id: a.id, name: a.short, storeName: a.name, bundleId: a.bundleId, icon: Object.values(ratings[a.id] ?? {}).map((x) => x.icon).find(Boolean) ?? null, model: a.hasSubs ? 'Subscription' : a.monetized ? 'In-app purchase' : 'Free', ...(subsNow[a.id] ?? { subscribers: 0, activeTrials: 0 }), ratings: ratings[a.id] ?? {}, ratingWorld: world[String(a.id)] ? { ...world[String(a.id)], partial: worldFailed > 0 } : { count: 0, rating: null, countries: [], partial: worldFailed > 0 }, info: storeInfo[a.id] ?? null })),
+    apps: apps.map((a) => ({ id: a.id, name: a.short, storeName: a.name, bundleId: a.bundleId, icon: Object.values(ratings[a.id] ?? {}).map((x) => x.icon).find(Boolean) ?? null, model: a.hasSubs || soldSubs.has(a.id) ? 'Subscription' : a.monetized || soldIn.has(a.id) ? 'In-app purchase' : a.productsUnknown ? 'Unknown' : 'Free', ...(subsNow[a.id] ?? { subscribers: 0, activeTrials: 0 }), ratings: ratings[a.id] ?? {}, ratingWorld: world[String(a.id)] ? { ...world[String(a.id)], partial: worldFailed > 0 } : { count: 0, rating: null, countries: [], partial: worldFailed > 0 }, info: storeInfo[a.id] ?? null })),
     products: Object.fromEntries(Object.entries(productApp).sort(([a], [b]) => (a < b ? -1 : 1))),
     daily: pack(dailyT, ['date', 'app']),
     bySource: pack(bySource, ['date', 'app', 'source']),

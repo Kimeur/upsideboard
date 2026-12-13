@@ -88,12 +88,12 @@ const SALES_HEAD = "Provider\tProvider Country\tSKU\tDeveloper\tTitle\tVersion\t
 const salesLine = (o) => SALES_HEAD.split("\t").map((c) => o[c] ?? "").join("\t");
 
 // A fake Apple: two days of sales, one app, an Analytics downloads file covering the second day only.
-function fakeIo({ appsStatus = 200, analytics = true, salesStatus = 200, metaStatus = 200 } = {}) {
+function fakeIo({ appsStatus = 200, analytics = true, salesStatus = 200, metaStatus = 200, productsStatus = 200, sells = true } = {}) {
   const store = new Map(), calls = [];
   const err = (status) => Object.assign(new Error(`status ${status}`), { status });
   const day = (date) => [SALES_HEAD,
     salesLine({ SKU: "demo", Title: "Demo", Version: "1.0", "Product Type Identifier": "1", Units: "4", "Developer Proceeds": "0", "Country Code": "FR", "Currency of Proceeds": "EUR", "Apple Identifier": "111", Device: "iPhone" }),
-    salesLine({ SKU: "demo.pro", Title: "Pro", "Product Type Identifier": "IAY", Units: "2", "Developer Proceeds": "3.5", "Customer Price": "4.99", "Country Code": "US", "Currency of Proceeds": "USD", "Apple Identifier": "222", "Parent Identifier": "demo", Device: "iPhone" }),
+    ...(sells ? [salesLine({ SKU: "demo.pro", Title: "Pro", "Product Type Identifier": "IAY", Units: "2", "Developer Proceeds": "3.5", "Customer Price": "4.99", "Country Code": "US", "Currency of Proceeds": "USD", "Apple Identifier": "222", "Parent Identifier": "demo", Device: "iPhone" })] : []),
   ].join("\n");
   const io = {
     calls,
@@ -116,7 +116,7 @@ function fakeIo({ appsStatus = 200, analytics = true, salesStatus = 200, metaSta
       if (path.includes("/segments")) return [{ attributes: { url: "https://example.invalid/seg" } }];
       return [];
     },
-    async json(path, method) { calls.push(`${method ?? "GET"} ${path}`); if (metaStatus !== 200 && /\/(appCustomProductPages|appStoreVersionExperimentsV2)\b/.test(path)) throw err(metaStatus); return { data: [] }; },
+    async json(path, method) { calls.push(`${method ?? "GET"} ${path}`); if (productsStatus !== 200 && /\/(subscriptionGroups|inAppPurchases)\b/.test(path)) throw err(productsStatus); if (metaStatus !== 200 && /\/(appCustomProductPages|appStoreVersionExperimentsV2)\b/.test(path)) throw err(metaStatus); return { data: [] }; },
     async download() { return "Date\tApp Apple Identifier\tDownload Type\tCounts\tTerritory\tDevice\tSource Type\tPage Type\n2026-03-02\t111\tFirst-time download\t7\tFR\tiPhone\tApp Store Search\tProduct Page"; },
     async publicJson(url) { if (url.includes("currency-api")) return { eur: { usd: 1.25 } }; return { results: [] }; },
     cache: { get: async (k, key) => store.get(`${k}|${key}`) ?? null, put: async (k, key, t) => void store.set(`${k}|${key}`, t) },
@@ -175,4 +175,20 @@ test("store metadata Apple refuses (403, a Sales and Reports key) is listed in f
   assert.deepEqual(ok.storeDenied, []);
   const flaky = buildFacts(await fetchAscRaw(fakeIo({ metaStatus: 500 }).io, { vendor: "123456", days: 2, now: NOW, worldRatings: false }));
   assert.deepEqual(flaky.storeDenied, []);
+});
+
+test("products Apple refuses: listed in storeDenied, and the model comes from the sales reports, never a false Free", async () => {
+  const opts = { vendor: "123456", days: 2, now: NOW, worldRatings: false };
+  const selling = buildFacts(await fetchAscRaw(fakeIo({ productsStatus: 403 }).io, opts));
+  assert.deepEqual(selling.storeDenied, ["products"]);
+  assert.equal(selling.apps[0].model, "Subscription"); // an IAY row in the sales reports
+  assert.equal(selling.products["demo.pro"], "111");
+  const quiet = buildFacts(await fetchAscRaw(fakeIo({ productsStatus: 403, sells: false }).io, opts));
+  assert.equal(quiet.apps[0].model, "Unknown");
+  const free = buildFacts(await fetchAscRaw(fakeIo({ sells: false }).io, opts));
+  assert.equal(free.apps[0].model, "Free");
+  assert.deepEqual(free.storeDenied, []);
+  const flaky = buildFacts(await fetchAscRaw(fakeIo({ productsStatus: 500, sells: false }).io, opts));
+  assert.deepEqual(flaky.storeDenied, []);
+  assert.equal(flaky.apps[0].model, "Unknown");
 });
