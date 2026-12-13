@@ -1,17 +1,18 @@
 # Self-hosting Upsideboard
 
-Upsideboard is free software under the [GNU AGPL-3.0](LICENSE). You can run it on your own server: once the connected dashboard lands, your App Store Connect, Google Play and RevenueCat keys and data will never leave it. upsideboard.com runs the same code.
+Upsideboard is free software under the [GNU AGPL-3.0](LICENSE). You can run it on your own server: your store keys and data stay on it. upsideboard.com runs the same code.
 
 ## What you get today
 
-Upsideboard is in early access. A self-hosted install currently gives you:
+Upsideboard is in early access. A self-hosted install gives you:
 
 - accounts (email and password, confirmation email, password reset), invite-only;
 - the account page and the admin page (user list);
-- the demo board (made-up apps) and the three free ASO tools;
-- **Connections** (`/connections`): connect an App Store Connect key and see your first-time downloads per app and per day, from Apple's daily Sales reports (first slice of the connected dashboard).
-
-The connected dashboard (your apps, store keys, weekly checks) is being built in this repository and will arrive in the same install through a normal update.
+- **Connections** (`/connections`): your App Store Connect key, and on top of it optionally Google Play and Apple Ads (see "Connect your stores" below);
+- the **dashboard** (`/dashboard`): Overview, Live, Opportunities, Acquisition, App Store page and events, Engagement, Retention, Quality, Monetization, Countries, Keywords, Explorer, Store calendar and Apps, filled from your own stores;
+- alerts and a weekly summary, on the dashboard and by email;
+- an MCP server for AI assistants at `PUBLIC_URL/api/mcp` ([MCP.md](MCP.md)); the Account page section that makes its key comes in the next update;
+- the demo board (made-up apps) and the three free ASO tools.
 
 ## What you need
 
@@ -61,6 +62,17 @@ docker compose --profile mailtest up -d --build
 
 Sign up at http://localhost:3000/signup, then open http://localhost:8025 to read the confirmation email. Mailpit is for testing only and listens on the local machine: never expose it, since its inbox holds every sign-up and password-reset link.
 
+## Connect your stores
+
+Everything below happens in the app, on **Connections** (`/connections`), once you are signed in. Store keys are encrypted with `ENCRYPTION_KEY` before they reach the database and are never sent back to a browser: set it before connecting anything.
+
+- **App Store Connect** (required for the dashboard): an API key (Issuer ID, Key ID, the `.p8` file) and your vendor number. The Sales and Reports role is enough for downloads, sales, subscriptions and trials: the first figures appear a few minutes after the first sync, which reads six months back; after that a sync runs every four hours. Impressions, page views, sessions and crashes come from Apple's Analytics reports, which Apple only makes once someone has asked for them: with an Admin key, Upsideboard asks for each app that has no request yet, and the first files arrive a day or two later. With a Sales and Reports key those views stay empty unless a request already exists.
+- **Google Play** (optional): a Google Cloud service account (its JSON key) invited in Play Console with access to your reports, and the Cloud Storage URI of the bulk reports (`gs://pubsite_prod_.../stats/`). The Connections page lists the Google APIs and Play Console permissions it needs.
+- **Apple Ads** (optional): adds search popularity to the Keywords and Explorer views. The page makes a key pair and shows you the public key to add in Apple Ads.
+- **RevenueCat** (optional, no RevenueCat key needed): on Connections, create the webhook, then paste its URL (`PUBLIC_URL/api/hooks/revenuecat/<id>`) and its authorization value in RevenueCat. RevenueCat must be able to reach your install, so this needs a public HTTPS address.
+
+The app calls Apple and Google with your keys from your server; RevenueCat calls your server. Nothing goes through upsideboard.com.
+
 ## HTTPS with Caddy (example)
 
 ```
@@ -101,7 +113,7 @@ A self-hosted build (this repository; upsideboard.com adds its own files in `app
 - tells crawlers to stay out (`robots.txt`), with no sitemap or `llms.txt`;
 - sends emails with a neutral footer, and links to `SOURCE_URL` in the site footer.
 
-Nothing in a self-hosted install calls upsideboard.com or any Upsideboard server.
+Nothing in a self-hosted install calls upsideboard.com or any Upsideboard server. It calls the Apple and Google services you connect, Apple's public iTunes Search (ratings and keyword ranks), a public CDN for daily currency rates (`cdn.jsdelivr.net`), and your SMTP server.
 
 ## License
 
