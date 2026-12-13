@@ -32,7 +32,9 @@
   const OFF = new Set(UB.off || []);
 
   // ---------- state in the URL ----------
-  const VIEWS = ['overview', 'live', 'acquisition', 'store', 'engagement', 'retention', 'crashes', 'calendar', 'revenue', 'countries', 'keywords', 'explore', 'opportunities', 'alerts', 'apps', 'app'];
+  const VIEWS = ['overview', 'live', 'acquisition', 'store', 'engagement', 'retention', 'crashes', 'calendar', 'revenue', 'countries', 'keywords', 'explore', 'opportunities', 'alerts', 'apps', 'app', 'settings', 'users'];
+  // Views drawn by React (DashboardPage.tsx), not from the figures: shown even before any figures exist, with no filters.
+  const SELF = { settings: 'Settings', users: 'Users' };
   // The period is a preset (state.preset) or two dates (state.from / state.to). state.days is always its length in days.
   const PRESETS = [
     ['1d', 'Last day'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['90d', 'Last 90 days'],
@@ -45,6 +47,7 @@
     const [v, q] = location.hash.slice(1).split('?');
     state.view = v === 'alerts' ? 'opportunities' : VIEWS.includes(v) ? v : 'overview'; // old #alerts links land on Opportunities
     if (OFF.has(state.view)) state.view = 'overview';
+    if (state.view === 'users' && document.getElementById('nav-users')?.hidden) state.view = 'settings'; // admins only
     const p = new URLSearchParams(q || '');
     state.app = p.get('app') || '';
     state.os = ['ios', 'android'].includes(p.get('os')) ? p.get('os') : '';
@@ -2379,14 +2382,27 @@
     note.hidden = !text; note.textContent = text;
   }
   function render() {
-    if (!F) return;
+    // Settings and Users: only the frame here (title, nav, which section shows); React fills the sections.
+    $('#main').classList.toggle('self', state.view in SELF);
+    $('.controls').hidden = state.view in SELF;
+    if (state.view in SELF) {
+      writeHash();
+      $$('.tabs a, .side-links a[data-view]').forEach((a) => (a.dataset.view === state.view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+      $$('.view[data-view]').forEach((v) => (v.hidden = v.dataset.view !== state.view));
+      $('#view-title').textContent = SELF[state.view];
+      $('#st-range').textContent = '';
+      document.title = `${SELF[state.view]} · Upsideboard`;
+      return;
+    }
+    $$('.side-links a[data-view]').forEach((a) => a.removeAttribute('aria-current'));
+    if (!F) { $$('.view[data-view]').forEach((v) => (v.hidden = true)); return; }
     // The app page needs an app: without one (or with one that is gone) it falls back to the list.
     if (state.view === 'app' && !appById(state.app)) { state.view = 'apps'; state.app = ''; histReplace = true; }
     const title = state.view === 'app' ? appName(state.app) : TITLES[state.view];
     const navView = state.view === 'app' ? 'apps' : state.view;
     writeHash();
     $$('.tabs a').forEach((a) => (a.dataset.view === navView ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-    $$('.view').forEach((v) => (v.hidden = v.dataset.view !== state.view));
+    $$('.view[data-view]').forEach((v) => (v.hidden = v.dataset.view !== state.view));
     const r = range();
     drawAppPicker(); drawRangePicker(r); drawOsBar();
     $('#pick-range').classList.toggle('muted', state.view in NO_PERIOD);
@@ -2490,6 +2506,7 @@
       // The views stay untouched (only hidden), so the next successful load can draw into them.
       $('#main').classList.remove('booting');
       $('#main').classList.add('failed');
+      if (state.view in SELF) render(); // Settings and Users do not need the figures
       $('#st-range').textContent = '';
       $('#load-error')?.remove();
       $('#main').prepend(el('div', { class: 'panel', id: 'load-error' }, el('div', { class: 'empty' }, el('strong', { class: 'error', text: 'The data could not be loaded' }), el('span', { text: `${e.message} Retrying automatically in one minute.` }))));
@@ -2504,12 +2521,13 @@
     tourTried = true;
     $('#main').classList.remove('booting', 'failed');
     $('#st-range').textContent = '';
-    $$('.view').forEach((v) => (v.hidden = true));
+    $$('.view[data-view]').forEach((v) => (v.hidden = true));
+    if (state.view in SELF) render();
     let conns = null;
     try { conns = UB.connections ? (await UB.connections()).connections : null; } catch { conns = null; }
     if (F) return; // the figures arrived while the connections were being read
     // No connection of any kind yet (a first login lands here): the next step is adding a key, on Connections.
-    if (Array.isArray(conns) && conns.length === 0) { location.replace('/connections'); return; }
+    if (Array.isArray(conns) && conns.length === 0 && !(state.view in SELF)) { location.replace('/connections'); return; }
     const asc = (conns || []).filter((c) => c.provider === 'app_store_connect');
     const running = asc.filter((c) => c.status === 'syncing' || c.status === 'ok');
     const failed = asc.find((c) => c.status === 'error');
@@ -2581,7 +2599,7 @@
     if (mem('stats.live') === '0') { $('#live').hidden = true; $('#boot-live').hidden = true; }
     else if (Number(mem('stats.liveH')) > 0) { $('#live').style.minHeight = `${Number(mem('stats.liveH'))}px`; $('#boot-live').style.height = `${Number(mem('stats.liveH'))}px`; }
     if (state.view !== 'overview') $('#boot-live').hidden = true;
-    $$('.tabs a').forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); state.view = a.dataset.view; setNav(false); render(); window.scrollTo({ top: 0 }); }));
+    $$('.tabs a, .side-links a[data-view]').forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); state.view = a.dataset.view; setNav(false); render(); window.scrollTo({ top: 0 }); }));
     $$('.side [data-tour]').forEach((b) => b.addEventListener('click', () => { setNav(false); window.ubTour?.start(); }));
     $('.mark').addEventListener('click', (ev) => { ev.preventDefault(); state.view = 'overview'; setNav(false); render(); window.scrollTo({ top: 0 }); });
     // Pickers
