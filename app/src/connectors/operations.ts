@@ -434,7 +434,7 @@ const factsSchema = z.object({ connectionId: z.string().uuid().optional() }).opt
 // asks the database which version is current.
 type FactsOutput = { connectionId: string; label: string; generatedAt: Date; factsJson: string } | null;
 const factsText = new Map<string, { at: number; json: string }>();
-const FACTS_CACHE_MAX = 200;
+const FACTS_CACHE_MAX = 50; // about 700 kB each for a real account
 export const getDashboardFacts: GetDashboardFacts<{ connectionId?: string } | undefined, FactsOutput> = async (rawArgs, context) => {
   const user = requireUser(context);
   const args = ensureArgsSchemaOrThrowHttpError(factsSchema, rawArgs);
