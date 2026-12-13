@@ -16,6 +16,7 @@ import { dashboardSpec } from "./src/dashboard/dashboard.wasp";
 import { keywordsSpec } from "./src/keywords/keywords.wasp";
 import { storeSpec } from "./src/store/store.wasp";
 import { liveSpec } from "./src/live/live.wasp";
+import { mcpSpec } from "./src/mcp/mcp.wasp";
 import { siteSpec } from "./src/site/site.wasp";
 import { userSpec } from "./src/user/user.wasp";
 
@@ -33,5 +34,5 @@ export default app({
     envValidationSchema: serverEnvValidationSchema,
   },
   emailSender,
-  spec: [siteSpec, authSpec, userSpec, adminSpec, connectorsSpec, dashboardSpec, liveSpec, keywordsSpec, storeSpec],
+  spec: [siteSpec, authSpec, userSpec, adminSpec, connectorsSpec, dashboardSpec, liveSpec, keywordsSpec, storeSpec, mcpSpec],
 });

@@ -21,6 +21,7 @@ model User {
 
   connections StoreConnection[]
   liveHook    LiveHook?
+  mcpKey      McpKey?
 }
 
 // A store key someone connected (App Store Connect for now; RevenueCat and Google Play
@@ -139,4 +140,17 @@ model LiveEvent {
 
   @@id([hookId, eventId])
   @@index([hookId, eventAt])
+}
+
+// The person's key for the MCP server (/api/mcp): AI assistants send it as `Authorization: Bearer ub_mcp_...` to read
+// this account's figures. Only a SHA-256 of the key is kept; it is shown once, when made. One per account: making a
+// new one replaces it.
+model McpKey {
+  id         String    @id @default(uuid())
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String    @unique
+  secretHash String    @unique
+  prefix     String // the first characters, so the Account page can tell which key is in use
+  lastUsedAt DateTime?
 }
