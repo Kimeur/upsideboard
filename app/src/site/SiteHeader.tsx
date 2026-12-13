@@ -22,8 +22,12 @@ const SIGNED_IN_CTA = { href: "/dashboard", label: "Dashboard" };
 export function SiteHeader({ current }: { current?: string }) {
   const [stuck, setStuck] = useState(false);
   // Prerendered pages render signed out first; the link switches once the session is known.
+  // The session is only read after mount: useAuth can answer from its cache on the very first
+  // render, which would differ from the prerendered HTML (React hydration error #418).
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const { data: user } = useAuth();
-  const cta = user ? SIGNED_IN_CTA : CTA;
+  const cta = mounted && user ? SIGNED_IN_CTA : CTA;
   useEffect(() => {
     const onScroll = () => setStuck(window.scrollY > 8);
     onScroll();
