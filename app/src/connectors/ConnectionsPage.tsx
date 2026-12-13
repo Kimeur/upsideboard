@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   addAscConnection,
   createLiveHook,
@@ -40,21 +40,6 @@ const fmtNum = (n: number) => n.toLocaleString("en");
 const errMessage = (e: unknown) =>
   (e as { data?: { message?: string } })?.data?.message ?? (e as Error)?.message ?? "Something went wrong.";
 
-function Chart({ series, label }: { series: number[]; label: string }) {
-  const w = 640, h = 180, p = 8;
-  if (series.length < 2) return null;
-  const max = Math.max(...series, 1);
-  const pts = series.map((v, i) => [p + (i * (w - 2 * p)) / (series.length - 1), h - p - (v / max) * (h - 2 * p)] as const);
-  const d = pts.map(([x, y], i) => (i ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1)).join(" ");
-  return (
-    <svg className="chart" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label} preserveAspectRatio="none">
-      {[0.25, 0.5, 0.75].map((g) => (<line key={g} className="grid" x1={0} x2={w} y1={h * g} y2={h * g} />))}
-      <path className="area" d={`${d} L ${w - p} ${h - p} L ${p} ${h - p} Z`} />
-      <path className="line" d={d} />
-    </svg>
-  );
-}
-
 function statusText(c: PublicConnection) {
   if (c.status === "syncing") return "Fetching up to six months of App Store reports. The first sync takes 5 to 15 minutes; the dashboard fills in by itself.";
   if (c.status === "broken") return "Not syncing: fix the key, then test it again.";
@@ -65,8 +50,8 @@ function statusText(c: PublicConnection) {
 
 // Google Play on top of an App Store key: its figures are matched to the same apps (same bundle id, or the same
 // last part of it), in the same dashboard.
-function PlayAccess({ c }: { c: PublicConnection }) {
-  const [open, setOpen] = useState(false);
+function PlayAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   const [serviceAccount, setServiceAccount] = useState("");
   const [fileName, setFileName] = useState("");
   const [bucket, setBucket] = useState("");
@@ -160,8 +145,8 @@ function PlayAccess({ c }: { c: PublicConnection }) {
 
 // Apple Ads, for keyword popularity. The server makes the key pair: only the public half is shown, to paste into
 // Apple Ads; the ids Apple then gives are entered here. A key made elsewhere can be pasted instead.
-function AdsAccess({ c }: { c: PublicConnection }) {
-  const [open, setOpen] = useState(false);
+function AdsAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   const [own, setOwn] = useState(false);
   const [clientId, setClientId] = useState("");
   const [teamId, setTeamId] = useState("");
@@ -324,8 +309,6 @@ function ConnectionRow({ c }: { c: PublicConnection }) {
           Remove
         </button>
       </div>
-      <PlayAccess c={c} />
-      <AdsAccess c={c} />
     </li>
   );
 }
@@ -339,7 +322,7 @@ function Shot({ src, w, h, alt }: { src: string; w: number; h: number; alt: stri
   );
 }
 
-function AddAscForm({ canSave }: { canSave: boolean }) {
+function AddAscForm({ canSave, onAdded }: { canSave: boolean; onAdded?: () => void }) {
   const [issuerId, setIssuerId] = useState("");
   const [keyId, setKeyId] = useState("");
   const [vendorNumber, setVendorNumber] = useState("");
@@ -364,6 +347,7 @@ function AddAscForm({ canSave }: { canSave: boolean }) {
     try {
       await addAscConnection({ issuerId, keyId, vendorNumber, privateKey });
       setDone(true);
+      onAdded?.();
       setPrivateKey("");
       setFileName("");
     } catch (err) {
@@ -509,6 +493,49 @@ function RevenueCatHook() {
   );
 }
 
+type Source = "asc" | "rc" | "ads" | "play";
+const SOURCES: { id: Source; name: string; what: string }[] = [
+  { id: "asc", name: "App Store Connect", what: "Downloads, revenue, page views, 5 min" },
+  { id: "rc", name: "RevenueCat", what: "Live purchases, 2 min" },
+  { id: "ads", name: "Apple Ads", what: "Keyword popularity, 5 min" },
+  { id: "play", name: "Google Play", what: "Android figures, 10 min" },
+];
+const isSource = (v: string): v is Source => SOURCES.some((x) => x.id === v);
+
+// How far the account is: one arc per source connected.
+function Ring({ done, of }: { done: number; of: number }) {
+  const r = 27, len = 2 * Math.PI * r;
+  return (
+    <svg className="ring" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+      <circle className="track" cx="32" cy="32" r={r} />
+      {done > 0 && <circle className="arc" cx="32" cy="32" r={r} strokeDasharray={`${(len * done) / of} ${len}`} transform="rotate(-90 32 32)" />}
+    </svg>
+  );
+}
+
+// Google Play and Apple Ads are added to an App Store key: one block per key.
+function PerKey({ list, ready, render, onAsc }: { list: PublicConnection[]; ready: boolean; render: (c: PublicConnection) => ReactNode; onAsc: () => void }) {
+  if (!ready) return null;
+  if (!list.length) {
+    return (
+      <p className="msg">
+        Connect App Store Connect first: this source is added to an App Store key.{" "}
+        <button type="button" className="btn gh sm" onClick={onAsc}>Connect App Store Connect</button>
+      </p>
+    );
+  }
+  return (
+    <ul className="conns">
+      {list.map((c) => (
+        <li key={c.id} className="conn">
+          {list.length > 1 && <strong>{c.label}</strong>}
+          {render(c)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function ConnectionsPage() {
   const syncing = (data?: { connections: PublicConnection[] }) => data?.connections.some((c) => c.status === "syncing");
   // Poll while a sync runs. react-query passes the data (v4) or the query (v5): accept both.
@@ -519,66 +546,120 @@ export function ConnectionsPage() {
       return syncing(data) ? 5000 : false;
     },
   });
-  const [days, setDays] = useState<30 | 90>(30);
-  const downloads = useQuery(getDownloads, { days }, { refetchInterval: syncing(conns.data) ? 5000 : false });
-
+  // No retries: the landing source waits on this query, and a failing one would move the panel seconds later.
+  const hook = useQuery(getLiveHook, undefined, { retry: false });
   const list = conns.data?.connections ?? [];
+  const downloads = useQuery(getDownloads, { days: 30 }, { enabled: list.length > 0, refetchInterval: syncing(conns.data) ? 5000 : false });
   const dl = downloads.data;
   const total = dl ? dl.total.reduce((a, b) => a + b, 0) : 0;
+  // addKey: the form stays mounted (same place in the tree) after the first key is added, so its "Key saved" note shows.
+  const [addKey, setAddKey] = useState(false);
+  const [firstKey, setFirstKey] = useState(false);
+
+  const done: Record<Source, boolean> = {
+    asc: list.some((c) => c.status === "ok"),
+    rc: !!hook.data?.lastEventAt,
+    ads: list.some((c) => !!c.adsAccount),
+    play: list.some((c) => !!c.playBucket),
+  };
+  const count = SOURCES.filter((x) => done[x.id]).length;
+  // The source shown: the one in the address (#revenuecat style ids), else the first not connected, chosen once the
+  // data is in so the panel does not move under the reader when a sync finishes.
+  const [pick, setPick] = useState<Source | null>(() => {
+    const h = typeof window === "undefined" ? "" : window.location.hash.slice(1);
+    return isSource(h) ? h : null;
+  });
+  const loaded = !!conns.data && !hook.isLoading;
+  useEffect(() => {
+    if (loaded && !pick) setPick(SOURCES.find((x) => !done[x.id])?.id ?? "asc");
+  }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cur = pick ?? "asc";
+  const choose = (id: Source) => {
+    setPick(id);
+    window.history.replaceState(null, "", `#${id}`);
+  };
+  const ascLine = (() => {
+    const c = list[0];
+    if (!c) return SOURCES[0]!.what;
+    if (c.status === "syncing") return "First sync running";
+    if (c.status === "ok") return dl ? `${fmtNum(total)} downloads in 30 days` : `Synced ${fmtDate(c.lastSyncAt)}`;
+    return c.status === "broken" ? "Key needs attention" : "Last sync failed";
+  })();
 
   return (
-    <main id="main" className="page wide">
+    <main id="main" className="page wide guide-page">
       <Seo title="Connections | Upsideboard" description="Connect your App Store Connect account." path="/connections" noindex />
-      <h1 className="hd">Connections</h1>
-
-      {list.length > 0 && dl && dl.apps.length > 0 && (
-        <section aria-labelledby="dl-h">
-          <div className="conn-h">
-            <h2 id="dl-h" className="hd">First-time downloads</h2>
-            <div className="seg" role="group" aria-label="Period">
-              {([30, 90] as const).map((d) => (
-                <button key={d} type="button" className={"btn gh sm" + (d === days ? " on" : "")} aria-pressed={d === days} onClick={() => setDays(d)}>
-                  {d} days
-                </button>
-              ))}
+      <div className="guide">
+        <div className="guide-nav">
+          <h1 className="hd">Connections</h1>
+          <div className="ring-row">
+            <Ring done={count} of={SOURCES.length} />
+            <div>
+              <p className="ring-n">{count} of {SOURCES.length} connected</p>
+              <p className="msg">App Store Connect first: it fills the dashboard. The others add views.</p>
             </div>
           </div>
-          <p className="big">{fmtNum(total)}</p>
-          <p className="msg">From Apple's daily Sales reports, all countries and devices, {dl.dates[0]} to {dl.dates[dl.dates.length - 1]}.</p>
-          {/* A plain link: the dashboard boots its own scripts on a full page load. */}
-          <p className="msg"><a href="/dashboard">Open the dashboard</a> for impressions, conversion, revenue, countries and every app.</p>
-          <Chart series={dl.total} label={`First-time downloads per day, last ${days} days`} />
-          <div className="tbl-wrap">
-            <table className="tbl">
-              <thead><tr><th>App</th><th className="r">Downloads</th></tr></thead>
-              <tbody>
-                {dl.apps.map((a) => (<tr key={a.appleId}><td>{a.title}</td><td className="r">{fmtNum(a.units)}</td></tr>))}
-              </tbody>
-            </table>
+          <div className="srcs" role="group" aria-label="Sources">
+            {SOURCES.map((x) => (
+              <button key={x.id} type="button" className="src" aria-pressed={cur === x.id} aria-controls="guide-panel" onClick={() => choose(x.id)}>
+                <span className={"chk" + (done[x.id] ? " ok" : "")} aria-hidden="true">{done[x.id] ? "✓" : ""}</span>
+                <span className="src-t">
+                  <b>{x.name}</b>
+                  <small>{x.id === "asc" ? ascLine : x.what}</small>
+                </span>
+                <span className="vh">{done[x.id] ? ", connected" : ", not connected"}</span>
+              </button>
+            ))}
           </div>
-        </section>
-      )}
+          {/* A plain link: the dashboard boots its own scripts on a full page load. */}
+          {list.length > 0 && <p className="msg"><a href="/dashboard">Open the dashboard</a></p>}
+          <p className="msg"><a href="/account">Your account</a></p>
+        </div>
 
-      {list.length > 0 && (
-        <section aria-labelledby="keys-h">
-          <h2 id="keys-h" className="hd">Your keys</h2>
-          <ul className="conns">{list.map((c) => <ConnectionRow key={c.id} c={c} />)}</ul>
-        </section>
-      )}
-
-      <section aria-labelledby="add-h">
-        <h2 id="add-h" className="hd">{list.length ? "Add another App Store Connect key" : "Connect App Store Connect"}</h2>
-        <p>Four steps, about five minutes. Upsideboard then reads your daily sales reports and shows your downloads, app by app.</p>
-        {conns.data && !conns.data.canSave && (
-          <p className="msg err" role="alert">
-            This install can't store keys yet. Its admin must add ENCRYPTION_KEY to the server's settings (generate it with <code>openssl rand -base64 32</code>) and restart it.
-          </p>
-        )}
-        <AddAscForm canSave={conns.data?.canSave ?? false} />
-      </section>
-      {/* Also without a key, so a webhook made earlier can still be seen and removed. */}
-      {conns.data && <RevenueCatHook />}
-      <p className="msg"><a href="/account">Your account</a></p>
+        <div className="guide-panel" id="guide-panel">
+          {cur === "asc" && (
+            <section aria-labelledby="add-h">
+              <h2 id="add-h" className="hd">{list.length ? "App Store Connect" : "Connect App Store Connect"}</h2>
+              {conns.data && !conns.data.canSave && (
+                <p className="msg err" role="alert">
+                  This install can't store keys yet. Its admin must add ENCRYPTION_KEY to the server's settings (generate it with <code>openssl rand -base64 32</code>) and restart it.
+                </p>
+              )}
+              {list.length > 0 && <ul className="conns">{list.map((c) => <ConnectionRow key={c.id} c={c} />)}</ul>}
+              {list.length === 0 && <p>Four steps, about five minutes. You need the Account Holder or an Admin.</p>}
+              {list.length > 0 && !addKey && (
+                <button type="button" className="btn gh sm" onClick={() => setAddKey(true)}>Add another App Store Connect account</button>
+              )}
+              {list.length > 0 && addKey && !firstKey && <h3 className="hd">Add another App Store Connect key</h3>}
+              {(list.length === 0 || addKey) && (
+                <AddAscForm
+                  canSave={conns.data?.canSave ?? false}
+                  onAdded={() => {
+                    if (!list.length) setFirstKey(true);
+                    setAddKey(true);
+                  }}
+                />
+              )}
+            </section>
+          )}
+          {/* Also without a key, so a webhook made earlier can still be seen and removed. */}
+          {cur === "rc" && conns.data && <RevenueCatHook />}
+          {cur === "ads" && (
+            <section aria-labelledby="ads-h">
+              <h2 id="ads-h" className="hd">Apple Ads</h2>
+              <p>Search popularity of the terms around your apps, and the related searches to aim for. A read-only API user: no campaign needed.</p>
+              <PerKey list={list} ready={!!conns.data} onAsc={() => choose("asc")} render={(c) => <AdsAccess c={c} startOpen={!c.adsAccount} />} />
+            </section>
+          )}
+          {cur === "play" && (
+            <section aria-labelledby="play-h">
+              <h2 id="play-h" className="hd">Google Play</h2>
+              <p>Installs, store visits, crashes, ratings and reviews for the Android versions, next to iOS in the same dashboard.</p>
+              <PerKey list={list} ready={!!conns.data} onAsc={() => choose("asc")} render={(c) => <PlayAccess c={c} startOpen={!c.playBucket} />} />
+            </section>
+          )}
+        </div>
+      </div>
     </main>
   );
 }
