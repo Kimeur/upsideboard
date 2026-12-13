@@ -47,6 +47,7 @@
     const [v, q] = location.hash.slice(1).split('?');
     state.view = v === 'alerts' ? 'opportunities' : VIEWS.includes(v) ? v : 'overview'; // old #alerts links land on Opportunities
     if (OFF.has(state.view)) state.view = 'overview';
+    if (state.view === 'users' && document.getElementById('nav-users')?.hidden) state.view = 'settings'; // admins only
     const p = new URLSearchParams(q || '');
     state.app = p.get('app') || '';
     state.os = ['ios', 'android'].includes(p.get('os')) ? p.get('os') : '';
@@ -2505,6 +2506,7 @@
       // The views stay untouched (only hidden), so the next successful load can draw into them.
       $('#main').classList.remove('booting');
       $('#main').classList.add('failed');
+      if (state.view in SELF) render(); // Settings and Users do not need the figures
       $('#st-range').textContent = '';
       $('#load-error')?.remove();
       $('#main').prepend(el('div', { class: 'panel', id: 'load-error' }, el('div', { class: 'empty' }, el('strong', { class: 'error', text: 'The data could not be loaded' }), el('span', { text: `${e.message} Retrying automatically in one minute.` }))));

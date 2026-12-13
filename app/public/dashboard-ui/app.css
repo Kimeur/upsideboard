@@ -804,6 +804,6 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .st-fresh { margin-top: var(--space-sm); padding: var(--space-sm) var(--space-md); border: 1px solid var(--color-rule-2); border-radius: var(--radius-input); background: var(--color-paper-2); display: grid; gap: var(--space-xs); justify-items: start; }
 .st-err { color: var(--color-bad); }
 .st-search { margin: var(--space-sm) 0; }
-.panel .hint a { color: inherit; }
+#view-settings .hint a { color: inherit; }
 .controls[hidden] { display: none; }
 .side-links a[aria-current="page"] { color: var(--color-ink); background: var(--color-panel); box-shadow: var(--shadow-card), 0 0 0 1px var(--color-rule); }

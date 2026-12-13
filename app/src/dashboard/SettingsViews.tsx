@@ -166,6 +166,15 @@ export function UsersView({ user }: { user: User }) {
   const [page, setPage] = useState(0);
   const [q, setQ] = useState("");
   const query = useDebounce(q, 300);
+  const [saveError, setSaveError] = useState("");
+  const toggle = async (id: User["id"], isAdmin: boolean) => {
+    setSaveError("");
+    try {
+      await updateIsUserAdminById({ id, isAdmin });
+    } catch {
+      setSaveError("That change did not save. Try again.");
+    }
+  };
   const { data, isLoading, error } = useQuery(
     getPaginatedUsers,
     { skipPages: page, emailContains: query || undefined },
@@ -195,6 +204,7 @@ export function UsersView({ user }: { user: User }) {
       />
       {isLoading && <p className="hint">Loading…</p>}
       {error && <p className="hint st-err" role="alert">Could not load accounts.</p>}
+      {saveError && <p className="hint st-err" role="alert">{saveError}</p>}
       {data && (
         <div className="scroll">
           <table className="tbl">
@@ -210,7 +220,7 @@ export function UsersView({ user }: { user: User }) {
                       aria-label={`Admin: ${u.email ?? u.username}`}
                       checked={u.isAdmin}
                       disabled={u.id === user.id}
-                      onChange={(e) => updateIsUserAdminById({ id: u.id, isAdmin: e.target.checked })}
+                      onChange={(e) => toggle(u.id, e.target.checked)}
                     />
                   </td>
                 </tr>
