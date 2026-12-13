@@ -449,7 +449,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 
 /* .prog, not .ring: Tailwind has a ring utility (a box-shadow outline) */
 /* Connections: the sources on the left, the chosen one's steps on the right */
-.page.guide-page{max-width:1160px}
+.page.guide-page{max-width:1160px;width:100%}
 .guide{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:40px;align-items:start}
 .guide-nav{position:sticky;top:96px;display:grid;gap:18px}
 .guide-nav h1{margin:0}
