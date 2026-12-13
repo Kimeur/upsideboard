@@ -1,7 +1,7 @@
 import { HttpError } from "wasp/server";
 import type { OnBeforeSignupHook } from "wasp/server/auth";
 import { CLOUD } from "../cloud/edition";
-import { allowedEmails } from "./gate";
+import { allowedEmails, isInvited } from "./gate";
 
 // Accounts are for invited people only (see gate.ts).
 // Google sign-ups are checked in userSignupFields.ts instead: here their provider user id
@@ -11,7 +11,7 @@ import { allowedEmails } from "./gate";
 export const onBeforeSignup: OnBeforeSignupHook = async ({ providerId }) => {
   if (providerId.providerName === "google") return;
   const email = providerId.providerUserId.trim().toLowerCase();
-  if (!allowedEmails(process.env).has(email)) {
+  if (!isInvited(allowedEmails(process.env), email)) {
     throw new HttpError(
       403,
       CLOUD

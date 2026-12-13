@@ -37,7 +37,7 @@ Fill in `.env` (each line is explained in the file):
 | `POSTGRES_PASSWORD`, `JWT_SECRET` | Long random strings: `openssl rand -hex 32` for each. |
 | `ENCRYPTION_KEY` | Encrypts the store keys people connect: `openssl rand -base64 32`. Keep a copy apart from database backups. |
 | `ADMIN_EMAILS` | Your email. Admins may always sign up. |
-| `SIGNUP_ALLOWLIST` | Other emails allowed to sign up, comma-separated. Nobody else can. |
+| `SIGNUP_ALLOWLIST` | Other emails allowed to sign up, comma-separated. Nobody else can. `*` lets anyone sign up. |
 | `EMAIL_FROM`, `SMTP_*` | Sender and SMTP server for confirmation and reset emails. |
 | `SOURCE_URL` | Where the source you run is published (see "License" below). |
 
