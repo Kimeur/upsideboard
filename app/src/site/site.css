@@ -436,16 +436,17 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .fld input[type=file]{padding:12px 16px;min-height:0}
 @media (max-width:760px){.conn-add{grid-template-columns:minmax(0,1fr)}}
 
+/* .prog, not .ring: Tailwind has a ring utility (a box-shadow outline) */
 /* Connections: the sources on the left, the chosen one's steps on the right */
 .page.guide-page{max-width:1160px}
 .guide{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:40px;align-items:start}
 .guide-nav{position:sticky;top:96px;display:grid;gap:18px}
 .guide-nav h1{margin:0}
 .ring-row{display:flex;gap:16px;align-items:center}
-.ring{flex:none}
-.ring circle{fill:none;stroke-width:6}
-.ring .track{stroke:var(--rule)}
-.ring .arc{stroke:var(--acc);stroke-linecap:round}
+.prog{flex:none}
+.prog circle{fill:none;stroke-width:6}
+.prog .track{stroke:var(--rule)}
+.prog .arc{stroke:var(--acc);stroke-linecap:round}
 .page .ring-n{font-family:var(--display);font-size:20px;color:var(--ink);margin:0}
 .ring-row .msg{margin:2px 0 0;font-size:14px;line-height:1.5}
 .srcs{display:grid;gap:8px}
