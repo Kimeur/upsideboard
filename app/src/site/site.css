@@ -314,6 +314,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .auth-pn a{color:var(--acc2)}
 .auth-pn input{background:var(--deep)!important;color:var(--ink)!important;border-color:var(--rule2)!important}
 .auth-pn h2,.auth-pn label{color:var(--ink)!important}
+.auth-pn [class*="orContinueWithText"]{background:var(--panel)!important;color:var(--mu)!important}
 
 /* tools */
 .tool-head{padding-top:64px;padding-bottom:40px;display:flex;flex-direction:column;gap:20px}
