@@ -2445,6 +2445,7 @@
   }
   let stamp = null, warmed = false;
   let tourTried = false;
+  let firstTries = 0;
   async function load() {
     try {
       // "no-cache": the browser asks the server each time, and gets a 304 with no body when it already holds this version.
@@ -2479,6 +2480,9 @@
       }
     } catch (e) {
       if (F) { $('#main').classList.remove('booting'); return; } // a failed background reload keeps what is on screen
+      // The first load can be slow right after the server restarted: try twice more, quickly, before showing an error
+      // (the loading screen stays up meanwhile).
+      if (firstTries < 2 && $('#main').classList.contains('booting')) { firstTries++; setTimeout(load, 3000); return; }
       // The views stay untouched (only hidden), so the next successful load can draw into them.
       $('#main').classList.remove('booting');
       $('#main').classList.add('failed');

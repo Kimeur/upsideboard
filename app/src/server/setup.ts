@@ -1,4 +1,5 @@
 import { prisma, type ServerSetupFn } from "wasp/server";
+import { warmFactsCache } from "../connectors/operations";
 
 // A redeploy stops the server in the middle of whatever sync is running. pg-boss still has that job as active and only
 // gives up on it when it expires (3 hours for a sync), and "Sync now" is folded into it meanwhile: a first sync cut
@@ -9,6 +10,11 @@ const AFTER_BOOT_MS = 2 * 60_000;
 
 export const setupServer: ServerSetupFn = async () => {
   const bootedAt = new Date(Date.now() - process.uptime() * 1000);
+  // The database is far from this server: the first queries after a deploy also open its connections (seconds each).
+  // Do that now, and read the dashboards' figures into memory, instead of on the first visitor's request.
+  warmFactsCache()
+    .then((n) => console.log(`dashboard figures in memory: ${n}`))
+    .catch((e) => console.error(`warm dashboard figures: ${e instanceof Error ? e.message : String(e)}`));
   setTimeout(() => {
     requeueOrphanedSyncs(bootedAt).catch((e) => console.error(`requeue orphaned syncs: ${e instanceof Error ? e.message : String(e)}`));
   }, AFTER_BOOT_MS).unref();

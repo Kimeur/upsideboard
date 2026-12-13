@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { HttpError } from "wasp/server";
+import { HttpError, prisma } from "wasp/server";
 import { syncAppStoreSales, trackRankings } from "wasp/server/jobs";
 import type {
   AddAscConnection,
@@ -435,6 +435,13 @@ const factsSchema = z.object({ connectionId: z.string().uuid().optional() }).opt
 type FactsOutput = { connectionId: string; label: string; generatedAt: Date; factsJson: string } | null;
 const factsText = new Map<string, { at: number; json: string }>();
 const FACTS_CACHE_MAX = 50; // about 700 kB each for a real account
+// Run at boot (server/setup.ts): reads the latest figures of the most recently synced connections into memory, so the
+// first dashboard load after a deploy does not wait on the database for several hundred kB.
+export async function warmFactsCache() {
+  const rows = await prisma.connectionFacts.findMany({ orderBy: { generatedAt: "desc" }, take: FACTS_CACHE_MAX, select: { connectionId: true, generatedAt: true, data: true } });
+  for (const r of rows.reverse()) factsText.set(r.connectionId, { at: r.generatedAt.getTime(), json: JSON.stringify(r.data) });
+  return rows.length;
+}
 export const getDashboardFacts: GetDashboardFacts<{ connectionId?: string } | undefined, FactsOutput> = async (rawArgs, context) => {
   const user = requireUser(context);
   const args = ensureArgsSchemaOrThrowHttpError(factsSchema, rawArgs);
