@@ -5,6 +5,7 @@ Upsideboard has a [Model Context Protocol](https://modelcontextprotocol.io) serv
 - **Address:** `https://upsideboard.com/api/mcp` (self-hosted: `<PUBLIC_URL>/api/mcp`).
 - **Transport:** Streamable HTTP, stateless, JSON answers. Protocol versions 2026-07-28, 2025-11-25, 2025-06-18 and 2025-03-26.
 - **Authentication:** a personal key, sent as `Authorization: Bearer ub_mcp_...`. Make it on the Account page; it is shown once. Making a new key replaces the old one, and deleting it cuts access at once.
+- **Status:** the server is in; the Account page section that makes the key comes in the next update. Until then no key exists and every call gets 401.
 - **Read-only:** no tool changes anything. Each key reads only its owner's connections.
 
 ## Tools

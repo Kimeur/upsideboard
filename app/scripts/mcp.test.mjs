@@ -213,3 +213,10 @@ test('arguments that are not an object are refused', async () => {
   const r = await call('list_apps', ['x']);
   assert.equal(r.isError, true);
 });
+
+test('get_breakdown by product defaults to revenue', async () => {
+  const f = { ...facts(), byProduct: { cols: ['date', 'app', 'product', 'purchases', 'revenue'], rows: [['2026-12-01', '111', 'pro', 1, 9.99]] } };
+  const r = (await call('get_breakdown', { dimension: 'product' }, store({ f }))).structuredContent;
+  assert.equal(r.metric, 'revenue');
+  assert.deepEqual(r.rows, [{ value: 'pro', revenue: 9.99, share_pct: 100 }]);
+});

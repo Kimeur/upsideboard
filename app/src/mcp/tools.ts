@@ -267,7 +267,7 @@ async function getBreakdown(args, store) {
   const t = tableOf(facts, tableName);
   const keyCols = new Set(["date", "app", col, "source"]);
   const available = t.cols.filter((c) => !keyCols.has(c));
-  const metric = str(args.metric, "metric") ?? (available.includes("downloads") ? "downloads" : available[0]);
+  const metric = str(args.metric, "metric") ?? (dim === "product" ? "revenue" : available.includes("downloads") ? "downloads" : available[0]);
   if (!available.includes(metric)) throw new ToolError(`The ${dim} breakdown has no ${metric}. It has: ${available.join(", ") || "nothing yet"}.`);
   const sums = new Map();
   let total = 0;

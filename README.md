@@ -65,7 +65,6 @@ What Upsideboard does once the connected dashboard lands here (it runs today on 
 - **Upsides, ranked.** Each leak is sized in people lost per month and comes with what to change, written as a prompt you can hand to your coding agent.
 - **Keywords.** Tracked positions in every country, terms close to the top 10, free terms nobody ranks for yet.
 - **Releases on the curve.** Versions, name changes and in-app events marked on every chart, to see what moved the numbers.
-- **Ask your AI assistant.** An MCP server lets Claude, Cursor and other assistants read your figures, alerts and live purchases ([MCP.md](MCP.md)).
 - **Your keys stay yours.** Self-hosted, your App Store Connect, Google Play and RevenueCat keys and data will never leave your server.
 
 ### Where it stands today

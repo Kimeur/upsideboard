@@ -148,7 +148,9 @@ export const createMcpKey: CreateMcpKey<void, { key: string }> = async (_args, c
   const user = requireUser(context);
   const key = `${KEY_PREFIX}${randomBytes(32).toString("base64url")}`;
   const data = { secretHash: hashSecret(key), prefix: key.slice(0, KEY_PREFIX.length + 4), createdAt: new Date(), lastUsedAt: null };
-  await context.entities.McpKey.upsert({ where: { userId: user.id }, create: { userId: user.id, ...data }, update: data });
+  const save = () => context.entities.McpKey.upsert({ where: { userId: user.id }, create: { userId: user.id, ...data }, update: data });
+  // Two clicks at once: the second upsert can lose the create race (unique userId); it then updates.
+  await save().catch((e: any) => (e?.code === "P2002" ? save() : Promise.reject(e)));
   return { key };
 };
 
