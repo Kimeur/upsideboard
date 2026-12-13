@@ -67,14 +67,14 @@ What an install does once you connect your stores:
 - **Live purchases.** Trials, subscriptions, renewals and refunds as they happen, from a RevenueCat webhook.
 - **Keywords.** Daily positions for the terms in each app's name, in the countries of its App Store languages, terms close to the top 10, and a keyword explorer; search popularity when you add an Apple Ads key.
 - **Releases on the curve.** Versions, name changes and in-app events marked on the charts, to see what moved the numbers.
-- **Ask your AI assistant.** An MCP server lets Claude, Cursor and other assistants read your figures ([MCP.md](MCP.md)).
+- **Ask your AI assistant.** An MCP server lets Claude, Cursor and other assistants read your figures; make its key on the Account page ([MCP.md](MCP.md)).
 - **Your keys stay yours.** Self-hosted, your App Store Connect, Google Play and Apple Ads keys and your data stay on your server, encrypted at rest. RevenueCat sends its events to your server through a webhook; only a hash of its secret is kept.
 
 ### Where it stands today
 
 Upsideboard is in early access. An install gives you invite-only accounts (email confirmation, password reset), an admin page, the **connected dashboard** (Overview, Live, Opportunities, Acquisition, App Store page and events, Engagement, Retention, Quality, Monetization, Countries, Keywords, Explorer, Store calendar, Apps), the demo board and three free ASO tools ([name checker](https://upsideboard.com/tools/app-store-name-checker/), [keyword field builder](https://upsideboard.com/tools/keyword-field-builder/), [funnel leak finder](https://upsideboard.com/tools/funnel-leak-finder/)).
 
-Not there yet: creating the MCP key from the Account page (the server is in, the page section comes next), sign-in with OAuth for claude.ai connectors, and ARM servers.
+Not there yet: sign-in with OAuth for claude.ai connectors, and ARM servers.
 
 <p align="center">
   <img alt="The free App funnel leak finder tool" src=".github/assets/funnel-tool.jpg" width="720" />

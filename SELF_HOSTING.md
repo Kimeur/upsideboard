@@ -11,7 +11,7 @@ Upsideboard is in early access. A self-hosted install gives you:
 - **Connections** (`/connections`): your App Store Connect key, and on top of it optionally Google Play and Apple Ads (see "Connect your stores" below);
 - the **dashboard** (`/dashboard`): Overview, Live, Opportunities, Acquisition, App Store page and events, Engagement, Retention, Quality, Monetization, Countries, Keywords, Explorer, Store calendar and Apps, filled from your own stores;
 - alerts and a weekly summary, on the dashboard and by email;
-- an MCP server for AI assistants at `PUBLIC_URL/api/mcp` ([MCP.md](MCP.md)); the Account page section that makes its key comes in the next update;
+- an MCP server for AI assistants at `PUBLIC_URL/api/mcp` ([MCP.md](MCP.md)), with its key made on the Account page;
 - the demo board (made-up apps) and the three free ASO tools.
 
 ## What you need
