@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "wasp/client/auth";
 
-export function useRedirectIfLoggedIn(redirectTo = "/connections") {
+export function useRedirectIfLoggedIn(redirectTo = "/dashboard") {
   const { data: user } = useAuth();
   const navigate = useNavigate();
 

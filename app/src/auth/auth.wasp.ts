@@ -82,7 +82,8 @@ export const authConfig: Auth = {
     // discord: discordAuthMethod,
   },
   onAuthFailedRedirectTo: "/login",
-  onAuthSucceededRedirectTo: "/connections",
+  // The dashboard; with no connection yet it sends the person on to /connections to add a key (dashboard-ui/app.js).
+  onAuthSucceededRedirectTo: "/dashboard",
   onBeforeSignup,
 };
 
