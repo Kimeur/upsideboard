@@ -21,7 +21,7 @@ export function DashboardPage() {
   useEffect(() => {
     // StrictMode runs effects twice in development: the scripts must be added only once.
     if (window.__ub) return;
-    window.__ub = { base: BASE, off: OFF, facts: () => getDashboardFacts({}), alerts: () => getDashboardAlerts({}), live: () => getLiveFeed(), ranks: () => getRankings(), targets: () => getKeywordTargets(), kw: (what: string, params: Record<string, string>) => lookupKeyword({ what, ...params }), explore: (params: Record<string, string>) => exploreKeyword(params), store: (params: Record<string, string>) => getStorePreview(params), connections: () => getConnections() };
+    window.__ub = { base: BASE, off: OFF, facts: async () => { const r = await getDashboardFacts({}); return r && { ...r, facts: JSON.parse(r.factsJson) }; }, alerts: () => getDashboardAlerts({}), live: () => getLiveFeed(), ranks: () => getRankings(), targets: () => getKeywordTargets(), kw: (what: string, params: Record<string, string>) => lookupKeyword({ what, ...params }), explore: (params: Record<string, string>) => exploreKeyword(params), store: (params: Record<string, string>) => getStorePreview(params), connections: () => getConnections() };
     for (const href of STYLES) {
       const link = document.createElement("link");
       link.rel = "stylesheet";
