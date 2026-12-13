@@ -472,3 +472,9 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .guide .steps>li::before{content:counter(st);position:absolute;left:16px;top:16px;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--deep);display:grid;place-items:center;font:600 13px var(--display)}
 .guide .conn-form{padding:20px}
 @media (max-width:880px){.guide{grid-template-columns:minmax(0,1fr)}.guide-nav{position:static}.guide-panel{padding:20px}.guide .steps>li{padding-left:48px}.guide .steps>li::before{left:12px}}
+.panel-wait{display:grid;gap:12px}
+.panel-wait i{display:block;height:72px;border-radius:12px;background:var(--deep);border:1px solid var(--rule)}
+.panel-wait i:first-child{height:28px;width:45%;border:0;background:var(--rule)}
+.guide-panel.in>section{animation:panel-in .28s var(--ease) both}
+@keyframes panel-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.guide-panel.in>section{animation:none}}

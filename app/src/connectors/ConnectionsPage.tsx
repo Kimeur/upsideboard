@@ -571,6 +571,16 @@ export function ConnectionsPage() {
     return isSource(h) ? h : null;
   });
   const loaded = !!conns.data && !hook.isLoading;
+  // Everything on the page is shown in one go, once the keys, the webhook and (with a key) the downloads are in:
+  // no row, count or check popping in on its own.
+  // Latched: once shown, the page stays shown (adding the first key refetches the keys and starts the downloads
+  // query, and the form must not unmount under its "Key saved" note). A failed keys query shows the page too.
+  const readyNow = (loaded && (list.length === 0 || !!dl || downloads.isError)) || conns.isError;
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (readyNow) setShown(true);
+  }, [readyNow]);
+  const ready = shown || readyNow;
   useEffect(() => {
     if (loaded && !pick) setPick(SOURCES.find((x) => !done[x.id])?.id ?? "asc");
   }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -594,33 +604,40 @@ export function ConnectionsPage() {
         <div className="guide-nav">
           <h1 className="hd">Connections</h1>
           <div className="ring-row">
-            <Ring done={count} of={SOURCES.length} />
+            <Ring done={ready ? count : 0} of={SOURCES.length} />
             <div>
-              <p className="ring-n">{count} of {SOURCES.length} connected</p>
+              <p className="ring-n">{ready ? `${count} of ${SOURCES.length} connected` : "\u00a0"}</p>
               <p className="msg">App Store Connect first: it fills the dashboard. The others add views.</p>
             </div>
           </div>
           <div className="srcs" role="group" aria-label="Sources">
             {SOURCES.map((x) => (
               <button key={x.id} type="button" className="src" aria-pressed={cur === x.id} aria-controls="guide-panel" onClick={() => choose(x.id)}>
-                <span className={"chk" + (done[x.id] ? " ok" : "")} aria-hidden="true">{done[x.id] ? "✓" : ""}</span>
+                <span className={"chk" + (ready && done[x.id] ? " ok" : "")} aria-hidden="true">{ready && done[x.id] ? "✓" : ""}</span>
                 <span className="src-t">
                   <b>{x.name}</b>
-                  <small>{x.id === "asc" ? ascLine : x.what}</small>
+                  <small>{x.id === "asc" && ready ? ascLine : x.what}</small>
                 </span>
-                <span className="vh">{done[x.id] ? ", connected" : ", not connected"}</span>
+                {ready && <span className="vh">{done[x.id] ? ", connected" : ", not connected"}</span>}
               </button>
             ))}
           </div>
           {/* A plain link: the dashboard boots its own scripts on a full page load. */}
-          {list.length > 0 && <p className="msg"><a href="/dashboard">Open the dashboard</a></p>}
+          {ready && list.length > 0 && <p className="msg"><a href="/dashboard">Open the dashboard</a></p>}
           <p className="msg"><a href="/account">Your account</a></p>
         </div>
 
-        <div className="guide-panel" id="guide-panel">
-          {cur === "asc" && (
+        <div className={"guide-panel" + (ready ? " in" : "")} id="guide-panel" aria-busy={!ready}>
+          {!ready && (
+            <div className="panel-wait" role="status">
+              <i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" />
+              <span className="vh">Loading your connections</span>
+            </div>
+          )}
+          {ready && cur === "asc" && (
             <section aria-labelledby="add-h">
               <h2 id="add-h" className="hd">{list.length ? "App Store Connect" : "Connect App Store Connect"}</h2>
+              {conns.isError && <p className="msg err" role="alert">Your keys could not be loaded. Reload the page to try again.</p>}
               {conns.data && !conns.data.canSave && (
                 <p className="msg err" role="alert">
                   This install can't store keys yet. Its admin must add ENCRYPTION_KEY to the server's settings (generate it with <code>openssl rand -base64 32</code>) and restart it.
@@ -644,15 +661,15 @@ export function ConnectionsPage() {
             </section>
           )}
           {/* Also without a key, so a webhook made earlier can still be seen and removed. */}
-          {cur === "rc" && conns.data && <RevenueCatHook />}
-          {cur === "ads" && (
+          {ready && cur === "rc" && conns.data && <RevenueCatHook />}
+          {ready && cur === "ads" && (
             <section aria-labelledby="ads-h">
               <h2 id="ads-h" className="hd">Apple Ads</h2>
               <p>Search popularity of the terms around your apps, and the related searches to aim for. A read-only API user: no campaign needed.</p>
               <PerKey list={list} ready={!!conns.data} onAsc={() => choose("asc")} render={(c) => <AdsAccess c={c} startOpen={!c.adsAccount} />} />
             </section>
           )}
-          {cur === "play" && (
+          {ready && cur === "play" && (
             <section aria-labelledby="play-h">
               <h2 id="play-h" className="hd">Google Play</h2>
               <p>Installs, store visits, crashes, ratings and reviews for the Android versions, next to iOS in the same dashboard.</p>
