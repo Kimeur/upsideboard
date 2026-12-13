@@ -2444,6 +2444,7 @@
     }
   }
   let stamp = null, warmed = false;
+  let tourTried = false;
   async function load() {
     try {
       // "no-cache": the browser asks the server each time, and gets a 304 with no body when it already holds this version.
@@ -2464,6 +2465,9 @@
       $('#load-error')?.remove();
       $('#no-data')?.remove();
       render();
+      // First connection: the tour starts by itself once, when this page load first shows figures (not when a
+      // background reload brings them in while the person is already looking at the page).
+      if (!tourTried) { tourTried = true; window.ubTour?.auto(); }
       // Keywords and positions are read only when their view opens; once the page is drawn and idle they are fetched
       // ahead, so that view opens at once.
       if (!warmed) {
@@ -2489,6 +2493,7 @@
   // The server answers null, not an error, in both cases.
   let firstSyncPoll = null;
   async function showNoData() {
+    tourTried = true;
     $('#main').classList.remove('booting', 'failed');
     $('#st-range').textContent = '';
     $$('.view').forEach((v) => (v.hidden = true));
@@ -2567,6 +2572,7 @@
     else if (Number(mem('stats.liveH')) > 0) { $('#live').style.minHeight = `${Number(mem('stats.liveH'))}px`; $('#boot-live').style.height = `${Number(mem('stats.liveH'))}px`; }
     if (state.view !== 'overview') $('#boot-live').hidden = true;
     $$('.tabs a').forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); state.view = a.dataset.view; setNav(false); render(); window.scrollTo({ top: 0 }); }));
+    $$('.side [data-tour]').forEach((b) => b.addEventListener('click', () => { setNav(false); window.ubTour?.start(); }));
     $('.mark').addEventListener('click', (ev) => { ev.preventDefault(); state.view = 'overview'; setNav(false); render(); window.scrollTo({ top: 0 }); });
     // Pickers
     $('#f-app-btn').addEventListener('click', () => F && togglePop('#f-app-btn', '#app-pop', () => { $('#app-q').value = ''; drawAppPicker(); $('#app-q').focus(); }));
