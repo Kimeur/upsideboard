@@ -161,7 +161,8 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
     const err = e as Error & { kind?: string };
     const broken = e instanceof AscError && (err.kind === "auth" || err.kind === "forbidden");
     const message = e instanceof AscError || err.kind === "input" ? err.message : "Sync failed on the server. It will be retried.";
-    if (!(e instanceof AscError)) console.error(`syncAppStoreSales ${c.id}:`, err.message);
+    // The stack too: a bare message (or none, for a thrown non-Error) does not say where it failed.
+    if (!(e instanceof AscError)) console.error(`syncAppStoreSales ${c.id}:`, err?.stack ?? String(e));
     // updateMany: the connection may have been removed meanwhile.
     await StoreConnection.updateMany({
       where: { id: c.id },
