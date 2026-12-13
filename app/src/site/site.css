@@ -341,13 +341,9 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .auth-pn button[class*="submitButton"]:disabled{opacity:.6;cursor:default}
 /* The art half */
 .auth-art{position:relative;overflow:hidden;background:#F0735A;isolation:isolate}
-.auth-marble{position:absolute;inset:-6%;width:112%;height:112%;display:block}
+.auth-marble{position:absolute;inset:-4%;width:108%;height:108%;max-width:none;display:block;object-fit:cover}
 .auth-art .ab{position:absolute;display:block}
-.auth-art .ab-1{left:0;top:0;width:19%;aspect-ratio:1;background:#E0552F}
-.auth-art .ab-2{right:0;top:52%;width:12%;aspect-ratio:1;background:#101114}
-.auth-art .ab-3{left:30%;bottom:0;width:38%;aspect-ratio:1;background:#101114;display:grid}
-.auth-art .ab-4{left:68%;bottom:19%;width:19%;aspect-ratio:1;background:#D3D7DD}
-.auth-art .ab-mark{left:46%;top:24%;width:19%;aspect-ratio:1;display:grid;place-items:center;border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.22);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3)}
+.auth-art .ab-mark{left:50%;top:50%;width:24%;translate:-50% -50%;border-radius:22px;aspect-ratio:1;display:grid;place-items:center;border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.22);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3)}
 .auth-art .ab-mark .lm{width:46%;height:auto}
 .auth-art .ab-mark .lm rect{fill:#FFFFFF}
 .auth-art .ab-mark .lm .mk-up{fill:#101114}
@@ -356,14 +352,13 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
   .auth-marble{animation:am-drift 26s ease-in-out infinite alternate}
   .auth-art .ab-mark{animation:am-float 9s ease-in-out infinite alternate}
 }
-@keyframes am-drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-3%,2%,0) scale(1.06)}}
+@keyframes am-drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-2%,1.5%,0) scale(1.05)}}
 @keyframes am-float{from{transform:translateY(0)}to{transform:translateY(-10px)}}
 @media (max-width:880px){
   .auth{padding:20px 16px 64px}
   .auth-card{grid-template-columns:minmax(0,1fr);min-height:0}
   .auth-art{order:-1;height:150px}
-  .auth-art .ab-3{width:22%;left:auto;right:18%}
-  .auth-art .ab-mark{top:18%;width:84px}
+  .auth-art .ab-mark{width:84px;border-radius:18px}
   .auth-pn{padding:36px 22px 32px}
 }
 
