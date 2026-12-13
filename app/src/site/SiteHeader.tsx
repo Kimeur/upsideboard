@@ -7,6 +7,8 @@ const NAV = [
   ...(SELF_HOSTED ? [] : [{ href: "/#board", label: "How it works" }]),
   { href: "/demo/", label: "Demo" },
   { href: "/tools/", label: "Free tools" },
+  // The guides are upsideboard.com pages (src/cloud/guides), not part of a self-hosted install.
+  ...(SELF_HOSTED ? [] : [{ href: "/guides/", label: "Guides" }]),
 ];
 // Self-hosted installs have no waitlist: the call to action is sign-in.
 const CTA = SELF_HOSTED
