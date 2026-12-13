@@ -23,7 +23,7 @@ const LOADER_CSS = `
 .ub-loader{position:fixed;inset:0;z-index:1000;display:grid;place-content:center;justify-items:center;gap:14px;background:oklch(96.4% 0.002 60);color:oklch(47% 0.013 45);font:500 14px/1.4 "General Sans",ui-sans-serif,system-ui,sans-serif}
 .ub-loader i{width:22px;height:22px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:ub-spin .8s linear infinite}
 @keyframes ub-spin{to{transform:rotate(360deg)}}
-@media (prefers-color-scheme:dark){.ub-loader{background:oklch(17% 0.006 50);color:oklch(70% 0.01 60)}}
+:root[data-theme="dark"] .ub-loader{background:oklch(17% 0.006 50);color:oklch(70% 0.01 60)}
 @media (prefers-reduced-motion:reduce){.ub-loader i{animation:none;border-right-color:currentColor;opacity:.5}}
 `;
 // Past this, the dashboard shows whatever it has (its own error panel retries on its own).

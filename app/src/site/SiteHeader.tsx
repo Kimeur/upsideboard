@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "wasp/client/auth";
 import { Logo } from "./Logo";
 import { SELF_HOSTED } from "./edition";
+import { ThemeToggle } from "./ThemeToggle";
 
 const NAV = [
   ...(SELF_HOSTED ? [] : [{ href: "/#board", label: "How it works" }]),
@@ -40,6 +41,7 @@ export function SiteHeader({ current }: { current?: string }) {
               {n.label}
             </a>
           ))}
+          <ThemeToggle className="nav-tt" />
           <a href={cta.href} className="cta">{cta.label}</a>
           <details className="mnav">
             <summary aria-label="Menu">Menu</summary>
