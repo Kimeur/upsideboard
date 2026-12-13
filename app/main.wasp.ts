@@ -5,6 +5,7 @@ import {
   clientEnvValidationSchema,
   serverEnvValidationSchema,
 } from "./src/env" with { type: "ref" };
+import { setupServer } from "./src/server/setup" with { type: "ref" };
 
 import { adminSpec } from "./src/admin/admin.wasp";
 import { authConfig, authSpec } from "./src/auth/auth.wasp";
@@ -32,6 +33,7 @@ export default app({
   },
   server: {
     envValidationSchema: serverEnvValidationSchema,
+    setupFn: setupServer,
   },
   emailSender,
   spec: [siteSpec, authSpec, userSpec, adminSpec, connectorsSpec, dashboardSpec, liveSpec, keywordsSpec, storeSpec, mcpSpec],
