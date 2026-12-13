@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { exploreKeyword, getConnections, getDashboardAlerts, getDashboardFacts, getKeywordTargets, getLiveFeed, getRankings, getStorePreview, lookupKeyword } from "wasp/client/operations";
 import markup from "./dashboard.html?raw";
 
@@ -17,17 +17,43 @@ declare global {
   }
 }
 
+// Until the stylesheet is in and the first figures are drawn, one loading screen covers the page: without it the
+// markup showed unstyled (giant icons) and then the dashboard's own skeleton, one after the other.
+const LOADER_CSS = `
+.ub-loader{position:fixed;inset:0;z-index:1000;display:grid;place-content:center;justify-items:center;gap:14px;background:oklch(96.4% 0.002 60);color:oklch(47% 0.013 45);font:500 14px/1.4 "General Sans",ui-sans-serif,system-ui,sans-serif}
+.ub-loader i{width:22px;height:22px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:ub-spin .8s linear infinite}
+@keyframes ub-spin{to{transform:rotate(360deg)}}
+@media (prefers-color-scheme:dark){.ub-loader{background:oklch(17% 0.006 50);color:oklch(70% 0.01 60)}}
+@media (prefers-reduced-motion:reduce){.ub-loader i{animation:none;border-right-color:currentColor;opacity:.5}}
+`;
+// Past this, the dashboard shows whatever it has (its own error panel retries on its own).
+const LOADER_MAX_MS = 20_000;
+
 export function DashboardPage() {
+  const [ready, setReady] = useState(false);
+
   useEffect(() => {
     // StrictMode runs effects twice in development: the scripts must be added only once.
     if (window.__ub) return;
     window.__ub = { base: BASE, off: OFF, facts: async () => { const r = await getDashboardFacts({}); return r && { ...r, facts: JSON.parse(r.factsJson) }; }, alerts: () => getDashboardAlerts({}), live: () => getLiveFeed(), ranks: () => getRankings(), targets: () => getKeywordTargets(), kw: (what: string, params: Record<string, string>) => lookupKeyword({ what, ...params }), explore: (params: Record<string, string>) => exploreKeyword(params), store: (params: Record<string, string>) => getStorePreview(params), connections: () => getConnections() };
+    let css = 0;
+    let drawn = false;
+    const done = () => css === STYLES.length && drawn && setReady(true);
     for (const href of STYLES) {
       const link = document.createElement("link");
       link.rel = "stylesheet";
       link.href = BASE + href;
+      link.onload = link.onerror = () => { css++; done(); };
       document.head.append(link);
     }
+    // app.js takes "booting" off <main> once it has drawn figures, the empty state or an error.
+    const main = document.getElementById("main");
+    const seen = new MutationObserver(() => {
+      if (main && !main.classList.contains("booting")) { drawn = true; seen.disconnect(); done(); }
+    });
+    if (main) seen.observe(main, { attributes: true, attributeFilter: ["class"] });
+    else drawn = true;
+    setTimeout(() => { seen.disconnect(); setReady(true); }, LOADER_MAX_MS);
     for (const src of SCRIPTS) {
       const script = document.createElement("script");
       script.src = BASE + src;
@@ -36,5 +62,16 @@ export function DashboardPage() {
     }
   }, []);
 
-  return <div dangerouslySetInnerHTML={{ __html: markup }} />;
+  return (
+    <>
+      {!ready && (
+        <div className="ub-loader" role="status" aria-live="polite">
+          <style>{LOADER_CSS}</style>
+          <i aria-hidden="true" />
+          Loading your figures…
+        </div>
+      )}
+      <div style={ready ? undefined : { visibility: "hidden" }} dangerouslySetInnerHTML={{ __html: markup }} />
+    </>
+  );
 }

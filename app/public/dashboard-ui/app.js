@@ -2478,7 +2478,7 @@
         }, { timeout: 5000 });
       }
     } catch (e) {
-      if (F) return; // a failed background reload keeps what is on screen
+      if (F) { $('#main').classList.remove('booting'); return; } // a failed background reload keeps what is on screen
       // The views stay untouched (only hidden), so the next successful load can draw into them.
       $('#main').classList.remove('booting');
       $('#main').classList.add('failed');
