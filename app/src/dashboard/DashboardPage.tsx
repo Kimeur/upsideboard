@@ -22,7 +22,7 @@ export function DashboardPage({ user }: { user: User }) {
     <>
       <DashboardMount
         markup={markup}
-        loading="Loading your figures…"
+        loading="Magic is on its way"
         bridge={() => ({ base: BASE, off: OFF, facts: async () => { const r = await getDashboardFacts({}); return r && { ...r, facts: JSON.parse(r.factsJson) }; }, alerts: () => getDashboardAlerts({}), live: () => getLiveFeed(), ranks: () => getRankings(), targets: () => getKeywordTargets(), kw: (what: string, params: Record<string, string>) => lookupKeyword({ what, ...params }), explore: (params: Record<string, string>) => exploreKeyword(params), store: (params: Record<string, string>) => getStorePreview(params), connections: () => getConnections() })}
       />
       {hosts.settings && createPortal(<SettingsView user={user} />, hosts.settings)}

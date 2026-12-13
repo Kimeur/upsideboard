@@ -6,7 +6,7 @@ export function RequestPasswordResetPage() {
   return (
     <AuthPageLayout title="Forgot password">
       <ForgotPasswordForm appearance={authAppearance} />
-      <p className="lab">
+      <p className="auth-alt">
         Done? <WaspRouterLink to={routes.LoginRoute.to}>Log in</WaspRouterLink>.
       </p>
     </AuthPageLayout>

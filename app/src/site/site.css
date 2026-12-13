@@ -309,12 +309,51 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .tbl.inputs input:focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
 
 /* auth */
-.auth{display:flex;justify-content:center;padding:72px 16px 96px}
-.auth-pn{width:100%;max-width:460px;padding:30px;display:flex;flex-direction:column;gap:18px}
-.auth-pn a{color:var(--acc2)}
-.auth-pn input{background:var(--deep)!important;color:var(--ink)!important;border-color:var(--rule2)!important}
-.auth-pn h2,.auth-pn label{color:var(--ink)!important}
-.auth-pn [class*="orContinueWithText"]{background:var(--panel)!important;color:var(--mu)!important}
+/* Log in, sign up and the password pages: one card, the form on the left, a marbled collage on the right
+   (src/auth/AuthPageLayout.tsx). Wasp renders the form itself, so its parts are reached by class name fragments. */
+.auth{max-width:1200px;margin:0 auto;padding:40px 24px 88px}
+.auth-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:680px;border:1px solid var(--rule);border-radius:28px;overflow:hidden;background:var(--panel);box-shadow:0 40px 80px -56px var(--shadow)}
+.auth-pn{display:flex;flex-direction:column;justify-content:center;gap:18px;width:100%;max-width:440px;margin:0 auto;padding:56px 32px}
+.auth-h{font-family:var(--display);font-weight:700;font-size:clamp(34px,3.6vw,46px);line-height:1.02;letter-spacing:-.02em;text-transform:uppercase;text-align:center;margin:0;color:var(--ink);text-wrap:balance}
+.auth-sub{margin:0 0 6px;text-align:center;color:var(--mu);font-size:16px}
+.auth-pn a{color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--acc)}
+.auth-pn a:hover{color:var(--acc2)}
+.auth-alt{margin:2px 0 0;text-align:center;font-size:14px;color:var(--mu)}
+.auth-note{margin:10px 0 0;padding-top:18px;border-top:1px solid var(--rule);font-size:13px;line-height:1.55;color:var(--dim);text-align:center}
+/* Wasp's form */
+.auth-pn [class*="_headerText_"]{display:none}
+.auth-pn [class*="_container_"]{gap:14px}
+.auth-pn [class*="socialAuthLabel"]{display:none}
+.auth-pn [class*="socialAuthButtons"]{display:flex;width:100%}
+.auth-pn [class*="socialButton"]{flex:1;min-height:48px;border-radius:999px!important;border:1px solid var(--rule2)!important;background:var(--deep)!important;color:var(--ink)!important;box-shadow:none!important;transition:border-color .2s ease-out,background-color .2s ease-out}
+.auth-pn [class*="socialButton"]:hover{border-color:var(--mu)!important;background:var(--p2)!important}
+.auth-pn [class*="socialButton"] svg{fill:currentColor}
+.auth-pn [class*="orContinueWithLine"]{border-color:var(--rule)!important;background:var(--rule)!important}
+.auth-pn [class*="orContinueWithText"]{background:var(--panel)!important;color:var(--dim)!important;font-size:13px!important}
+.auth-pn form{gap:12px}
+.auth-pn label{color:var(--ink2)!important;font-size:13px!important;font-weight:500!important;margin:0 0 6px 18px!important}
+.auth-pn input{min-height:50px;border-radius:999px!important;padding:0 20px!important;background:var(--p2)!important;color:var(--ink)!important;border:1px solid var(--rule)!important;box-shadow:none!important;font-size:15px!important;transition:border-color .2s ease-out,background-color .2s ease-out}
+.auth-pn input:hover{border-color:var(--rule2)!important}
+.auth-pn input:focus{outline:none;border-color:var(--acc)!important;background:var(--deep)!important;box-shadow:0 0 0 4px var(--wash)!important}
+.auth-pn button[class*="submitButton"]{margin-top:6px;min-height:52px;width:100%;display:flex;align-items:center;justify-content:center;padding:0 20px!important;line-height:1!important;border-radius:999px!important;border:0!important;background:var(--ink)!important;color:var(--deep)!important;font:600 15px var(--body,inherit)!important;letter-spacing:.01em;cursor:pointer;transition:transform .15s ease-out,background-color .2s ease-out}
+.auth-pn button[class*="submitButton"]:hover{background:var(--acc)!important;color:var(--on-acc)!important}
+.auth-pn button[class*="submitButton"]:active{transform:translateY(1px)}
+.auth-pn button[class*="submitButton"]:disabled{opacity:.6;cursor:default}
+/* The art half */
+.auth-art{position:relative;overflow:hidden;background:#F0735A;isolation:isolate}
+.auth-marble{position:absolute;inset:-4%;width:108%;height:108%;max-width:none;display:block;object-fit:cover}
+:root[data-theme="dark"] .auth-art{filter:saturate(.92) brightness(.86)}
+@media (max-width:880px),(prefers-reduced-motion:reduce){.auth-marble image{filter:none}}
+@media (prefers-reduced-motion:no-preference){
+  .auth-marble{animation:am-drift 26s ease-in-out infinite alternate}
+  }
+@keyframes am-drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-2%,1.5%,0) scale(1.05)}}
+@media (max-width:880px){
+  .auth{padding:20px 16px 64px}
+  .auth-card{grid-template-columns:minmax(0,1fr);min-height:0}
+  .auth-art{order:-1;height:150px}
+    .auth-pn{padding:36px 22px 32px}
+}
 
 /* tools */
 .tool-head{padding-top:64px;padding-bottom:40px;display:flex;flex-direction:column;gap:20px}
@@ -525,3 +564,35 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 @keyframes tt-eclipse{0%,15%{opacity:0;transform:scale(.6)}40%,62%{opacity:1;transform:scale(1)}85%,100%{opacity:0;transform:scale(.7)}}
 @keyframes tt-stretch{0%,100%{width:var(--tt-k)}45%{width:calc(var(--tt-k) + 8px)}}
 @media (prefers-reduced-motion:reduce){.tt-k,.tt-ki,.tt-i{transition:none}.tt.tt-go .tt-ki,.tt.tt-go .tt-ring,.tt.tt-go .tt-k{animation:none}}
+
+/* Connections as one card (Dec 2026): the sources as a vertical stepper on a ruled grid on the left, the chosen
+   source on the right, and how many are connected as a bar at the bottom of the panel. */
+.guide{grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:0;align-items:stretch;min-height:660px;border:1px solid var(--rule);border-radius:28px;overflow:hidden;background:var(--panel);box-shadow:0 40px 80px -60px var(--shadow)}
+.guide-nav{position:relative;top:auto;align-content:start;gap:22px;padding:40px 30px;border-right:1px solid var(--rule);background-color:var(--paper);
+  background-image:linear-gradient(var(--rule) 1px,transparent 1px),linear-gradient(90deg,var(--rule) 1px,transparent 1px);background-size:60px 60px;background-position:-1px -1px}
+.guide-nav::before{content:"";position:absolute;inset:0;background:radial-gradient(90% 70% at 40% 45%,transparent 30%,var(--paper) 100%);pointer-events:none}
+.guide-nav>*{position:relative}
+.srcs{gap:0;margin-top:6px}
+.src{position:relative;align-items:flex-start;gap:14px;padding:10px 8px 22px 0;border:0;border-radius:0;background:transparent}
+.src:hover,.src[aria-pressed="true"]{border:0;background:transparent}
+.src::before{content:"";position:absolute;left:10px;top:36px;bottom:-2px;width:1.5px;background:var(--rule2)}
+.src:last-child::before{display:none}
+.src:last-child{padding-bottom:6px}
+.src .chk{position:relative;z-index:1;margin-top:1px;background:var(--panel);font-size:11px;transition:border-color .2s ease-out,box-shadow .2s ease-out}
+.src[aria-pressed="true"] .chk:not(.ok){border:6px solid var(--acc);box-shadow:0 0 0 5px var(--wash)}
+.src[aria-pressed="true"] .chk.ok{box-shadow:0 0 0 5px rgba(31,157,85,.16)}
+.src b{transition:color .2s ease-out}
+.src:hover b{color:var(--acc2)}
+.src:not([aria-pressed="true"]) b{color:var(--ink2)}
+.src small{line-height:1.45}
+.guide-panel{position:relative;display:flex;flex-direction:column;background:var(--panel);border:0;border-radius:0;padding:56px 56px 72px}
+.guide-panel h2.hd{font-size:clamp(28px,2.6vw,36px);line-height:1.08;letter-spacing:-.02em;margin:0 0 10px}
+.guide-panel>section>h2+p:not(.msg){color:var(--mu);font-size:16px;max-width:60ch}
+.guide-nav h1.hd{font-size:34px;letter-spacing:-.02em}
+.guide-bar{position:absolute;left:50%;bottom:28px;width:min(240px,60%);height:3px;transform:translateX(-50%);border-radius:3px;background:var(--rule);overflow:hidden}
+.guide-bar i{display:block;height:100%;border-radius:inherit;background:var(--acc);transition:width .6s var(--ease)}
+@media (max-width:880px){
+  .guide{grid-template-columns:minmax(0,1fr);min-height:0;border-radius:22px}
+  .guide-nav{border-right:0;border-bottom:1px solid var(--rule);padding:28px 22px}
+  .guide-panel{padding:28px 22px 56px}
+}

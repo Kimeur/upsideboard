@@ -677,6 +677,9 @@ export function ConnectionsPage() {
               <PerKey list={list} ready={!!conns.data} onAsc={() => choose("asc")} render={(c) => <PlayAccess c={c} startOpen={!c.playBucket} />} />
             </section>
           )}
+          <div className="guide-bar" role="progressbar" aria-label="Sources connected" aria-valuemin={0} aria-valuemax={SOURCES.length} aria-valuenow={ready ? count : 0}>
+            <i style={{ width: `${((ready ? count : 0) / SOURCES.length) * 100}%` }} />
+          </div>
         </div>
       </div>
     </main>

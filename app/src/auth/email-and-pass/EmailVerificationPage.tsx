@@ -6,7 +6,7 @@ export function EmailVerificationPage() {
   return (
     <AuthPageLayout title="Verify your email">
       <VerifyEmailForm appearance={authAppearance} />
-      <p className="lab">
+      <p className="auth-alt">
         Done? <WaspRouterLink to={routes.LoginRoute.to}>Log in</WaspRouterLink>.
       </p>
     </AuthPageLayout>
