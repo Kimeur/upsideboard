@@ -322,7 +322,7 @@ function Shot({ src, w, h, alt }: { src: string; w: number; h: number; alt: stri
   );
 }
 
-function AddAscForm({ canSave }: { canSave: boolean }) {
+function AddAscForm({ canSave, onAdded }: { canSave: boolean; onAdded?: () => void }) {
   const [issuerId, setIssuerId] = useState("");
   const [keyId, setKeyId] = useState("");
   const [vendorNumber, setVendorNumber] = useState("");
@@ -347,6 +347,7 @@ function AddAscForm({ canSave }: { canSave: boolean }) {
     try {
       await addAscConnection({ issuerId, keyId, vendorNumber, privateKey });
       setDone(true);
+      onAdded?.();
       setPrivateKey("");
       setFileName("");
     } catch (err) {
@@ -513,7 +514,8 @@ function Ring({ done, of }: { done: number; of: number }) {
 }
 
 // Google Play and Apple Ads are added to an App Store key: one block per key.
-function PerKey({ list, render, onAsc }: { list: PublicConnection[]; render: (c: PublicConnection) => ReactNode; onAsc: () => void }) {
+function PerKey({ list, ready, render, onAsc }: { list: PublicConnection[]; ready: boolean; render: (c: PublicConnection) => ReactNode; onAsc: () => void }) {
+  if (!ready) return null;
   if (!list.length) {
     return (
       <p className="msg">
@@ -544,12 +546,15 @@ export function ConnectionsPage() {
       return syncing(data) ? 5000 : false;
     },
   });
-  const hook = useQuery(getLiveHook);
+  // No retries: the landing source waits on this query, and a failing one would move the panel seconds later.
+  const hook = useQuery(getLiveHook, undefined, { retry: false });
   const list = conns.data?.connections ?? [];
   const downloads = useQuery(getDownloads, { days: 30 }, { enabled: list.length > 0, refetchInterval: syncing(conns.data) ? 5000 : false });
   const dl = downloads.data;
   const total = dl ? dl.total.reduce((a, b) => a + b, 0) : 0;
+  // addKey: the form stays mounted (same place in the tree) after the first key is added, so its "Key saved" note shows.
   const [addKey, setAddKey] = useState(false);
+  const [firstKey, setFirstKey] = useState(false);
 
   const done: Record<Source, boolean> = {
     asc: list.some((c) => c.status === "ok"),
@@ -620,23 +625,20 @@ export function ConnectionsPage() {
                   This install can't store keys yet. Its admin must add ENCRYPTION_KEY to the server's settings (generate it with <code>openssl rand -base64 32</code>) and restart it.
                 </p>
               )}
-              {list.length > 0 ? (
-                <>
-                  <ul className="conns">{list.map((c) => <ConnectionRow key={c.id} c={c} />)}</ul>
-                  {addKey ? (
-                    <>
-                      <h3 className="hd">Add another App Store Connect key</h3>
-                      <AddAscForm canSave={conns.data?.canSave ?? false} />
-                    </>
-                  ) : (
-                    <button type="button" className="btn gh sm" onClick={() => setAddKey(true)}>Add another App Store Connect account</button>
-                  )}
-                </>
-              ) : (
-                <>
-                  <p>Four steps, about five minutes. You need the Account Holder or an Admin.</p>
-                  <AddAscForm canSave={conns.data?.canSave ?? false} />
-                </>
+              {list.length > 0 && <ul className="conns">{list.map((c) => <ConnectionRow key={c.id} c={c} />)}</ul>}
+              {list.length === 0 && <p>Four steps, about five minutes. You need the Account Holder or an Admin.</p>}
+              {list.length > 0 && !addKey && (
+                <button type="button" className="btn gh sm" onClick={() => setAddKey(true)}>Add another App Store Connect account</button>
+              )}
+              {list.length > 0 && addKey && !firstKey && <h3 className="hd">Add another App Store Connect key</h3>}
+              {(list.length === 0 || addKey) && (
+                <AddAscForm
+                  canSave={conns.data?.canSave ?? false}
+                  onAdded={() => {
+                    if (!list.length) setFirstKey(true);
+                    setAddKey(true);
+                  }}
+                />
               )}
             </section>
           )}
@@ -646,14 +648,14 @@ export function ConnectionsPage() {
             <section aria-labelledby="ads-h">
               <h2 id="ads-h" className="hd">Apple Ads</h2>
               <p>Search popularity of the terms around your apps, and the related searches to aim for. A read-only API user: no campaign needed.</p>
-              <PerKey list={list} onAsc={() => choose("asc")} render={(c) => <AdsAccess c={c} startOpen={!c.adsAccount} />} />
+              <PerKey list={list} ready={!!conns.data} onAsc={() => choose("asc")} render={(c) => <AdsAccess c={c} startOpen={!c.adsAccount} />} />
             </section>
           )}
           {cur === "play" && (
             <section aria-labelledby="play-h">
               <h2 id="play-h" className="hd">Google Play</h2>
               <p>Installs, store visits, crashes, ratings and reviews for the Android versions, next to iOS in the same dashboard.</p>
-              <PerKey list={list} onAsc={() => choose("asc")} render={(c) => <PlayAccess c={c} startOpen={!c.playBucket} />} />
+              <PerKey list={list} ready={!!conns.data} onAsc={() => choose("asc")} render={(c) => <PlayAccess c={c} startOpen={!c.playBucket} />} />
             </section>
           )}
         </div>
