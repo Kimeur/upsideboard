@@ -22,6 +22,8 @@ export type Bridge = {
   explore: (params: Record<string, string>) => Promise<unknown>;
   store: (params: Record<string, string>) => Promise<unknown>;
   connections?: () => Promise<unknown>;
+  // Euro exchange rates for the display currency (Settings, Appearance); euros only without it.
+  fx?: () => Promise<{ rates: Record<string, number> } | null>;
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
 };
 

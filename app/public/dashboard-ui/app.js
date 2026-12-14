@@ -7,8 +7,18 @@
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const nf = new Intl.NumberFormat('en-US');
   const nf1 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
-  const eur = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
-  const eur0 = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+  // Amounts are stored in euros. They show in the currency picked in Settings, Appearance (localStorage ub.prefs),
+  // at the euro rates the server last fetched (UB.fx); euros until those rates are in, or when one is missing.
+  const money = { code: 'EUR', rate: 1, rates: { EUR: 1 } };
+  const moneyFmt = (opts) => {
+    let key = '', f = null;
+    return { format: (v) => {
+      if (key !== money.code) { key = money.code; f = new Intl.NumberFormat('en-US', { style: 'currency', currency: key, ...opts }); }
+      return f.format((Number(v) || 0) * money.rate);
+    } };
+  };
+  const eur = moneyFmt({}); // each currency's own decimals (2 for the euro and dollar, none for the yen)
+  const eur0 = moneyFmt({ maximumFractionDigits: 0 });
   const pct = (v, d = 1) => (v == null || !isFinite(v) ? '—' : new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: d }).format(v));
   const regionName = (() => { try { const dn = new Intl.DisplayNames(['en'], { type: 'region' }); return (c) => { try { return dn.of(c) || c; } catch { return c; } }; } catch { return (c) => c; } })();
   const dayFmt = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -383,7 +393,7 @@
     return id;
   }
   const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-  const eurCompact = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 });
+  const eurCompact = moneyFmt({ notation: 'compact', maximumFractionDigits: 1 });
   const axisNum = (money) => (v) => (money ? (Math.abs(v) >= 1e4 ? eurCompact.format(v) : eur0.format(v)) : Math.abs(v) >= 1e4 ? compact.format(v) : nf.format(v));
   // Left margin that fits the widest value label.
   const leftFor = (labels) => Math.max(28, 12 + 6.6 * Math.max(0, ...labels.map((t) => String(t).length)));
@@ -2810,6 +2820,22 @@
       sv.textContent = SRV.probeMinutes > 0 && SRV.probeMinutes < SRV.refreshMinutes ? `The server asks Apple every ${nf.format(SRV.probeMinutes)} min whether a report is out, and collects everything ${full}.` : `The server collects Apple data ${full}.`;
     }
   }
+  // Display currency: the choice in ub.prefs, at the server's rates. Redrawn when either changes.
+  function pickCurrency() {
+    let want = 'EUR';
+    try { want = (JSON.parse(window.localStorage.getItem('ub.prefs') || '{}') || {}).currency || 'EUR'; } catch {}
+    const rate = money.rates[want];
+    const code = rate ? want : 'EUR';
+    if (code === money.code && (rate || 1) === money.rate) return false;
+    money.code = code; money.rate = rate || 1;
+    const name = (() => { try { return new Intl.DisplayNames(['en'], { type: 'currency' }).of(code); } catch { return code; } })();
+    $$('[data-cur]').forEach((n) => (n.textContent = code === 'EUR' ? 'euros' : name));
+    return true;
+  }
+  if (UB.fx) UB.fx().then((r) => { if (r?.rates) { money.rates = { EUR: 1, ...r.rates }; if (pickCurrency() && F) render(); } }).catch(() => {});
+  pickCurrency();
+  addEventListener('ub:prefs', () => { if (pickCurrency() && F) render(); });
+  addEventListener('storage', (e) => { if (e.key === 'ub.prefs' && pickCurrency() && F) render(); });
   let stamp = null, warmed = false;
   let tourTried = false;
   let firstTries = 0;

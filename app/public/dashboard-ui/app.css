@@ -1042,3 +1042,33 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .tip-card .tip-n + .tip-n { padding-top: 0; border-top: 0; }
 /* A switch in a panel header scrolls rather than widening the panel past a phone screen (the chart under it followed). */
 .panel-h .groove { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+
+/* Appearance (Settings): accent colour and font, set on <html> by public/theme.js from localStorage ub.prefs.
+ * Orange and Inter are the defaults (no attribute). The logo keeps the brand orange. */
+:root[data-accent="blue"] { --color-accent: #2F6FEB; --color-accent-2: #2F6FEB; --color-series: #2F6FEB; --color-focus: #2F6FEB; }
+:root[data-theme="dark"][data-accent="blue"] { --color-accent: #6EA2FF; --color-accent-2: #6EA2FF; --color-series: #6EA2FF; --color-focus: #9DC0FF; }
+:root[data-accent="green"] { --color-accent: #1A8F5A; --color-accent-2: #1A8F5A; --color-series: #1A8F5A; --color-focus: #1A8F5A; }
+:root[data-theme="dark"][data-accent="green"] { --color-accent: #4CC48A; --color-accent-2: #4CC48A; --color-series: #4CC48A; --color-focus: #86DBB0; }
+:root[data-accent="teal"] { --color-accent: #0E8A8A; --color-accent-2: #0E8A8A; --color-series: #0E8A8A; --color-focus: #0E8A8A; }
+:root[data-theme="dark"][data-accent="teal"] { --color-accent: #3CC4C0; --color-accent-2: #3CC4C0; --color-series: #3CC4C0; --color-focus: #7FDCD9; }
+:root[data-accent="pink"] { --color-accent: #D03F74; --color-accent-2: #D03F74; --color-series: #D03F74; --color-focus: #D03F74; }
+:root[data-theme="dark"][data-accent="pink"] { --color-accent: #F07BA5; --color-accent-2: #F07BA5; --color-series: #F07BA5; --color-focus: #F5A6C3; }
+:root[data-accent="graphite"] { --color-accent: #33363B; --color-accent-2: #33363B; --color-series: #33363B; --color-focus: #33363B; }
+:root[data-theme="dark"][data-accent="graphite"] { --color-accent: #D4D6DA; --color-accent-2: #D4D6DA; --color-series: #D4D6DA; --color-focus: #E6E8EB; }
+:root[data-font="grotesk"] { --font-body: "Space Grotesk", ui-sans-serif, system-ui, sans-serif; }
+:root[data-font="system"] { --font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --font-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+:root[data-font="mono"] { --font-body: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --font-figure: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+
+/* Appearance tab */
+.ap-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ap-opt { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--color-rule-2); background: var(--color-panel); color: var(--color-ink); font: inherit; font-size: var(--text-sm); font-weight: 500; cursor: pointer; transition: border-color var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out); }
+.ap-opt:hover { border-color: var(--color-muted); }
+.ap-opt[aria-checked="true"] { border-color: var(--color-ink); box-shadow: 0 0 0 1px var(--color-ink) inset; }
+.ap-opt:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.ap-sw { width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,.08) inset; }
+.ap-row { display: grid; gap: 10px; padding: 16px 0; }
+.ap-row + .ap-row { border-top: 1px solid var(--color-rule); }
+.ap-row > strong { font-weight: 600; }
+.ap-row > span { font-size: var(--text-sm); color: var(--color-muted); margin-top: -6px; }
+.ap-font { font-size: 15px; }
+.ap-sel { min-height: 40px; max-width: 320px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--color-rule-2); background: var(--color-panel); color: var(--color-ink); font: inherit; font-size: var(--text-sm); }
