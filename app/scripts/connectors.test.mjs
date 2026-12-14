@@ -233,8 +233,12 @@ test("hourly check: a new day at Apple, and nothing to do once yesterday's sales
 
 test("facts: last day of Analytics downloads, for a dashboard ahead of the sales report", async () => {
   const f = buildFacts(await fetchAscRaw(fakeIo().io, { vendor: "123456", days: 3, now: NOW, worldRatings: false }));
-  assert.equal(f.latestDownloadsDate, "2026-03-02");
+  // Analytics stopped before the last sales report: left out.
+  assert.equal(f.latestDownloadsDate, null);
   assert.equal(f.latestSalesDate, "2026-03-03");
+  const ahead = buildFacts(await fetchAscRaw(fakeIo().io, { vendor: "123456", days: 3, now: Date.parse("2026-03-03T12:00:00Z"), worldRatings: false }));
+  assert.equal(ahead.latestSalesDate, "2026-03-02");
+  assert.equal(ahead.latestDownloadsDate, "2026-03-02");
   const none = buildFacts(await fetchAscRaw(fakeIo({ analytics: false }).io, { vendor: "123456", days: 3, now: NOW, worldRatings: false }));
   assert.equal(none.latestDownloadsDate, null);
 });

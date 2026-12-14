@@ -673,12 +673,14 @@ export function buildFacts(raw, log = (_message) => {}) {
   const pack = (t, keys) => ({ cols: t.cols(keys), rows: t.rows() });
   const lastSales = [...new Set(sales.map((r) => r.date))].sort().pop() ?? null;
   const lastAnalytics = Object.values(an).flat().map((r) => r.Date).filter(Boolean).sort().pop() ?? null;
-  // Last day every app with Analytics downloads has them: Apple publishes them before the sales report, so the
-  // dashboard can show that day's downloads while its sales are still to come.
+  // Last day every app with current Analytics downloads has them: Apple publishes them before the sales report, so
+  // the dashboard can show that day's downloads while its sales are still to come. An app whose Analytics stopped
+  // before the last sales report (removed from sale, a lapsed request) is left out: its days come from sales.
   let lastDownloads = null;
   for (const rows of Object.values(an)) {
     const last = rows.filter((r) => r.report === DOWNLOADS_STD && r.Date).map((r) => r.Date).sort().pop();
-    if (last && (!lastDownloads || last < lastDownloads)) lastDownloads = last;
+    if (!last || (lastSales && last < lastSales)) continue;
+    if (!lastDownloads || last < lastDownloads) lastDownloads = last;
   }
   return {
     generatedAt: new Date(raw.now).toISOString(),
