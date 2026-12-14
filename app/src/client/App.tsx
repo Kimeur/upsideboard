@@ -9,11 +9,14 @@ import "../cloud/cloud.css";
 import { SiteFooter } from "../site/SiteFooter";
 import { SiteHeader } from "../site/SiteHeader";
 
+// The sign-in pages are one card on their own: no site header or footer around them (the card carries the logo).
+const AUTH = new Set(["/login", "/signup", "/request-password-reset", "/password-reset", "/email-verification"]);
+
 export function App() {
   const { pathname, hash } = useLocation();
   const isDemo = pathname.startsWith("/demo");
   // The dashboard brings its own sidebar and header (src/dashboard): no site header, footer or skip link around it.
-  const isBare = isDemo || pathname.startsWith("/dashboard");
+  const isBare = isDemo || pathname.startsWith("/dashboard") || AUTH.has(pathname.replace(/\/+$/, "") || "/");
   const current = "/" + (pathname.split("/")[1] ?? "") + "/";
 
   useEffect(() => {
