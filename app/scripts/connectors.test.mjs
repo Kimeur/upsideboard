@@ -195,16 +195,36 @@ test("products Apple refuses: listed in storeDenied, and the model comes from th
 
 test("first-sync email: one link to the dashboard, escaped label, app count", async () => {
   const { firstSyncMail } = await import("../src/connectors/firstSyncMail.ts");
-  const m = firstSyncMail({ to: "a@b.c", label: "Mine <&>", keyId: "2X9R4HXF34", apps: 6, base: "https://upsideboard.com/", wrap: (b) => `<div>${b}</div>` });
+  const m = firstSyncMail({ to: "a@b.c", label: "Mine <&>", keyId: "2X9R4HXF34", apps: 6, base: "https://upsideboard.com/", layout: (c) => `<div>${c.body}|${c.cta.href}</div>`, footerText: "\n--\nfoot" });
   assert.equal(m.to, "a@b.c");
   assert.equal(m.subject, "Your App Store figures are in");
   assert.match(m.text, /6 apps, up to six months back/);
   assert.match(m.text, /https:\/\/upsideboard\.com\/dashboard/);
   assert.match(m.html, /^<div>/);
+  assert.match(m.html, /\|https:\/\/upsideboard\.com\/dashboard<\/div>$/);
+  assert.match(m.text, /\n--\nfoot$/);
   assert.match(m.html, /Mine &lt;&amp;&gt;/);
   assert.ok(!m.html.includes("Mine <&>"));
-  assert.match(firstSyncMail({ to: "x", label: "L", keyId: "K", apps: 1, base: "", wrap: (b) => b }).text, /1 app,/);
-  assert.match(firstSyncMail({ to: "x", label: "L", keyId: "K", apps: 0, base: "", wrap: (b) => b }).text, /: your account\./);
+  assert.match(firstSyncMail({ to: "x", label: "L", keyId: "K", apps: 1, base: "", layout: (c) => c.body }).text, /1 app,/);
+  assert.match(firstSyncMail({ to: "x", label: "L", keyId: "K", apps: 0, base: "", layout: (c) => c.body }).text, /: your account\./);
+});
+
+test("email layout: wordmark, escaped title, bulletproof button with Outlook fallback, footer", async () => {
+  const { makeLayout, esc } = await import("../src/server/emailLayout.ts");
+  const html = makeLayout({ line: "© 2026 Marouane Gazouzi", contact: "hello@aveniaconsulting.com" })({
+    title: "A <b> title", paragraphs: ["x < y"], facts: [{ label: "Revenue", value: "$1 & more" }],
+    rows: [{ title: "Rating dropped", text: "4.1 <now>", tone: "high" }],
+    cta: { label: "Go", href: "https://x.test/a?b=1&c=2" }, ctaFallback: true, links: [{ label: "Stop these emails", href: "https://x.test/account" }],
+  });
+  assert.match(html, /^<!DOCTYPE html>/);
+  assert.ok(html.includes(">upside</span>board<"));
+  assert.ok(html.includes("A &lt;b&gt; title") && !html.includes("<b>"));
+  assert.ok(html.includes("x &lt; y") && html.includes("$1 &amp; more") && html.includes("4.1 &lt;now&gt;"));
+  assert.equal(html.match(/href="https:\/\/x\.test\/a\?b=1&amp;c=2"/g).length, 3); // button, Outlook button, fallback link
+  assert.match(html, /<v:roundrect[^>]*fillcolor="#f0735a"/);
+  assert.ok(html.includes("Stop these emails") && html.includes("© 2026 Marouane Gazouzi") && html.includes("mailto:hello@aveniaconsulting.com"));
+  assert.match(html, /prefers-color-scheme: dark/);
+  assert.equal(esc(`<"'&>`), "&lt;&quot;&#39;&amp;&gt;");
 });
 
 test("hourly check: a new day at Apple, and nothing to do once yesterday's sales are kept", async () => {

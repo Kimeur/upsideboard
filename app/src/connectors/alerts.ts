@@ -336,36 +336,79 @@ export const deliverable = (alerts) => (Array.isArray(alerts) ? alerts : []).fil
 export function formatMessage(alerts) {
   const list = deliverable(alerts).sort((x, y) => (LEVEL_ORDER[x.level] ?? 9) - (LEVEL_ORDER[y.level] ?? 9));
   if (!list.length) return null;
-  if (list.length === 1) return { subject: list[0].title, text: `${list[0].title}\n${list[0].text}` };
+  if (list.length === 1) return { subject: list[0].title, text: `${list[0].title}\n${list[0].text}`, ...withContent(alerts) };
   const subject = `${list.length} App Store alerts`;
   const shown = list.slice(0, RULES.messageMaxItems);
   const lines = shown.map((a) => `- ${a.title}. ${a.text}`);
   if (list.length > shown.length) lines.push(`… and ${list.length - shown.length} more on the dashboard.`);
-  return { subject, text: `${subject}\n\n${lines.join("\n")}` };
+  return { subject, text: `${subject}\n\n${lines.join("\n")}`, ...withContent(alerts) };
 }
 
 export function weeklyMessage(week) {
   if (!week?.text) return null;
-  return { subject: `Your week, ${enDay(week.start)} to ${enDay(week.end, true)}`, text: week.text };
+  const { preheader, ...content } = weeklyContent(week);
+  return { subject: `Your week, ${enDay(week.start)} to ${enDay(week.end, true)}`, text: week.text, preheader, content };
 }
 
 // The emails one pass sends: none on the first pass (it only records where things stand), none when the account has
-// no email or switched them off. `base` is the site address, for the links at the bottom.
-export function mailsFor({ user, label, fresh, week, firstPass, base }) {
+// no email or switched them off. `base` is the site address, for the links. `layout` is the house email layout
+// (src/server/emailLayout.ts, bound in src/auth/email-and-pass/emails.ts); without it, plain HTML.
+export function mailsFor({ user, label, fresh, week, firstPass, base, layout = plainLayout }) {
   if (firstPass || !user?.email || !user.alertEmails) return [];
   const site = String(base || "").replace(/\/+$/, "");
-  const esc = (t) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const cta = { label: "Open the dashboard", href: `${site}/dashboard` };
+  const links = [{ label: "Stop these emails", href: `${site}/account` }];
   const out = [];
   for (const [kind, m] of [["alerts", formatMessage(fresh)], ["weekly", weeklyMessage(week)]]) {
     if (!m) continue;
-    const paras = m.text.split("\n").filter(Boolean).map((l) => `<p style="margin:0 0 6px">${esc(l)}</p>`).join("");
     out.push({
       kind,
       to: user.email,
       subject: `${m.subject} (${label})`.slice(0, 180),
       text: `${m.text}\n\nDashboard: ${site}/dashboard\nStop these emails: ${site}/account`,
-      html: `<div style="font:15px/1.5 system-ui,sans-serif">${paras}<p style="margin:16px 0 0;font-size:13px"><a href="${esc(site)}/dashboard">Open the dashboard</a> · <a href="${esc(site)}/account">Stop these emails</a></p></div>`,
+      html: layout({ eyebrow: label, preheader: m.preheader, title: m.subject, ...m.content, cta, links }),
     });
   }
   return out;
+}
+
+// What one alert or weekly email shows, as data for the layout. Same words and figures as the plain text.
+function withContent(fresh) {
+  const { preheader, ...content } = alertsContent(fresh);
+  return { preheader, content };
+}
+function alertsContent(fresh) {
+  const list = deliverable(fresh).sort((x, y) => (LEVEL_ORDER[x.level] ?? 9) - (LEVEL_ORDER[y.level] ?? 9));
+  if (list.length === 1) return { paragraphs: [list[0].text], preheader: list[0].text };
+  const shown = list.slice(0, RULES.messageMaxItems);
+  return {
+    rows: shown.map((a) => ({ title: a.title, text: a.text, tone: a.level })),
+    notes: list.length > shown.length ? [`… and ${list.length - shown.length} more on the dashboard.`] : [],
+    preheader: shown.map((a) => a.title).slice(0, 3).join(" · "),
+  };
+}
+
+function weeklyContent(week) {
+  const [first, ...rest] = String(week.text).split("\n").filter(Boolean);
+  const facts = [], notes = [];
+  for (const line of rest) {
+    const at = line.indexOf(": ");
+    if (at > 0) facts.push({ label: line.slice(0, at), value: line.slice(at + 2) });
+    else notes.push(line);
+  }
+  // The first line ("Week of … to …") repeats the title, so the HTML leaves it out.
+  return { paragraphs: /^Week of /.test(first) ? [] : [first], facts, notes, preheader: facts.slice(0, 2).map((f) => `${f.label}: ${f.value}`).join(" · ") };
+}
+
+const escHtml = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+function plainLayout(m) {
+  const para = (t) => `<p style="margin:0 0 6px">${escHtml(t)}</p>`;
+  const body = [
+    ...(m.paragraphs ?? []).map(para),
+    ...(m.facts ?? []).map((f) => para(`${f.label}: ${f.value}`)),
+    ...(m.rows ?? []).map((r) => para(`${r.title}. ${r.text ?? ""}`)),
+    ...(m.notes ?? []).map(para),
+  ].join("");
+  const links = [m.cta, ...(m.links ?? [])].filter(Boolean).map((l) => `<a href="${escHtml(l.href)}">${escHtml(l.label)}</a>`).join(" · ");
+  return `<div style="font:15px/1.5 system-ui,sans-serif"><p style="margin:0 0 8px;font-weight:600">${escHtml(m.title)}</p>${body}<p style="margin:16px 0 0;font-size:13px">${links}</p></div>`;
 }
