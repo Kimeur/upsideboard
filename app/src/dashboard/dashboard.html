@@ -458,7 +458,26 @@
 
   <section class="view" id="view-calendar" data-view="calendar" aria-labelledby="h-cal" hidden>
     <h1 id="h-cal" class="visually-hidden">Store calendar</h1>
-    <article class="panel"><header class="panel-h"><h2>Six weeks</h2><div class="legend"><span><i class="sw sw-ev"></i>Event</span><span><i class="sw sw-draft"></i>Draft</span><span><i class="sw sw-pin"></i>Deadline</span></div></header><div class="scroll"><div class="cal" id="cal-lanes"></div></div></article>
+    <article class="panel gantt-panel">
+      <header class="panel-h gantt-h">
+        <div class="gantt-title"><h2 id="gt-range">Timeline</h2><p class="hint" id="gt-sub">From two weeks back. Point at an item, or tab to it, for its details.</p></div>
+        <div class="gantt-nav" role="group" aria-label="Move the timeline">
+          <button type="button" class="btn gantt-step" id="gt-prev" aria-label="Four weeks earlier"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button type="button" class="btn gantt-today-btn" id="gt-today">Today</button>
+          <button type="button" class="btn gantt-step" id="gt-next" aria-label="Four weeks later"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+      </header>
+      <ul class="gantt-legend" aria-label="Legend">
+        <li><i class="gl gl-ev"></i>In-app event</li>
+        <li><i class="gl gl-lead"></i>On the store, before it starts</li>
+        <li><i class="gl gl-test"></i>Product page test</li>
+        <li><i class="gl gl-pend"></i>Draft or in review</li>
+        <li><i class="gl gl-ver"></i>Release</li>
+        <li><i class="gl gl-pin"></i>Deadline</li>
+      </ul>
+      <p class="hint gantt-denied" id="gt-denied" hidden></p>
+      <div class="gantt-scroll" id="cal-lanes"></div>
+    </article>
     <article class="panel"><header class="panel-h"><h2>Upcoming deadlines</h2><p class="hint">What needs to ship, and who handles it.</p></header><ul class="todo" id="cal-due"></ul></article>
   </section>
 
