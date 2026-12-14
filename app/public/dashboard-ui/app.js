@@ -2903,7 +2903,8 @@
   async function showNoData() {
     tourTried = true;
     let conns = null;
-    try { conns = UB.connections ? (await UB.connections()).connections : null; } catch { conns = null; }
+    // At most 10 s: a request that never answers must not leave the loading screen up.
+    try { conns = UB.connections ? (await Promise.race([UB.connections(), sleep(10000).then(() => null)]))?.connections ?? null : null; } catch { conns = null; }
     if (F) return; // the figures arrived while the connections were being read
     // No connection of any kind yet (a first login lands here): the next step is adding a key, on Connections.
     if (Array.isArray(conns) && conns.length === 0 && !(state.view in SELF)) { location.replace('/connections'); return; }

@@ -19,11 +19,17 @@ export const DashboardPage = signedIn(Dashboard);
 function Dashboard({ user }: { user: User }) {
   const conns = useQuery(getConnections, undefined, { retry: false });
   const navigate = useNavigate();
+  // A connections request that never answers must not hold the loader: after 10 s the dashboard mounts anyway.
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), 10000);
+    return () => clearTimeout(t);
+  }, []);
   const none = conns.data?.connections?.length === 0 && !/^#(settings|users)/.test(window.location.hash);
   useEffect(() => {
     if (none) navigate("/connections", { replace: true });
   }, [none, navigate]);
-  if (conns.isLoading || none) return <MagicLoader text="Magic is on its way" />;
+  if ((conns.isLoading && !waited) || none) return <MagicLoader text="Magic is on its way" />;
   return <Board user={user} />;
 }
 
