@@ -6,19 +6,22 @@ import { config } from "wasp/server";
 import { emailSender } from "wasp/server/email";
 import { firstSyncMail } from "./firstSyncMail";
 import { wrap } from "../auth/email-and-pass/emails";
-import { buildFacts, fetchAscRaw } from "./asc/report";
+import { ascHasNew, buildFacts, fetchAscRaw } from "./asc/report";
 import { BACKFILL_DAYS, clientFor, PROVIDER_ASC, reportDates } from "./ascService";
 import { decrypt, playSecretContext, serverKeys } from "./crypto";
 import { parseServiceAccount, playFacts, playFailure } from "./play";
 import { ranksView } from "../keywords/ranks";
 
-type Args = { connectionId?: string };
+// probe: the hourly check between full syncs, which queues a full sync only when Apple has a new day.
+type Args = { connectionId?: string; probe?: boolean };
 
 // How many days the dashboard figures cover: a 90-day period can be compared with the 90 days before it.
 const FACTS_DAYS = 185;
 
-// The scheduled run (no connectionId) only queues one job per connection, so a slow or failing account never holds
-// up the others. A connection's job downloads what is new since last time (older days are kept in RawReport),
+// The scheduled run (no connectionId, every hour) only queues one job per connection, so a slow or failing account
+// never holds up the others. Every 4 hours it is a full sync; the hours between, a connection still missing yesterday
+// first asks Apple whether that day is out (ascHasNew), so a new day shows within the hour without rebuilding
+// every dashboard every hour. A connection's job downloads what is new since last time (older days are kept in RawReport),
 // rebuilds its dashboard figures and the downloads shown on the Connections page.
 export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, context) => {
   const { StoreConnection, RawReport, ConnectionFacts, SalesDay, User } = context.entities;
@@ -26,16 +29,40 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
   if (!args?.connectionId) {
     const all = await StoreConnection.findMany({
       where: { provider: PROVIDER_ASC, status: { not: "broken" } },
-      select: { id: true },
+      select: { id: true, status: true },
     });
+    const full = new Date().getUTCHours() % 4 === 0;
     // One job per connection at a time (pg-boss singletonKey): two passes reading the same alert state at once would
     // record and email the same alerts twice. A click on "sync" while one runs is folded into it.
-    for (const c of all) await syncJob.submit({ connectionId: c.id }, { singletonKey: c.id });
+    // Between full syncs only healthy connections are checked: a failing one is retried at the next full sync.
+    for (const c of all) {
+      if (full) await syncJob.submit({ connectionId: c.id }, { singletonKey: c.id });
+      // The check has a key of its own: sharing the sync's key would let a queued check swallow a "Sync now".
+      else if (c.status === "ok") await syncJob.submit({ connectionId: c.id, probe: true }, { singletonKey: `${c.id}:probe` });
+    }
     return;
   }
 
   const c = await StoreConnection.findFirst({ where: { id: args.connectionId, provider: PROVIDER_ASC } });
   if (!c) return;
+  if (args.probe) {
+    if (c.status !== "ok") return;
+    // A failed check changes nothing: the connection stays as it is and the next run asks again.
+    try {
+      const client = clientFor(c);
+      const get = async (kind: string, key: string) =>
+        (await RawReport.findUnique({ where: { connectionId_kind_key: { connectionId: c.id, kind, key } }, select: { text: true } }))?.text ?? null;
+      const io = { gzReport: (p: string) => client.gzReport(p), all: (p: string) => client.all(p), cache: { get } };
+      if (await ascHasNew(io, { vendor: c.vendorNumber })) {
+        console.log(`sync ${c.id}: Apple has a new day, full sync queued`);
+        // Queued as a regular sync, under the sync's key: folded into one already waiting.
+        await syncJob.submit({ connectionId: c.id }, { singletonKey: c.id });
+      }
+    } catch (e) {
+      console.log(`sync ${c.id}: check skipped: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    return;
+  }
   try {
     const client = clientFor(c);
     const stored = new Map<string, string>();

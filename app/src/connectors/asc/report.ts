@@ -250,6 +250,8 @@ export async function fetchAscRaw(io, opts) {
   const noAccess = (e) => { if (e.status === 403 || e.status === 404) return []; throw e; };
   const anFailed = new Set();
   const requestsCreated = [];
+  // The downloads reports of each app, kept for ascHasNew (the hourly check between full syncs).
+  const downloadReports = [];
   async function analytics(appId) {
     const out = [];
     let requests = await io.all(`/v1/apps/${appId}/analyticsReportRequests`).catch(noAccess);
@@ -276,6 +278,7 @@ export async function fetchAscRaw(io, opts) {
       for (const rep of reports) {
         const name = rep.attributes.name;
         if (!WANTED.includes(name)) continue;
+        if (name === DOWNLOADS_STD || name === DOWNLOADS_DET) downloadReports.push({ app: appId, rep: rep.id });
         const have = (seen[name] ??= new Set());
         // Apple's daily instances overlap: each one restates the day before as well as its own day. Per date, only the
         // rows of the most recently processed instance are kept.
@@ -367,6 +370,7 @@ export async function fetchAscRaw(io, opts) {
 
   const an = {};
   for (const a of apps) an[a.id] = await analytics(a.id);
+  await keep('probe', 'downloads', JSON.stringify(downloadReports));
 
   // Store assets: last versions, custom product pages, in-app events, product page tests.
   const storeAssets = {};
@@ -698,4 +702,31 @@ export function buildFacts(raw, log = (_message) => {}) {
     issues: [],
     calendar: [],
   };
+}
+
+/**
+ * The cheap check run every hour between full syncs: has Apple published a day this connection doesn't have yet?
+ * Nothing to wait for once yesterday's sales report is kept. Until then: yesterday's sales report now exists, or a
+ * downloads Analytics report has an instance not downloaded yet (Analytics often comes first). Reads the kept
+ * reports only (io.cache.get) and asks Apple one sales report plus one instance list per downloads report.
+ * io: gzReport, all, cache.get, as for fetchAscRaw. opts: { vendor, now = Date.now() }
+ */
+export async function ascHasNew(io, opts) {
+  const now = opts.now ?? Date.now();
+  const yesterday = iso(new Date(now - 864e5));
+  if ((await io.cache.get('SALES', yesterday)) !== null) return false;
+  const sales = await io.gzReport(
+    `/v1/salesReports?filter[frequency]=DAILY&filter[reportType]=SALES&filter[reportSubType]=SUMMARY` +
+      `&filter[version]=1_1&filter[vendorNumber]=${opts.vendor}&filter[reportDate]=${yesterday}`,
+  );
+  if (sales !== null) return true;
+  const saved = await io.cache.get('probe', 'downloads');
+  for (const { app, rep } of saved ? JSON.parse(saved) : []) {
+    const instances = await io.all(`/v1/analyticsReports/${rep}/instances?filter[granularity]=DAILY&limit=200`).catch((e) => {
+      if (e.status === 403 || e.status === 404) return [];
+      throw e;
+    });
+    for (const inst of instances) if ((await io.cache.get('analytics', `${app}/${inst.id}`)) === null) return true;
+  }
+  return false;
 }
