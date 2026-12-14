@@ -182,6 +182,20 @@ export const testConnection: TestConnection<{ id: string }, PublicConnection> = 
     lastError = err.message;
     status = e instanceof AscError && (e.kind === "auth" || e.kind === "forbidden") ? "broken" : "error";
   }
+  // A key that works says nothing about its figures. While a sync runs it stays "syncing" (the page keeps waiting
+  // for it); a key that never synced starts its first sync now, so "ok" always means figures were read.
+  if (status === "ok" && c.status === "syncing") {
+    return context.entities.StoreConnection.update({ where: { id: c.id }, data: { lastError: null }, select: PUBLIC_FIELDS });
+  }
+  if (status === "ok" && !c.lastSyncAt) {
+    const row = await context.entities.StoreConnection.update({
+      where: { id: c.id },
+      data: { status: "syncing", lastError: null },
+      select: PUBLIC_FIELDS,
+    });
+    await syncAppStoreSales.submit({ connectionId: c.id }, { singletonKey: c.id });
+    return row;
+  }
   return context.entities.StoreConnection.update({
     where: { id: c.id },
     data: { status, lastError },

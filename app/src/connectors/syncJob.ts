@@ -2,6 +2,10 @@ import { syncAppStoreSales as syncJob, type SyncAppStoreSales } from "wasp/serve
 import { AscError } from "./asc/client";
 import { nextAlerts } from "./alerts";
 import { notify } from "./notify";
+import { config } from "wasp/server";
+import { emailSender } from "wasp/server/email";
+import { firstSyncMail } from "./firstSyncMail";
+import { wrap } from "../auth/email-and-pass/emails";
 import { buildFacts, fetchAscRaw } from "./asc/report";
 import { BACKFILL_DAYS, clientFor, PROVIDER_ASC, reportDates } from "./ascService";
 import { decrypt, playSecretContext, serverKeys } from "./crypto";
@@ -154,10 +158,25 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
     // skipDuplicates: a Sync now and a scheduled run of the same connection may overlap.
     if (rows.length) await SalesDay.createMany({ data: rows, skipDuplicates: true });
 
-    await StoreConnection.updateMany({
-      where: { id: c.id },
-      data: { status: "ok", lastError: playProblem, lastSyncAt: new Date() },
-    });
+    // Marked synced in one write that only matches a key never synced before: the first-sync email then goes once,
+    // even if two runs of the same key overlap, and never on a later sync.
+    const done = { status: "ok", lastError: playProblem, lastSyncAt: new Date() };
+    const first = await StoreConnection.updateMany({ where: { id: c.id, lastSyncAt: null }, data: done });
+    if (!first.count) await StoreConnection.updateMany({ where: { id: c.id }, data: done });
+    else {
+      // After the figures are saved; a mail error is logged and never fails the sync (self-hosted: maybe no mail).
+      try {
+        const user = await User.findUnique({ where: { id: c.userId }, select: { email: true } });
+        if (user?.email) {
+          await emailSender.send(
+            firstSyncMail({ to: user.email, label: c.label, keyId: c.keyId, apps: facts.apps?.length ?? 0, base: config.frontendUrl, wrap }),
+          );
+          io.log("emailed: first sync done");
+        }
+      } catch (e) {
+        io.log(`first-sync email not sent: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}`);
+      }
+    }
   } catch (e) {
     // A refused or under-privileged key stops being synced until the person fixes it; anything else (Apple down,
     // network, a wrong vendor number) is kept as the last error and retried next run. Either way the connection

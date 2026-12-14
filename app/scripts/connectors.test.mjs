@@ -192,3 +192,17 @@ test("products Apple refuses: listed in storeDenied, and the model comes from th
   assert.deepEqual(flaky.storeDenied, []);
   assert.equal(flaky.apps[0].model, "Unknown");
 });
+
+test("first-sync email: one link to the dashboard, escaped label, app count", async () => {
+  const { firstSyncMail } = await import("../src/connectors/firstSyncMail.ts");
+  const m = firstSyncMail({ to: "a@b.c", label: "Mine <&>", keyId: "2X9R4HXF34", apps: 6, base: "https://upsideboard.com/", wrap: (b) => `<div>${b}</div>` });
+  assert.equal(m.to, "a@b.c");
+  assert.equal(m.subject, "Your App Store figures are in");
+  assert.match(m.text, /6 apps, up to six months back/);
+  assert.match(m.text, /https:\/\/upsideboard\.com\/dashboard/);
+  assert.match(m.html, /^<div>/);
+  assert.match(m.html, /Mine &lt;&amp;&gt;/);
+  assert.ok(!m.html.includes("Mine <&>"));
+  assert.match(firstSyncMail({ to: "x", label: "L", keyId: "K", apps: 1, base: "", wrap: (b) => b }).text, /1 app,/);
+  assert.match(firstSyncMail({ to: "x", label: "L", keyId: "K", apps: 0, base: "", wrap: (b) => b }).text, /: your account\./);
+});
