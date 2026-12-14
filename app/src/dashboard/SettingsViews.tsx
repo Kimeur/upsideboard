@@ -185,7 +185,7 @@ export function SettingsView({ user }: { user: User }) {
               <Freshness />
             </Section>
           </div>
-          {user.isAdmin && <div hidden={tab !== "users"}><UsersView user={user} /></div>}
+          {user.isAdmin && tab === "users" && <UsersView user={user} />}
           <div hidden={tab !== "ai"}><McpKey /></div>
           <div hidden={tab !== "danger"}>
             <Section id="st-del" title="Delete the account" hint="Your account, your store keys and every figure collected for you." danger>
@@ -238,7 +238,7 @@ function Connections() {
       id: "rc",
       name: "RevenueCat",
       on: !!hook.data?.lastEventAt,
-      pill: hook.data?.lastEventAt ? ["Receiving", "ok"] : hook.data ? ["Waiting for events", "wait"] : ["Not connected", "off"],
+      pill: hook.data?.lastEventAt ? ["Receiving", "ok"] : hook.data ? ["Waiting for events", "wait"] : hook.isError ? ["Unknown", "off"] : ["Not connected", "off"],
       line: hook.data?.lastEventAt ? `Last purchase event ${when(hook.data.lastEventAt)}` : "Live purchases and trials, by webhook.",
     },
     {
@@ -267,7 +267,7 @@ function Connections() {
             <li key={r.id}>
               <SourceIcon id={r.id} size={34} />
               <span className="sx-li-t"><strong>{r.name}</strong><span>{r.line}</span></span>
-              {!isLoading && <span className={`sx-pill ${r.pill[1]}`}>{r.pill[0]}</span>}
+              {!isLoading && !(r.id === "rc" && hook.isLoading) && <span className={`sx-pill ${r.pill[1]}`}>{r.pill[0]}</span>}
             </li>
           ))}
         </ul>
