@@ -252,6 +252,8 @@ export async function fetchAscRaw(io, opts) {
   const requestsCreated = [];
   // The downloads reports of each app, kept for ascHasNew (the hourly check between full syncs).
   const downloadReports = [];
+  // Per app, each downloads file read: its processing date and its newest day (null when it has no row).
+  const anDl = {};
   async function analytics(appId) {
     const out = [];
     let requests = await io.all(`/v1/apps/${appId}/analyticsReportRequests`).catch(noAccess);
@@ -302,11 +304,14 @@ export async function fetchAscRaw(io, opts) {
           }
           const proc = inst.attributes?.processingDate || '';
           const mine = new Map();
+          let newest = '';
           for (const r of tsv(text)) {
+            if (r.Date && r.Date > newest) newest = r.Date;
             if (!r.Date || have.has(r.Date)) continue;
             if (!mine.has(r.Date)) mine.set(r.Date, []);
             mine.get(r.Date).push({ report: name, ...r });
           }
+          if (name === DOWNLOADS_STD && /^\d{4}-\d{2}-\d{2}/.test(proc)) (anDl[appId] ??= []).push({ proc: proc.slice(0, 10), newest: newest || null });
           for (const [d, rows] of mine) {
             const cur = perDate.get(d);
             if (!cur || proc > cur.proc) perDate.set(d, { proc, rows });
@@ -446,7 +451,7 @@ export async function fetchAscRaw(io, opts) {
     }
   }
 
-  return { now, dates, today: daysBack(0), apps, sales, events, subs, productApp, an, anFailed: [...anFailed], storeAssets, storeDenied: [...denied].sort(), ratings, storeInfo, world: worldRatings(worldRes), worldFailed, rates, requestsCreated };
+  return { now, dates, today: daysBack(0), apps, sales, events, subs, productApp, an, anDl, anFailed: [...anFailed], storeAssets, storeDenied: [...denied].sort(), ratings, storeInfo, world: worldRatings(worldRes), worldFailed, rates, requestsCreated };
 }
 
 // ---------- facts ----------
@@ -673,20 +678,33 @@ export function buildFacts(raw, log = (_message) => {}) {
   const pack = (t, keys) => ({ cols: t.cols(keys), rows: t.rows() });
   const lastSales = [...new Set(sales.map((r) => r.date))].sort().pop() ?? null;
   const lastAnalytics = Object.values(an).flat().map((r) => r.Date).filter(Boolean).sort().pop() ?? null;
-  // Last day every app with Analytics downloads has them: Apple publishes them before the sales report, so the
-  // dashboard can show that day's downloads while its sales are still to come. An app whose Analytics stopped before
-  // the last sales report and that had no first-time download in that report's last 7 days (removed from sale, a
-  // lapsed request on an idle app) is left out: it would only hold the date back. One still downloaded keeps it back,
-  // so its days past the sales report are never shown as zero.
-  const weekFrom = lastSales ? iso(new Date(Date.parse(lastSales) - 6 * 864e5)) : null;
-  const downloaded = new Set(salesDownloads.filter((x) => x.units > 0 && weekFrom && x.d >= weekFrom).map((x) => String(x.appId)));
-  let lastDownloads = null;
-  for (const [appId, rows] of Object.entries(an)) {
-    const last = rows.filter((r) => r.report === DOWNLOADS_STD && r.Date).map((r) => r.Date).sort().pop();
-    if (!last) continue;
-    if (lastSales && last < lastSales && !downloaded.has(String(appId))) continue;
-    if (!lastDownloads || last < lastDownloads) lastDownloads = last;
+  // The last day of Analytics downloads, which Apple publishes before the sales report, so the dashboard can show
+  // that day's downloads while its sales are still to come. Analytics has no row on a day without downloads, so a
+  // day counts as published for an app when its daily downloads file for that day exists, rows or not. The day a
+  // file covers is its processing date plus an offset, learnt from the files that have rows.
+  const lastSold = {};
+  for (const x of salesDownloads) if (x.units > 0 && (!lastSold[x.appId] || x.d > lastSold[x.appId])) lastSold[x.appId] = x.d;
+  const anDl = raw.anDl || {};
+  const offsets = {};
+  for (const list of Object.values(anDl)) for (const f of list) if (f.newest) {
+    const k = Math.round((Date.parse(f.newest) - Date.parse(f.proc)) / 864e5);
+    offsets[k] = (offsets[k] || 0) + 1;
   }
+  const offset = Object.entries(offsets).sort((x, y) => y[1] - x[1])[0];
+  let lastDownloads = null;
+  if (offset) {
+    for (const [appId, list] of Object.entries(anDl)) {
+      const proc = list.map((f) => f.proc).sort().pop();
+      if (!proc) continue;
+      const covered = iso(new Date(Date.parse(proc) + Number(offset[0]) * 864e5));
+      // Analytics stopped (no new file) and no first-time download since: an idle app, it would only hold the date back.
+      if (lastSales && covered < lastSales && !(lastSold[appId] > covered)) continue;
+      if (!lastDownloads || covered < lastDownloads) lastDownloads = covered;
+    }
+  }
+  // Never past the newest day any app has a downloads row for.
+  const newestRow = Object.values(an).flat().filter((r) => r.report === DOWNLOADS_STD && r.Date).map((r) => r.Date).sort().pop() ?? null;
+  if (lastDownloads && (!newestRow || lastDownloads > newestRow)) lastDownloads = newestRow;
   return {
     generatedAt: new Date(raw.now).toISOString(),
     windowStart: dates[0],

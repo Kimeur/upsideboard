@@ -233,15 +233,23 @@ test("hourly check: a new day at Apple, and nothing to do once yesterday's sales
 
 test("facts: last day of Analytics downloads, for a dashboard ahead of the sales report", async () => {
   const f = buildFacts(await fetchAscRaw(fakeIo().io, { vendor: "123456", days: 3, now: NOW, worldRatings: false }));
-  // Analytics stopped before the last sales report, but the app is still downloaded: it holds the date back.
+  // The newest downloads file covers 2026-03-02 (sales go to 03-03): the date stays there.
   assert.equal(f.latestDownloadsDate, "2026-03-02");
   assert.equal(f.latestSalesDate, "2026-03-03");
-  // Same, but the app's sales report only has updates (no first-time download): an idle app, left out.
+  // Same, but the app's sales report only has updates (no first-time download): an idle app whose Analytics stopped.
   const idleIo = fakeIo().io, gz = idleIo.gzReport;
   idleIo.gzReport = async (p) => (await gz(p))?.replace("\t1\t4\t", "\t7\t4\t") ?? null;
   const idle = buildFacts(await fetchAscRaw(idleIo, { vendor: "123456", days: 3, now: NOW, worldRatings: false }));
   assert.equal(idle.latestSalesDate, "2026-03-03");
   assert.equal(idle.latestDownloadsDate, null);
+  // A newer downloads file with no first-time download (only a redownload that day) still covers its day.
+  const two = fakeIo().io, all0 = two.all, dl0 = two.download;
+  two.all = async (p) => p.includes("/instances?")
+    ? [{ id: "in1", attributes: { processingDate: "2026-03-03" } }, { id: "in2", attributes: { processingDate: "2026-03-04" } }]
+    : p.includes("/analyticsReportInstances/in2/segments") ? [{ attributes: { url: "https://example.invalid/empty" } }] : all0(p);
+  two.download = async (u) => (u.endsWith("/empty") ? "Date\tApp Apple Identifier\tDownload Type\tCounts\tTerritory\tDevice\tSource Type\tPage Type\n2026-03-03\t111\tRedownload\t2\tFR\tiPhone\tApp Store Search\tProduct Page" : dl0(u));
+  const covered = buildFacts(await fetchAscRaw(two, { vendor: "123456", days: 3, now: NOW, worldRatings: false }));
+  assert.equal(covered.latestDownloadsDate, "2026-03-03");
   const ahead = buildFacts(await fetchAscRaw(fakeIo().io, { vendor: "123456", days: 3, now: Date.parse("2026-03-03T12:00:00Z"), worldRatings: false }));
   assert.equal(ahead.latestSalesDate, "2026-03-02");
   assert.equal(ahead.latestDownloadsDate, "2026-03-02");
