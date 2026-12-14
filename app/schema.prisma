@@ -5,6 +5,9 @@ datasource db {
 
 generator client {
   provider = "prisma-client-js"
+  // The database is far from the server (a round trip per query): with relationJoins an include is one query
+  // (a JOIN) instead of one per relation. Every signed-in request reads its session and user with includes.
+  previewFeatures = ["relationJoins"]
 }
 
 // Upsideboard accounts (Wasp auth). The waitlist itself lives in Supabase
