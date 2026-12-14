@@ -233,15 +233,15 @@ test("hourly check: a new day at Apple, and nothing to do once yesterday's sales
 
 test("facts: last day of Analytics downloads, for a dashboard ahead of the sales report", async () => {
   const f = buildFacts(await fetchAscRaw(fakeIo().io, { vendor: "123456", days: 3, now: NOW, worldRatings: false }));
-  // Analytics stopped before the last sales report, but the app is still downloaded: it holds the date back.
+  // Sales count downloads after the app's last Analytics row: Analytics lags, the date stays on that row.
   assert.equal(f.latestDownloadsDate, "2026-03-02");
   assert.equal(f.latestSalesDate, "2026-03-03");
-  // Same, but the app's sales report only has updates (no first-time download): an idle app, left out.
+  // Same, but the app's sales report only has updates (no first-time download): no row means no download, not a lag.
   const idleIo = fakeIo().io, gz = idleIo.gzReport;
   idleIo.gzReport = async (p) => (await gz(p))?.replace("\t1\t4\t", "\t7\t4\t") ?? null;
   const idle = buildFacts(await fetchAscRaw(idleIo, { vendor: "123456", days: 3, now: NOW, worldRatings: false }));
   assert.equal(idle.latestSalesDate, "2026-03-03");
-  assert.equal(idle.latestDownloadsDate, null);
+  assert.equal(idle.latestDownloadsDate, "2026-03-02");
   const ahead = buildFacts(await fetchAscRaw(fakeIo().io, { vendor: "123456", days: 3, now: Date.parse("2026-03-03T12:00:00Z"), worldRatings: false }));
   assert.equal(ahead.latestSalesDate, "2026-03-02");
   assert.equal(ahead.latestDownloadsDate, "2026-03-02");
