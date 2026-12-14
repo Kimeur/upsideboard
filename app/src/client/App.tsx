@@ -23,6 +23,8 @@ export function App() {
   // The dashboard brings its own sidebar and header (src/dashboard): no site header, footer or skip link around it.
   const isBare = isDemo || pathname.startsWith("/dashboard") || AUTH.has(pathname.replace(/\/+$/, "") || "/");
   const current = "/" + (pathname.split("/")[1] ?? "") + "/";
+  // App screens take the dashboard's face (Plus Jakarta Sans); the public pages keep Inter.
+  const appFace = isBare || /^\/(account|admin)(\/|$)/.test(pathname);
 
   useEffect(() => {
     if (!hash || isBare) return;
@@ -30,7 +32,7 @@ export function App() {
   }, [hash, isBare]);
 
   return (
-    <div id="top">
+    <div id="top" className={appFace ? "app-face" : undefined}>
       {(!isBare || pathname.startsWith("/connections")) && <a className="skip" href="#main">Skip to content</a>}
       {signingIn && <OAuthWait />}
       {isBare ? (

@@ -12,7 +12,7 @@
   --acc:#F0735A;--acc2:#A8371F;--or:#E0552F;--acc-line:#F5CFC4;--wash:rgba(240,115,90,.10);--mark:rgba(240,115,90,.32);
   --ok:#1F6B3D;--bad:#A8371F;--warn:#8A5A00;
   --glass:rgba(255,255,255,.82);--hi:rgba(16,17,20,.03);--edge:rgba(16,17,20,.08);--shadow:rgba(16,17,20,.18);--glow:#F2F3F5;--scanline:rgba(16,17,20,.45);
-  --display:"Space Grotesk",system-ui,sans-serif;--body:"Plus Jakarta Sans",system-ui,sans-serif;--mono:ui-monospace,Menlo,monospace;
+  --display:"Space Grotesk",system-ui,sans-serif;--body:"Inter",system-ui,sans-serif;--mono:ui-monospace,Menlo,monospace;
   --ease:cubic-bezier(.16,1,.3,1);
   color-scheme:light;
 }
@@ -30,6 +30,8 @@ html,body{overflow-x:clip}
 html{scroll-behavior:smooth;scroll-padding-top:84px;-webkit-text-size-adjust:100%}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 body{margin:0;background:var(--deep);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums}
+/* The public pages keep Inter; the app screens (sign-in, Connections, dashboard) use Plus Jakarta Sans, like the dashboard. */
+.app-face{--body:"Plus Jakarta Sans",system-ui,sans-serif;font-family:var(--body)}
 a{color:var(--ink);text-decoration-color:var(--rule2);text-underline-offset:4px;transition:color .15s ease-out}
 a:hover{color:var(--acc2)}
 a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--acc2);outline-offset:2px;transition:none}
