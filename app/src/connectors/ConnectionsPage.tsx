@@ -1,6 +1,6 @@
 import type { User } from "wasp/entities";
 import { signedIn } from "../dashboard/signedIn";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   addAscConnection,
   createLiveHook,
@@ -43,13 +43,58 @@ const fmtDate = (d: Date | string | null) =>
 const errMessage = (e: unknown) =>
   (e as { data?: { message?: string } })?.data?.message ?? (e as Error)?.message ?? "Something went wrong.";
 
-function statusText(c: PublicConnection) {
-  if (c.status === "syncing") return "Fetching up to six months of App Store reports. The first sync takes 5 to 15 minutes; the dashboard fills in by itself.";
-  if (c.status === "broken") return "Not syncing: fix the key, then test it again.";
-  if (c.status === "error") return "The last sync failed. It is tried again every 4 hours, or now with Sync now.";
-  if (c.status === "ok") return `Synced ${fmtDate(c.lastSyncAt)}.`;
-  return "Waiting for the first sync.";
+const MIN = 60_000;
+const fmtTime = (d: Date | string | number) => {
+  const t = new Date(d);
+  return t.toDateString() === new Date().toDateString()
+    ? t.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" })
+    : fmtDate(t);
+};
+// The scheduled sync: every 4 hours at :17 UTC (connectors.wasp.ts, "17 */4 * * *").
+function nextScheduled(now: number) {
+  const d = new Date(now);
+  d.setUTCMinutes(17, 0, 0);
+  while (d.getTime() <= now || d.getUTCHours() % 4) d.setUTCHours(d.getUTCHours() + 1);
+  return d;
 }
+// A first sync takes 5 to 15 minutes; past 30 the job was most likely cut (a deploy restarts the server).
+const STUCK_AFTER = 30 * MIN;
+// When this browser last started a sync of a key (Sync now, Start again): the server keeps no start time.
+const startKey = (id: string) => `ub-sync-start-${id}`;
+const markStarted = (id: string) => {
+  try {
+    localStorage.setItem(startKey(id), String(Date.now()));
+  } catch {
+    /* private mode */
+  }
+};
+function syncStart(c: PublicConnection) {
+  let local = 0;
+  try {
+    local = Number(localStorage.getItem(startKey(c.id))) || 0;
+  } catch {
+    /* private mode */
+  }
+  return Math.max(new Date(c.createdAt).getTime(), local);
+}
+
+// One state per key, from its status, its last sync and its error (never the status alone):
+// first/stuck: first sync running; idle: never synced and nothing running; resync: a later sync running;
+// ok: synced (lastError then is a Google Play problem, the App Store part worked); error: last sync failed, retried;
+// broken: Apple refused the key, not synced until it is replaced.
+type KeyState = "first" | "stuck" | "idle" | "ok" | "resync" | "error" | "broken";
+function keyState(c: PublicConnection, now: number): KeyState {
+  if (c.status === "broken") return "broken";
+  if (c.status === "error") return "error";
+  if (c.status === "syncing") {
+    if (c.lastSyncAt) return now - syncStart(c) > STUCK_AFTER && now - syncStart(c) < 6 * 60 * MIN ? "stuck" : "resync";
+    return now - syncStart(c) > STUCK_AFTER ? "stuck" : "first";
+  }
+  return c.lastSyncAt ? "ok" : "idle";
+}
+// Worst first: what the left list says when there are several keys.
+const RANK: KeyState[] = ["broken", "error", "stuck", "first", "idle", "resync", "ok"];
+const firstRun = (s: KeyState) => s === "first" || s === "stuck";
 
 // Google Play on top of an App Store key: its figures are matched to the same apps (same bundle id, or the same
 // last part of it), in the same dashboard.
@@ -269,7 +314,37 @@ function AdsAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?: 
   );
 }
 
-function ConnectionRow({ c }: { c: PublicConnection }) {
+// The key's own actions, out of the way: testing it and removing it are rare.
+function KeyMenu({ c, busy, run }: { c: PublicConnection; busy: boolean; run: (name: string, fn: () => Promise<unknown>) => () => Promise<void> }) {
+  const close = (e: { currentTarget: HTMLElement }) => e.currentTarget.closest("details")?.removeAttribute("open");
+  return (
+    <details className="cx-more">
+      <summary aria-label={`More actions for ${c.label}`}>⋯</summary>
+      <div className="cx-menu">
+        <button type="button" disabled={busy} onClick={(e) => { close(e); void run("test", () => testConnection({ id: c.id }))(); }}>
+          Test the key
+        </button>
+        <button
+          type="button"
+          className="danger"
+          disabled={busy}
+          onClick={(e) => {
+            close(e);
+            void run("delete", async () => {
+              if (window.confirm(`Remove ${c.label}? Its key and the figures fetched with it are deleted from this server.`)) {
+                await deleteConnection({ id: c.id });
+              }
+            })();
+          }}
+        >
+          Remove this key…
+        </button>
+      </div>
+    </details>
+  );
+}
+
+function useRun() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const run = (name: string, fn: () => Promise<unknown>) => async () => {
@@ -283,39 +358,173 @@ function ConnectionRow({ c }: { c: PublicConnection }) {
       setBusy(null);
     }
   };
+  return { busy, error, run };
+}
+
+const BADGE: Record<KeyState, [string, (c: PublicConnection, now: number) => string]> = {
+  first: ["run", (c, now) => `First sync · ${Math.max(1, Math.round((now - syncStart(c)) / MIN))} min`],
+  stuck: ["warn", () => "Taking longer than usual"],
+  idle: ["warn", () => "Not synced yet"],
+  ok: ["ok", (c) => `Synced ${fmtTime(c.lastSyncAt!)}`],
+  resync: ["run", () => "Syncing"],
+  error: ["bad", () => "Last sync failed"],
+  broken: ["bad", () => "Key refused"],
+};
+
+// One card per App Store Connect key: where its sync is (three steps), what it means, one main action.
+function KeyCard({ c, now, onAddKey }: { c: PublicConnection; now: number; onAddKey: () => void }) {
+  const { busy, error, run } = useRun();
+  const s = keyState(c, now);
+  const playWarn = s === "ok" && !!c.lastError;
+  const last = c.lastSyncAt ? fmtTime(c.lastSyncAt) : null;
+  const sync = run("sync", async () => {
+    markStarted(c.id);
+    await syncConnection({ id: c.id });
+  });
+  const steps: [string, string, string][] = (() => {
+    const checked: [string, string, string] = ["done", "Key checked", ""];
+    switch (s) {
+      case "first":
+      case "stuck":
+        return [checked, [s === "first" ? "now" : "warn", "Reading Apple reports", `started ${fmtTime(syncStart(c))}`], ["wait", "Dashboard ready", s === "first" ? `about ${fmtTime(syncStart(c) + 15 * MIN)}` : ""]];
+      case "idle":
+        return [checked, ["wait", "Reading Apple reports", ""], ["wait", "Dashboard ready", ""]];
+      case "ok":
+        return [checked, ["done", "Apple reports read", last!], ["done", "Dashboard ready", last!]];
+      case "resync":
+        return [checked, ["now", "Reading new reports", ""], ["done", "Dashboard", `figures from ${last}`]];
+      case "error":
+        return [checked, ["bad", "Reading Apple reports", "failed"], last ? ["done", "Dashboard", `figures from ${last}`] : ["wait", "Dashboard ready", ""]];
+      case "broken":
+        return [["bad", "Key refused", ""], ["wait", "Reading Apple reports", ""], last ? ["done", "Dashboard", `figures from ${last}`] : ["wait", "Dashboard ready", ""]];
+    }
+  })();
+  const text = (() => {
+    switch (s) {
+      case "first":
+        return "Reading up to six months of sales, downloads and page views. A first sync takes 5 to 15 minutes; you can close this page.";
+      case "stuck":
+        return "This sync is taking longer than usual: Apple may be slow, or the sync was cut by a server restart. Start it again; what was already read is kept.";
+      case "idle":
+        return "The key works, but no figures have been read yet. Start the first sync: it takes 5 to 15 minutes.";
+      case "ok":
+        return `Synced ${fmtTime(c.lastSyncAt!)}. Next automatic sync at ${fmtTime(nextScheduled(now))}.`;
+      case "resync":
+        return `Fetching what is new since ${last}. The dashboard keeps the last figures until this ends.`;
+      case "error":
+        return `The last sync failed${last ? `; the dashboard still shows the figures from ${last}` : ""}. It is tried again at ${fmtTime(nextScheduled(now))}, or now.`;
+      case "broken":
+        return "Apple refused this key, so it isn't synced. In App Store Connect, Users and Access, Integrations, check the key is still active with the Admin role. If it was revoked, add a new Admin key and remove this one.";
+    }
+  })();
+  const primary = (() => {
+    switch (s) {
+      case "first":
+        return <span className="msg">{SELF_HOSTED ? "The dashboard fills in by itself." : "We'll email you when it's done."}</span>;
+      case "stuck":
+      case "idle":
+        return <button type="button" className="btn sm" disabled={!!busy} onClick={sync}>{busy === "sync" ? "Starting…" : s === "idle" ? "Start the first sync" : "Start the sync again"}</button>;
+      case "ok":
+        return (
+          <>
+            <a className="btn sm" href="/dashboard">Open the dashboard</a>
+            <button type="button" className="cx-lnk" disabled={!!busy} onClick={sync}>Sync now</button>
+          </>
+        );
+      case "resync":
+        return <a className="btn gh sm" href="/dashboard">Open the dashboard</a>;
+      case "error":
+        return (
+          <>
+            <button type="button" className="btn sm" disabled={!!busy} onClick={sync}>{busy === "sync" ? "Starting…" : "Try again now"}</button>
+            {last && <a className="cx-lnk" href="/dashboard">Open the dashboard</a>}
+          </>
+        );
+      case "broken":
+        return <button type="button" className="btn sm" onClick={onAddKey}>Add a new key</button>;
+    }
+  })();
+  const [kind, label] = BADGE[s];
   return (
-    <li className="conn">
-      <div className="conn-h">
-        <strong>{c.label}</strong>
-        <span className={"conn-s " + c.status}>{c.status === "broken" ? "needs attention" : c.status === "error" ? "sync failed" : c.status === "ok" ? "connected" : "syncing"}</span>
+    <li className="cx-card">
+      <div className="cx-card-h">
+        <div>
+          <div className="cx-ttl">
+            <strong>{c.label}</strong>
+            <span className={"cx-badge " + (playWarn ? "warn" : kind)}>{playWarn ? `Synced ${last} · Google Play issue` : label(c, now)}</span>
+          </div>
+          <p className="msg">Key {c.keyId} · vendor {c.vendorNumber}</p>
+        </div>
+        <KeyMenu c={c} busy={!!busy} run={run} />
       </div>
-      <p className="msg">Key {c.keyId}, vendor {c.vendorNumber}. {statusText(c)}</p>
-      {c.lastError && <p className="msg err" role="alert">{c.lastError}</p>}
-      {(c.storeDenied?.length ?? 0) > 0 && (
-        <p className="msg">This key's role can't read in-app events, custom product pages or product page tests, so the Store calendar stays empty. Add a key with the Admin role.</p>
-      )}
-      {error && <p className="msg err" role="alert">{error}</p>}
-      <div className="conn-a">
-        <button type="button" className="btn gh sm" disabled={!!busy} onClick={run("test", () => testConnection({ id: c.id }))}>
-          {busy === "test" ? "Testing…" : "Test the key"}
-        </button>
-        <button type="button" className="btn gh sm" disabled={!!busy || c.status === "syncing"} onClick={run("sync", () => syncConnection({ id: c.id }))}>
-          Sync now
-        </button>
-        <button
-          type="button"
-          className="btn gh sm"
-          disabled={!!busy}
-          onClick={run("delete", async () => {
-            if (window.confirm(`Remove ${c.label}? Its key and the figures fetched with it are deleted from this server.`)) {
-              await deleteConnection({ id: c.id });
-            }
-          })}
-        >
-          Remove
-        </button>
+      <ol className="cx-track" aria-label="Sync steps">
+        {steps.map(([k, b, t]) => (
+          <li key={b} className={"cx-st " + k}>
+            <b>{b}</b>
+            {t}
+          </li>
+        ))}
+      </ol>
+      <div className="cx-card-b" aria-live="polite">
+        <p>{text}</p>
+        {(s === "error" || s === "broken") && c.lastError && <p className="msg err">{c.lastError}</p>}
+        {playWarn && <p className="cx-warn">Google Play wasn't read this time: {c.lastError} The App Store figures are up to date.</p>}
+        {(c.storeDenied?.length ?? 0) > 0 && (
+          <p className="msg">This key's role can't read in-app events, custom product pages or product page tests, so the Store calendar stays empty. Add a key with the Admin role.</p>
+        )}
+        {error && <p className="msg err" role="alert">{error}</p>}
       </div>
+      <div className="cx-card-a">{primary}</div>
     </li>
+  );
+}
+
+// While no key has figures yet: the panel is about the first sync only, and gives something to do meanwhile.
+function FirstSync({ c, now, rcDone, onRc }: { c: PublicConnection | null; now: number; rcDone: boolean; onRc: () => void }) {
+  const { busy, error, run } = useRun();
+  const s = c ? keyState(c, now) : "first";
+  const stuck = s === "stuck";
+  const mins = c ? Math.max(1, Math.round((now - syncStart(c)) / MIN)) : 1;
+  return (
+    <section aria-labelledby="first-h" className="cx-first">
+      <div className={"cx-big" + (stuck ? " warn" : "")} aria-hidden="true">
+        <svg viewBox="0 0 168 168"><circle className="t" cx="84" cy="84" r="76" /><circle className="a" cx="84" cy="84" r="76" strokeDasharray="120 360" /></svg>
+        <div><b>{mins}<small> min</small></b><span>{stuck ? "longer than usual" : "of about 5 to 15"}</span></div>
+      </div>
+      <h2 id="first-h" className="hd">{stuck ? "This first sync is taking longer than usual" : "Reading your App Store reports"}</h2>
+      <p className="lede-c">
+        {stuck
+          ? "Apple can be slow with large accounts, or the sync was cut by a server restart. Start it again: what was already read is kept."
+          : `Up to six months of sales, downloads and page views. A first sync takes 5 to 15 minutes. You can close this page${SELF_HOSTED ? ": the dashboard fills in by itself." : ": we'll email you when the dashboard is ready."}`}
+      </p>
+      <ul className="cx-list">
+        <li className="d"><i aria-hidden="true">✓</i>Key checked with Apple</li>
+        <li className={stuck ? "w" : "n"}><i aria-hidden="true" />Reading Apple's reports{c ? `, started ${fmtTime(syncStart(c))}` : ""}</li>
+        <li><i aria-hidden="true" />Dashboard ready{c && !stuck ? `, about ${fmtTime(syncStart(c) + 15 * MIN)}` : ""}</li>
+      </ul>
+      {error && <p className="msg err" role="alert">{error}</p>}
+      {c && (
+        <div className="cx-first-a">
+          {stuck && (
+            <button type="button" className="btn" disabled={!!busy} onClick={run("sync", async () => { markStarted(c.id); await syncConnection({ id: c.id }); })}>
+              {busy === "sync" ? "Starting…" : "Start the sync again"}
+            </button>
+          )}
+          <span className="msg">{c.label} · key {c.keyId}</span>
+          <KeyMenu c={c} busy={!!busy} run={run} />
+        </div>
+      )}
+      {!rcDone && (
+        <div className="cx-meanwhile">
+          <SourceIcon id="rc" size={30} />
+          <div>
+            <strong>Meanwhile: connect RevenueCat</strong>
+            <p className="msg">Two minutes. Trials and purchases show up live, as they happen.</p>
+          </div>
+          <button type="button" className="btn gh sm" onClick={onRc}>Set it up</button>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -328,6 +537,11 @@ function Shot({ src, w, h, alt }: { src: string; w: number; h: number; alt: stri
   );
 }
 
+const ASC_STEPS = ["Open the API keys page", "Create an Admin key", "Download the key, copy two ids", "Copy your vendor number"];
+
+// The four steps one at a time, each with its screenshot; the fields sit on the step that shows where to find them.
+// "Show all steps" lays them out one under the other instead. No `required`: a field on a hidden step can't take the
+// browser's focus, so what's missing is listed and the step that holds it is opened.
 function AddAscForm({ canSave, onAdded }: { canSave: boolean; onAdded?: () => void }) {
   const [issuerId, setIssuerId] = useState("");
   const [keyId, setKeyId] = useState("");
@@ -336,7 +550,10 @@ function AddAscForm({ canSave, onAdded }: { canSave: boolean; onAdded?: () => vo
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  const [step, setStep] = useState(0);
+  const [all, setAll] = useState(false);
+  const last = ASC_STEPS.length - 1;
+  const go = (i: number) => setStep(Math.max(0, Math.min(last, i)));
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
@@ -345,87 +562,140 @@ function AddAscForm({ canSave, onAdded }: { canSave: boolean; onAdded?: () => vo
     const m = /AuthKey_([A-Z0-9]{10})\.p8$/i.exec(file.name);
     if (m && !keyId) setKeyId(m[1]!.toUpperCase());
   };
+  const missing = [
+    !privateKey && ["key file", 2],
+    !issuerId.trim() && ["Issuer ID", 2],
+    !keyId.trim() && ["Key ID", 2],
+    !vendorNumber.trim() && ["vendor number", 3],
+  ].filter(Boolean) as [string, number][];
+  const stepDone = (i: number) => (i < 2 ? i < step : !missing.some(([, s]) => s === i));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!all && step < last) return go(step + 1);
+    if (missing.length) {
+      setError(`Missing: ${missing.map(([n]) => n).join(", ")}.`);
+      return go(missing[0]![1]);
+    }
     setBusy(true);
     setError(null);
     try {
-      await addAscConnection({ issuerId, keyId, vendorNumber, privateKey });
-      setDone(true);
-      onAdded?.();
+      await addAscConnection({ issuerId: issuerId.trim(), keyId: keyId.trim(), vendorNumber: vendorNumber.trim(), privateKey });
       setPrivateKey("");
       setFileName("");
+      onAdded?.();
     } catch (err) {
       setError(errMessage(err));
     } finally {
       setBusy(false);
     }
   };
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (all || (e.target as HTMLElement).closest("input,textarea")) return;
+    if (e.key === "ArrowRight") go(step + 1);
+    if (e.key === "ArrowLeft") go(step - 1);
+  };
 
-  if (done) {
-    return (
-      <p className="done" role="status">
-        Key saved and working. Upsideboard is fetching up to six months of App Store reports: the first sync takes 5 to 15 minutes, then the <a href="/dashboard">dashboard</a> fills in by itself.{" "}
-        <button type="button" className="btn gh sm" onClick={() => setDone(false)}>Add another key</button>
-      </p>
-    );
-  }
-
-  return (
-    <div className="conn-add">
-      <ol className="steps">
-        <li>
-          In App Store Connect, open <a href={ASC_KEYS_URL} target="_blank" rel="noreferrer">Users and Access, Integrations, App Store Connect API</a>, tab Team Keys. You need the Account Holder or an Admin to create a key.
-          <Shot src={ascKeysList} w={2000} h={793} alt="The Team Keys tab in App Store Connect, with the plus button next to Active circled." />
-        </li>
-        <li>
-          Click the plus button, name the key Upsideboard, open Access and choose the role <strong>Admin</strong>. Then click Generate.
-          <p className="msg">Admin is the only key role Apple lets read everything the board shows. Sales and Reports gets sales and downloads, but not in-app events, custom product pages or product page tests, so the Store calendar stays empty. App Manager gets those, but not sales or app analytics.</p>
-          <div className="shots">
-            <Shot src={ascKeyGenerate} w={1392} h={702} alt="The Generate API Key window: a Name field, and the Access field circled." />
-            <Shot src={ascKeyRole} w={404} h={452} alt="The list of roles, with Admin circled." />
-          </div>
-        </li>
-        <li>
-          Download the key from its row. Apple lets you download the .p8 file once only: keep a copy somewhere safe. Copy the Issuer ID shown above the list and the key's Key ID.
-          <Shot src={ascKeyIds} w={2000} h={793} alt="The Team Keys tab with the Issuer ID and the Key ID column circled." />
-        </li>
-        <li>
-          Open <a href={ASC_VENDOR_URL} target="_blank" rel="noreferrer">Payments and Financial Reports</a> and copy the vendor number shown at the top left, under your name.
-          <Shot src={ascVendor} w={1920} h={244} alt="Payments and Financial Reports, with the vendor number under the account name circled." />
-        </li>
-      </ol>
-      <form className="form conn-form" onSubmit={submit}>
-        <label className="fld">
+  const slides: ReactNode[] = [
+    <>
+      <h3>Open the API keys page</h3>
+      <p>In App Store Connect: Users and Access, Integrations, App Store Connect API, tab <strong>Team Keys</strong>. You need the Account Holder or an Admin to create a key.</p>
+      <a className="cx-ext" href={ASC_KEYS_URL} target="_blank" rel="noreferrer">Open App Store Connect</a>
+      <Shot src={ascKeysList} w={2000} h={793} alt="The Team Keys tab in App Store Connect, with the plus button next to Active circled." />
+    </>,
+    <>
+      <h3>Create a key with the Admin role</h3>
+      <p>Click the plus button, name the key Upsideboard, open Access and choose <strong>Admin</strong>. Then click Generate.</p>
+      <p className="msg">Admin is the only key role Apple lets read everything the board shows. Sales and Reports gets sales and downloads, but not in-app events, custom product pages or product page tests, so the Store calendar stays empty. App Manager gets those, but not sales or app analytics.</p>
+      <div className="shots">
+        <Shot src={ascKeyGenerate} w={1392} h={702} alt="The Generate API Key window: a Name field, and the Access field circled." />
+        <Shot src={ascKeyRole} w={404} h={452} alt="The list of roles, with Admin circled." />
+      </div>
+    </>,
+    <>
+      <h3>Download the key, copy two ids</h3>
+      <p>Download the key from its row. Apple lets you download the .p8 file once only: keep a copy somewhere safe. Then copy the Issuer ID shown above the list and the key's Key ID.</p>
+      <Shot src={ascKeyIds} w={2000} h={793} alt="The Team Keys tab with the Issuer ID and the Key ID column circled." />
+      <div className="form conn-form cx-fields">
+        <label className="fld cx-full">
           <span>Key file (AuthKey_….p8)</span>
-          <input type="file" accept=".p8" required onChange={(e) => onFile(e.target.files?.[0])} />
+          <input type="file" accept=".p8" onChange={(e) => onFile(e.target.files?.[0])} />
           {fileName && <span className="msg">{fileName}</span>}
         </label>
         <label className="fld">
           Issuer ID
-          <input value={issuerId} onChange={(e) => setIssuerId(e.target.value)} required autoComplete="off" spellCheck={false} placeholder="69a6de70-03db-47e3-e053-5b8c7c11a4d1" />
+          <input value={issuerId} onChange={(e) => setIssuerId(e.target.value)} autoComplete="off" spellCheck={false} placeholder="69a6de70-03db-47e3-e053-5b8c7c11a4d1" />
         </label>
         <label className="fld">
           Key ID
-          <input value={keyId} onChange={(e) => setKeyId(e.target.value.toUpperCase())} required autoComplete="off" spellCheck={false} placeholder="2X9R4HXF34" />
+          <input value={keyId} onChange={(e) => setKeyId(e.target.value.toUpperCase())} autoComplete="off" spellCheck={false} placeholder="2X9R4HXF34" />
         </label>
-        <label className="fld">
+      </div>
+    </>,
+    <>
+      <h3>Copy your vendor number</h3>
+      <p>Open Payments and Financial Reports: the vendor number is at the top left, under your name.</p>
+      <a className="cx-ext" href={ASC_VENDOR_URL} target="_blank" rel="noreferrer">Open Payments and Financial Reports</a>
+      <Shot src={ascVendor} w={1920} h={244} alt="Payments and Financial Reports, with the vendor number under the account name circled." />
+      <div className="form conn-form cx-fields">
+        <label className="fld cx-full">
           Vendor number
-          <input value={vendorNumber} onChange={(e) => setVendorNumber(e.target.value)} required inputMode="numeric" autoComplete="off" placeholder="89012345" />
+          <input value={vendorNumber} onChange={(e) => setVendorNumber(e.target.value)} inputMode="numeric" autoComplete="off" placeholder="89012345" />
         </label>
-        {error && <p className="msg err" role="alert">{error}</p>}
-        <button type="submit" className="btn" disabled={busy || !canSave}>
-          {busy ? "Testing the key with Apple…" : "Test and connect"}
+      </div>
+      <p className="fine">
+        {SELF_HOSTED
+          ? "The key is checked with Apple, then encrypted and kept on this server. It is never shown again."
+          : "The key is checked with Apple, then encrypted on our server. It is never shown again, and you can remove it at any time."}{" "}
+        Apple keys can't be made read-only. Upsideboard only reads; the one thing it asks Apple to create is the Analytics report request for each app that has none yet (Admin keys only), so Apple starts making impressions, page views and sessions reports. It never changes your apps, prices or listings.
+      </p>
+    </>,
+  ];
+
+  return (
+    <form className={"cx-car" + (all ? " all" : "")} onSubmit={submit} noValidate aria-roledescription={all ? undefined : "carousel"} aria-label="Connect App Store Connect">
+      {!all && (
+        <>
+          <div className="cx-car-top">
+            <span className="msg">
+              Step <b>{step + 1}</b> of {ASC_STEPS.length} · {ASC_STEPS[step]}
+            </span>
+            <button type="button" className="cx-lnk" onClick={() => setAll(true)}>Show all steps</button>
+          </div>
+          <div className="cx-segs">
+            {ASC_STEPS.map((n, i) => (
+              <button key={n} type="button" aria-label={`Step ${i + 1}: ${n}`} aria-current={i === step ? "step" : undefined} className={i === step ? "n" : stepDone(i) ? "d" : ""} onClick={() => go(i)} />
+            ))}
+          </div>
+        </>
+      )}
+      {all && (
+        <div className="cx-car-top">
+          <span className="msg">All four steps</span>
+          <button type="button" className="cx-lnk" onClick={() => setAll(false)}>One step at a time</button>
+        </div>
+      )}
+      <div className="cx-vp" onKeyDown={onKey}>
+        <div className="cx-slides">
+          {/* The other steps stay mounted (hidden), so what was typed or chosen in them is kept. */}
+          {slides.map((s, i) => (
+            <div key={i} className="cx-slide" role="group" aria-roledescription={all ? undefined : "slide"} aria-label={`${i + 1} of ${ASC_STEPS.length}`} hidden={!all && i !== step}>
+              {all && <span className="cx-n">{i + 1}</span>}
+              {s}
+            </div>
+          ))}
+        </div>
+      </div>
+      {error && <p className="msg err" role="alert">{error}</p>}
+      <div className="cx-car-nav">
+        {!all && step > 0 && <button type="button" className="btn gh" onClick={() => go(step - 1)}>Back</button>}
+        <span className="cx-sp" />
+        {(all || step === last) && missing.length > 0 && !error && <span className="msg">Missing: {missing.map(([n]) => n).join(", ")}</span>}
+        <button type="submit" className="btn" disabled={busy || ((all || step === last) && !canSave)}>
+          {busy ? "Testing the key with Apple…" : all || step === last ? "Test and connect" : "Next"}
         </button>
-        <p className="fine">
-          {SELF_HOSTED
-            ? "The key is checked with Apple, then encrypted and kept on this server. It is never shown again."
-            : "The key is checked with Apple, then encrypted on our server. It is never shown again, and you can remove it at any time."}{" "}
-          Apple keys can't be made read-only. Upsideboard only reads; the one thing it asks Apple to create is the Analytics report request for each app that has none yet (Admin keys only), so Apple starts making impressions, page views and sessions reports. It never changes your apps, prices or listings.
-        </p>
-      </form>
-    </div>
+      </div>
+    </form>
   );
 }
 
@@ -509,12 +779,13 @@ const SOURCES: { id: Source; name: string; what: string }[] = [
 ];
 const isSource = (v: string): v is Source => SOURCES.some((x) => x.id === v);
 
-// How far the account is: one arc per source connected.
-function Ring({ done, of }: { done: number; of: number }) {
+// How far the account is: one arc per source connected, and a faint one for a source whose first sync is running.
+function Ring({ done, of, part = 0 }: { done: number; of: number; part?: number }) {
   const r = 27, len = 2 * Math.PI * r;
   return (
     <svg className="prog" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
       <circle className="track" cx="32" cy="32" r={r} />
+      {part > 0 && <circle className="part" cx="32" cy="32" r={r} strokeDasharray={`${(len * (done + part)) / of} ${len}`} transform="rotate(-90 32 32)" />}
       {done > 0 && <circle className="arc" cx="32" cy="32" r={r} strokeDasharray={`${(len * done) / of} ${len}`} transform="rotate(-90 32 32)" />}
     </svg>
   );
@@ -558,13 +829,27 @@ function Connections(_: { user: User }) {
   // No retries: the landing source waits on this query, and a failing one would move the panel seconds later.
   const hook = useQuery(getLiveHook, undefined, { retry: false });
   const list = conns.data?.connections ?? [];
-  // addKey: the form stays mounted (same place in the tree) after the first key is added, so its "Key saved" note shows.
   const [addKey, setAddKey] = useState(false);
-  const [firstKey, setFirstKey] = useState(false);
+  // Keys expected once a key was just added: until the list has it, the first-sync screen shows (not the form again).
+  const [expect, setExpect] = useState(0);
+  // A clock for the minutes shown on a running sync.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 20_000);
+    return () => clearInterval(t);
+  }, []);
+  const states = list.map((c) => keyState(c, now));
+  const worst = RANK.find((s) => states.includes(s)) ?? null;
+  const justAdded = expect > list.length;
+  useEffect(() => {
+    if (expect && list.length >= expect) setExpect(0);
+  }, [expect, list.length]);
+  // No key has figures yet and one is on its first sync (or was just added): the panel is the first-sync screen.
+  const waiting = !list.some((c) => c.lastSyncAt) && (justAdded || states.some(firstRun));
 
   const done: Record<Source, boolean> = {
-    // Connected once it has synced: a later failed run is shown on the key, not as "not connected".
-    asc: list.some((c) => c.status === "ok" || !!c.lastSyncAt),
+    // Connected once it has synced (a later failed run is shown on the key, not as "not connected"), never before.
+    asc: list.some((c) => !!c.lastSyncAt),
     rc: !!hook.data?.lastEventAt,
     ads: list.some((c) => !!c.adsAccount),
     play: list.some((c) => !!c.playBucket),
@@ -597,12 +882,29 @@ function Connections(_: { user: User }) {
     setPick(id);
     window.history.replaceState(null, "", `#${id}`);
   };
-  const ascLine = (() => {
-    const c = list[0];
-    if (!c) return SOURCES[0]!.what;
-    if (c.status === "syncing") return "First sync running";
-    if (c.status === "ok") return `Synced ${fmtDate(c.lastSyncAt)}`;
-    return c.status === "broken" ? "Key needs attention" : "Last sync failed";
+  // The left list's line and mark for App Store Connect: the worst state across the keys.
+  const lastSync = list.reduce<number>((m, c) => Math.max(m, c.lastSyncAt ? new Date(c.lastSyncAt).getTime() : 0), 0);
+  const playIssue = list.some((c, i) => states[i] === "ok" && !!c.lastError);
+  const [ascLine, ascMark] = ((): [string, string] => {
+    if (justAdded) return ["First sync starting", "run"];
+    if (!worst) return [SOURCES[0]!.what, ""];
+    const first = list.find((c, i) => states[i] === "first");
+    switch (worst) {
+      case "broken":
+        return ["Key refused · not syncing", "bad"];
+      case "error":
+        return [lastSync ? `Last sync failed · figures from ${fmtTime(lastSync)}` : "First sync failed", "bad"];
+      case "stuck":
+        return ["Sync taking longer than usual", "warn"];
+      case "first":
+        return [`First sync · about ${Math.max(1, Math.round((syncStart(first!) + 15 * MIN - now) / MIN))} min left`, "run"];
+      case "idle":
+        return ["Not synced yet", "warn"];
+      case "resync":
+        return [`Syncing · last ${fmtTime(lastSync)}`, "run"];
+      default:
+        return playIssue ? [`Synced ${fmtTime(lastSync)} · Google Play issue`, "warn"] : [`Synced ${fmtTime(lastSync)}`, "ok"];
+    }
   })();
 
   return (
@@ -620,20 +922,24 @@ function Connections(_: { user: User }) {
         <div className="guide-nav">
           <h1 className="hd">Connections</h1>
           <div className="ring-row">
-            <Ring done={ready ? count : 0} of={SOURCES.length} />
+            <Ring done={ready ? count : 0} of={SOURCES.length} part={ready && !done.asc && (justAdded || states.some(firstRun)) ? 1 : 0} />
             <div>
               <p className="ring-n">{ready ? `${count} of ${SOURCES.length} connected` : "\u00a0"}</p>
-              <p className="msg">App Store Connect first: it fills the dashboard. The others add views.</p>
+              <p className="msg">{ready && !done.asc && (justAdded || states.some(firstRun)) ? "App Store Connect is finishing its first sync." : "App Store Connect first: it fills the dashboard. The others add views."}</p>
             </div>
           </div>
           <div className="srcs" role="group" aria-label="Sources">
             {SOURCES.map((x) => (
               <button key={x.id} type="button" className="src" aria-pressed={cur === x.id} aria-controls="guide-panel" onClick={() => choose(x.id)}>
-                <span className={"chk" + (ready && done[x.id] ? " ok" : "")} aria-hidden="true">{ready && done[x.id] ? "✓" : ""}</span>
+                {(() => {
+                  // App Store Connect's mark follows its keys' state; the others are connected or not.
+                  const mark = !ready ? "" : x.id === "asc" ? ascMark : done[x.id] ? "ok" : "";
+                  return <span className={"chk" + (mark ? ` ${mark}` : "")} aria-hidden="true">{mark === "ok" ? "✓" : mark === "bad" || mark === "warn" ? "!" : ""}</span>;
+                })()}
                 <SourceIcon id={x.id} size={30} />
                 <span className="src-t">
                   <b>{x.name}</b>
-                  <small>{x.id === "asc" && ready ? ascLine : x.what}</small>
+                  <small className={x.id === "asc" && ready ? ascMark : undefined}>{x.id === "asc" && ready ? ascLine : x.what}</small>
                 </span>
                 {ready && <span className="vh">{done[x.id] ? ", connected" : ", not connected"}</span>}
               </button>
@@ -650,7 +956,10 @@ function Connections(_: { user: User }) {
               <span className="vh">Loading your connections</span>
             </div>
           )}
-          {ready && cur === "asc" && (
+          {ready && cur === "asc" && waiting && (
+            <FirstSync c={list.find((c, i) => firstRun(states[i]!)) ?? null} now={now} rcDone={done.rc} onRc={() => choose("rc")} />
+          )}
+          {ready && cur === "asc" && !waiting && (
             <section aria-labelledby="add-h">
               <h2 id="add-h" className="hd">{list.length ? "App Store Connect" : "Connect App Store Connect"}</h2>
               {conns.isError && <p className="msg err" role="alert">Your keys could not be loaded. Reload the page to try again.</p>}
@@ -659,18 +968,22 @@ function Connections(_: { user: User }) {
                   This install can't store keys yet. Its admin must add ENCRYPTION_KEY to the server's settings (generate it with <code>openssl rand -base64 32</code>) and restart it.
                 </p>
               )}
-              {list.length > 0 && <ul className="conns">{list.map((c) => <ConnectionRow key={c.id} c={c} />)}</ul>}
+              {list.length > 0 && (
+                <ul className="cx-cards">
+                  {list.map((c) => <KeyCard key={c.id} c={c} now={now} onAddKey={() => setAddKey(true)} />)}
+                </ul>
+              )}
               {list.length === 0 && <p>Four steps, about five minutes. You need the Account Holder or an Admin.</p>}
               {list.length > 0 && !addKey && (
-                <button type="button" className="btn gh sm" onClick={() => setAddKey(true)}>Add another App Store Connect account</button>
+                <button type="button" className="cx-add" onClick={() => setAddKey(true)}>Add another App Store Connect account</button>
               )}
-              {list.length > 0 && addKey && !firstKey && <h3 className="hd">Add another App Store Connect key</h3>}
+              {list.length > 0 && addKey && <h3 className="hd">Add another App Store Connect key</h3>}
               {(list.length === 0 || addKey) && (
                 <AddAscForm
                   canSave={conns.data?.canSave ?? false}
                   onAdded={() => {
-                    if (!list.length) setFirstKey(true);
-                    setAddKey(true);
+                    setExpect(list.length + 1);
+                    setAddKey(false);
                   }}
                 />
               )}

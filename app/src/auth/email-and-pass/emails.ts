@@ -9,7 +9,8 @@ const footer = CLOUD
   ? "Upsideboard, by Marouane Gazouzi. Questions: hello@upsideboard.com"
   : "Sent by a self-hosted Upsideboard.";
 
-const wrap = (body: string) =>
+// The house email layout, also used by the first-sync email (src/connectors/firstSyncMail.ts).
+export const wrap = (body: string) =>
   `<div style="font-family:Inter,Arial,sans-serif;font-size:16px;line-height:1.6;color:#141517">${body}<p style="color:#6b6b6b;font-size:13px">${footer}</p></div>`;
 
 export const getVerificationEmailContent: GetVerificationEmailContentFn = ({
