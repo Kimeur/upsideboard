@@ -1,5 +1,6 @@
 import { type ReactNode } from "react";
 import { Logo } from "../site/Logo";
+import { ThemeToggle } from "../site/ThemeToggle";
 import { Seo } from "../site/Seo";
 import { SELF_HOSTED } from "../site/edition";
 import marble from "./auth-marble.webp";
@@ -48,26 +49,37 @@ export function AuthPageLayout({
   return (
     <main id="main" className="auth">
       <Seo title={`${title} | Upsideboard`} description="Upsideboard account." path="/login" noindex />
-      {/* No site header on these pages: the logo is the way back home. */}
-      <div className="auth-top"><Logo /></div>
-      <div className="auth-card">
-        <div className="auth-pn">
+      {/* No site header or footer on these pages: the logo leads home, the switch sets the theme. */}
+      <div className="auth-pn">
+        <div className="auth-top"><Logo /><ThemeToggle /></div>
+        <div className="auth-form">
           <h1 className="auth-h">{heading ?? title}</h1>
           {sub && <p className="auth-sub">{sub}</p>}
           {children}
-          <p className="auth-note">
-            {SELF_HOSTED ? (
-              <>Accounts on this install are open to the emails its admin has invited.</>
-            ) : (
-              <>
-                Upsideboard is in early access. Accounts are open to invited testers;
-                everyone else can <a href="/#join">join the waitlist</a>.
-              </>
-            )}
-          </p>
         </div>
-        <AuthArt />
+        <p className="auth-note">
+          {SELF_HOSTED ? (
+            <>Accounts on this install are open to the emails its admin has invited.</>
+          ) : (
+            <>
+              Upsideboard is in early access. Accounts are open to invited testers;
+              everyone else can <a href="/#join">join the waitlist</a>.
+            </>
+          )}
+        </p>
       </div>
+      <aside className="auth-side" aria-label="About Upsideboard">
+        <AuthArt />
+        <div className="auth-side-t">
+          <p className="auth-side-k">upsideboard</p>
+          <p className="auth-side-h">Every app you ship, on one board.</p>
+          <p className="auth-side-p">Downloads, revenue, ratings and keywords from App Store Connect, Google Play and RevenueCat, with the next step for each app.</p>
+          <div className="auth-side-card">
+            <p className="auth-side-ch">Find the upside in every app</p>
+            <p className="auth-side-cp">Connect your store keys once. Upsideboard collects the figures every hour and shows what moved.</p>
+          </div>
+        </div>
+      </aside>
     </main>
   );
 }
