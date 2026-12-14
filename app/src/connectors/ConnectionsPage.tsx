@@ -1,6 +1,6 @@
 import type { User } from "wasp/entities";
 import { signedIn } from "../dashboard/signedIn";
-import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type TouchEvent } from "react";
 import {
   addAscConnection,
   createLiveHook,
@@ -126,8 +126,15 @@ const firstRun = (s: KeyState) => s === "first" || s === "stuck";
 // missing ([name, step]) is listed and the step that holds it is opened. Used for App Store Connect, Google Play and
 // Apple Ads.
 type SetupStep = { title: string; body: ReactNode };
+// The step shown is kept in the address (#asc-3, #play-2): a reload, going back to the page or a shared link opens it.
+const hashStep = (source: string) => {
+  const m = typeof window === "undefined" ? null : /^#([a-z]+)-(\d+)$/.exec(window.location.hash);
+  return m && m[1] === source ? Number(m[2]) - 1 : 0;
+};
 function StepCarousel(props: {
   label: string;
+  // The source this carousel belongs to, for the address.
+  source: string;
   steps: SetupStep[];
   missing: [string, number][];
   error: string | null;
@@ -140,10 +147,27 @@ function StepCarousel(props: {
   onCancel?: () => void;
 }) {
   const { steps, missing, error, setError, busy } = props;
-  const [step, setStep] = useState(0);
-  const [all, setAll] = useState(false);
   const last = steps.length - 1;
-  const go = (i: number) => setStep(Math.max(0, Math.min(last, i)));
+  const [step, setStep] = useState(() => Math.max(0, Math.min(last, hashStep(props.source))));
+  const [all, setAll] = useState(false);
+  const go = (i: number) => {
+    const n = Math.max(0, Math.min(last, i));
+    setStep(n);
+    window.history.replaceState(null, "", `#${props.source}-${n + 1}`);
+  };
+  // Swipe left or right on a touch screen moves one step; a mostly vertical move is a scroll, a field keeps its own.
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const onTouchStart = (e: TouchEvent<HTMLDivElement>) => {
+    const t = e.touches[0];
+    touch.current = all || !t || (e.target as HTMLElement).closest("input,textarea") ? null : { x: t.clientX, y: t.clientY };
+  };
+  const onTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
+    const t = e.changedTouches[0], from = touch.current;
+    touch.current = null;
+    if (!from || !t) return;
+    const dx = t.clientX - from.x, dy = t.clientY - from.y;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) go(step + (dx < 0 ? 1 : -1));
+  };
   const atEnd = all || step === last;
   const stepDone = (i: number) => i < step && !missing.some(([, s]) => s === i);
   const submit = async (e: FormEvent) => {
@@ -177,7 +201,7 @@ function StepCarousel(props: {
           ))}
         </div>
       )}
-      <div className="cx-vp" onKeyDown={onKey}>
+      <div className="cx-vp" onKeyDown={onKey} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <div className="cx-slides">
           {/* The other steps stay mounted (hidden), so what was typed or chosen in them is kept. */}
           {steps.map((s, i) => (
@@ -317,6 +341,7 @@ function PlayAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?:
     <div className="conn-play">
       <StepCarousel
         label="Add Google Play"
+        source="play"
         steps={steps}
         missing={missing}
         error={error}
@@ -472,6 +497,7 @@ function AdsAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?: 
     <div className="conn-play">
       <StepCarousel
         label="Add Apple Ads"
+        source="ads"
         steps={steps}
         missing={missing}
         error={error}
@@ -823,6 +849,7 @@ function AddAscForm({ canSave, onAdded }: { canSave: boolean; onAdded?: () => vo
   return (
     <StepCarousel
       label="Connect App Store Connect"
+      source="asc"
       steps={steps}
       missing={missing}
       error={error}
@@ -996,7 +1023,7 @@ function Connections(_: { user: User }) {
   // The source shown: the one in the address (#revenuecat style ids), else the first not connected, chosen once the
   // data is in so the panel does not move under the reader when a sync finishes.
   const [pick, setPick] = useState<Source | null>(() => {
-    const h = typeof window === "undefined" ? "" : window.location.hash.slice(1);
+    const h = typeof window === "undefined" ? "" : window.location.hash.slice(1).replace(/-\d+$/, "");
     return isSource(h) ? h : null;
   });
   const loaded = !!conns.data && !hook.isLoading;
