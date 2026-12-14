@@ -121,6 +121,88 @@ function keyState(c: PublicConnection, now: number): KeyState {
 const RANK: KeyState[] = ["broken", "error", "stuck", "first", "idle", "resync", "ok"];
 const firstRun = (s: KeyState) => s === "first" || s === "stuck";
 
+// Setup steps shown one at a time, each field on the step that shows where to find its value; "Show all steps" lays
+// them out one under the other. No `required`: a field on a hidden step can't take the browser's focus, so what's
+// missing ([name, step]) is listed and the step that holds it is opened. Used for App Store Connect, Google Play and
+// Apple Ads.
+type SetupStep = { title: string; body: ReactNode };
+function StepCarousel(props: {
+  label: string;
+  steps: SetupStep[];
+  missing: [string, number][];
+  error: string | null;
+  setError: (e: string | null) => void;
+  busy: boolean;
+  busyText: string;
+  submitText: string;
+  canSubmit?: boolean;
+  onSubmit: () => Promise<void>;
+  onCancel?: () => void;
+}) {
+  const { steps, missing, error, setError, busy } = props;
+  const [step, setStep] = useState(0);
+  const [all, setAll] = useState(false);
+  const last = steps.length - 1;
+  const go = (i: number) => setStep(Math.max(0, Math.min(last, i)));
+  const atEnd = all || step === last;
+  const stepDone = (i: number) => i < step && !missing.some(([, s]) => s === i);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!atEnd) return go(step + 1);
+    if (missing.length) {
+      setError(`Missing: ${missing.map(([n]) => n).join(", ")}.`);
+      if (!all) go(missing[0]![1]);
+      return;
+    }
+    setError(null);
+    await props.onSubmit();
+  };
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (all || (e.target as HTMLElement).closest("input,textarea,button")) return;
+    if (e.key === "ArrowRight") go(step + 1);
+    if (e.key === "ArrowLeft") go(step - 1);
+  };
+  return (
+    <form className={"cx-car" + (all ? " all" : "")} onSubmit={submit} noValidate aria-roledescription={all ? undefined : "carousel"} aria-label={props.label}>
+      <div className="cx-car-top">
+        <span className="msg">
+          {all ? `All ${steps.length} steps` : <>Step <b>{step + 1}</b> of {steps.length} · {steps[step]!.title}</>}
+        </span>
+        <button type="button" className="cx-lnk" onClick={() => setAll(!all)}>{all ? "One step at a time" : "Show all steps"}</button>
+      </div>
+      {!all && (
+        <div className="cx-segs" style={{ gridTemplateColumns: `repeat(${steps.length},1fr)` }}>
+          {steps.map((s, i) => (
+            <button key={s.title} type="button" aria-label={`Step ${i + 1}: ${s.title}`} aria-current={i === step ? "step" : undefined} className={i === step ? "n" : stepDone(i) ? "d" : ""} onClick={() => go(i)} />
+          ))}
+        </div>
+      )}
+      <div className="cx-vp" onKeyDown={onKey}>
+        <div className="cx-slides">
+          {/* The other steps stay mounted (hidden), so what was typed or chosen in them is kept. */}
+          {steps.map((s, i) => (
+            <div key={s.title} className="cx-slide" role="group" aria-roledescription={all ? undefined : "slide"} aria-label={`${i + 1} of ${steps.length}`} hidden={!all && i !== step}>
+              {all && <span className="cx-n">{i + 1}</span>}
+              <h3>{s.title}</h3>
+              {s.body}
+            </div>
+          ))}
+        </div>
+      </div>
+      {error && <p className="msg err" role="alert">{error}</p>}
+      <div className="cx-car-nav">
+        {!all && step > 0 && <button type="button" className="btn gh" onClick={() => go(step - 1)}>Back</button>}
+        {props.onCancel && <button type="button" className="cx-lnk" disabled={busy} onClick={props.onCancel}>Cancel</button>}
+        <span className="cx-sp" />
+        {atEnd && missing.length > 0 && !error && <span className="msg">Missing: {missing.map(([n]) => n).join(", ")}</span>}
+        <button type="submit" className="btn" disabled={busy || (atEnd && props.canSubmit === false)}>
+          {busy ? props.busyText : atEnd ? props.submitText : "Next"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 // Google Play on top of an App Store key: its figures are matched to the same apps (same bundle id, or the same
 // last part of it), in the same dashboard.
 function PlayAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?: boolean }) {
@@ -137,12 +219,11 @@ function PlayAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?:
     setFileName(file.name);
     setServiceAccount(await file.text());
   };
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async () => {
     setBusy(true);
     setError(null);
     try {
-      const r = await setPlayAccess({ id: c.id, serviceAccount, bucket });
+      const r = await setPlayAccess({ id: c.id, serviceAccount, bucket: bucket.trim() });
       setNote(r.warning ?? `Google Play connected: ${r.packages} ${r.packages === 1 ? "app" : "apps"} seen. The figures appear in the dashboard after this sync.`);
       setServiceAccount("");
       setFileName("");
@@ -180,38 +261,72 @@ function PlayAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?:
   if (!open) {
     return (
       <div className="conn-play">
+        {note && <p className="msg" role="status">{note}</p>}
         <button type="button" className="btn gh sm" onClick={() => setOpen(true)} aria-expanded={false}>Add Google Play</button>
       </div>
     );
   }
+  const missing = [!serviceAccount && ["service account key", 0], !bucket.trim() && ["Cloud Storage URI", 2]].filter(Boolean) as [string, number][];
+  const steps: SetupStep[] = [
+    {
+      title: "Create a service account and its key",
+      body: (
+        <>
+          <p>In Google Cloud, Service accounts, create a service account (no role needed), then Keys, Add key, JSON. In the same project, enable the Google Play Developer Reporting API and the Google Play Android Developer API.</p>
+          <p className="cx-exts">
+            <a className="cx-ext" href={GCP_SA_URL} target="_blank" rel="noreferrer">Open Service accounts</a>
+            <a className="cx-ext" href={GCP_API_URL} target="_blank" rel="noreferrer">Open the Reporting API</a>
+          </p>
+          <div className="form conn-form cx-fields">
+            <label className="fld cx-full">
+              <span>Service account key (.json)</span>
+              <input type="file" accept=".json,application/json" onChange={(e) => onFile(e.target.files?.[0])} />
+              {fileName && <span className="msg">{fileName}</span>}
+            </label>
+          </div>
+        </>
+      ),
+    },
+    {
+      title: "Give it read access in Play Console",
+      body: (
+        <>
+          <p>In Play Console, Users and permissions, invite the service account's email with <strong>View app information and download bulk reports</strong> and <strong>View financial data</strong>. Both only read.</p>
+          <p className="msg">The email is in the key file (client_email), and in Google Cloud next to the service account.</p>
+          <a className="cx-ext" href={PLAY_CONSOLE_URL} target="_blank" rel="noreferrer">Open Play Console</a>
+        </>
+      ),
+    },
+    {
+      title: "Copy the reports address",
+      body: (
+        <>
+          <p>In Play Console, Download reports, Statistics, click <strong>Copy Cloud Storage URI</strong> and paste it here.</p>
+          <div className="form conn-form cx-fields">
+            <label className="fld cx-full">
+              Cloud Storage URI
+              <input value={bucket} onChange={(e) => setBucket(e.target.value)} autoComplete="off" spellCheck={false} placeholder="gs://pubsite_prod_1234567890123456789/stats/" />
+            </label>
+          </div>
+          <p className="fine">The key is checked with Google, then encrypted on this server and never shown again. Upsideboard reads installs, store listing visits, crashes, ratings, sales and reviews.</p>
+        </>
+      ),
+    },
+  ];
   return (
     <div className="conn-play">
-      <ol className="steps">
-        <li>
-          In <a href={GCP_SA_URL} target="_blank" rel="noreferrer">Google Cloud, Service accounts</a>, create a service account (no role needed), then Keys, Add key, JSON. In the same project, enable the <a href={GCP_API_URL} target="_blank" rel="noreferrer">Google Play Developer Reporting API</a> and the Google Play Android Developer API.
-        </li>
-        <li>
-          In <a href={PLAY_CONSOLE_URL} target="_blank" rel="noreferrer">Play Console</a>, Users and permissions, invite the service account's email with <strong>View app information and download bulk reports</strong> and <strong>View financial data</strong>. Both only read.
-        </li>
-        <li>In Play Console, Download reports, Statistics, click Copy Cloud Storage URI and paste it below.</li>
-      </ol>
-      <form className="form conn-form" onSubmit={submit}>
-        <label className="fld">
-          <span>Service account key (.json)</span>
-          <input type="file" accept=".json,application/json" required onChange={(e) => onFile(e.target.files?.[0])} />
-          {fileName && <span className="msg">{fileName}</span>}
-        </label>
-        <label className="fld">
-          Cloud Storage URI
-          <input value={bucket} onChange={(e) => setBucket(e.target.value)} required autoComplete="off" spellCheck={false} placeholder="gs://pubsite_prod_1234567890123456789/stats/" />
-        </label>
-        {error && <p className="msg err" role="alert">{error}</p>}
-        <div className="conn-a">
-          <button type="submit" className="btn" disabled={busy}>{busy ? "Checking with Google…" : "Test and add"}</button>
-          <button type="button" className="btn gh sm" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
-        </div>
-        <p className="fine">The key is checked with Google, then encrypted on this server and never shown again. Upsideboard reads installs, store listing visits, crashes, ratings, sales and reviews.</p>
-      </form>
+      <StepCarousel
+        label="Add Google Play"
+        steps={steps}
+        missing={missing}
+        error={error}
+        setError={setError}
+        busy={busy}
+        busyText="Checking with Google…"
+        submitText="Test and add"
+        onSubmit={submit}
+        onCancel={() => setOpen(false)}
+      />
     </div>
   );
 }
@@ -241,15 +356,12 @@ function AdsAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?: 
       setBusy(false);
     }
   };
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    await act(async () => {
-      const r = await setAdsAccess({ id: c.id, clientId, teamId, keyId, ...(own ? { privateKey } : {}) });
-      setNote(`Apple Ads connected: ${r.account}. The terms to aim for appear in the dashboard within the hour.`);
-      setPrivateKey("");
-      setOpen(false);
-    })();
-  };
+  const submit = act(async () => {
+    const r = await setAdsAccess({ id: c.id, clientId: clientId.trim(), teamId: teamId.trim(), keyId: keyId.trim(), ...(own ? { privateKey } : {}) });
+    setNote(`Apple Ads connected: ${r.account}. The terms to aim for appear in the dashboard within the hour.`);
+    setPrivateKey("");
+    setOpen(false);
+  });
   const remove = act(async () => {
     if (!window.confirm("Remove Apple Ads from this key? Its key and the terms to aim for are deleted from this server.")) return;
     await removeAdsAccess({ id: c.id });
@@ -275,66 +387,101 @@ function AdsAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?: 
   if (!open) {
     return (
       <div className="conn-play">
+        {note && <p className="msg" role="status">{note}</p>}
         <button type="button" className="btn gh sm" onClick={() => setOpen(true)} aria-expanded={false}>Add Apple Ads</button>
         <p className="fine">Optional. Gives search popularity, the terms to aim for and related searches. No campaign needed.</p>
       </div>
     );
   }
+  const missing = [
+    own && !privateKey.trim() && ["private key", 1],
+    !own && !c.adsPublicKey && ["key pair", 1],
+    !clientId.trim() && ["Client ID", 2],
+    !teamId.trim() && ["Team ID", 2],
+    !keyId.trim() && ["Key ID", 2],
+  ].filter(Boolean) as [string, number][];
+  const steps: SetupStep[] = [
+    {
+      title: "Invite an API Read Only user",
+      body: (
+        <>
+          <p>In Apple Ads, Account settings, User management, invite a user with the <strong>API Read Only</strong> role (an email address you can open), and accept the invitation.</p>
+          <a className="cx-ext" href={ADS_URL} target="_blank" rel="noreferrer">Open Apple Ads</a>
+        </>
+      ),
+    },
+    {
+      title: "Paste the public key in Apple Ads",
+      body: (
+        <>
+          <p>Signed in as that user, in Account settings, API, paste this public key and save. Apple then shows a client ID, a team ID and a key ID.</p>
+          {!own &&
+            (c.adsPublicKey ? (
+              <div className="fld">
+                <span>Public key</span>
+                <textarea readOnly rows={5} value={c.adsPublicKey} spellCheck={false} onFocus={(e) => e.currentTarget.select()} />
+                <div className="conn-a">
+                  <button type="button" className="btn gh sm" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+                  <button type="button" className="btn gh sm" disabled={busy} onClick={act(async () => { await startAdsKey({ id: c.id }); })}>Make a new key pair</button>
+                </div>
+              </div>
+            ) : (
+              <div className="conn-a">
+                <button type="button" className="btn" disabled={busy} onClick={act(async () => { await startAdsKey({ id: c.id }); })}>{busy ? "Making the key…" : "Make a key pair"}</button>
+              </div>
+            ))}
+          <label className="box">
+            <input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} /> I made the key pair myself
+          </label>
+          {own && (
+            <div className="form conn-form cx-fields">
+              <label className="fld cx-full">
+                Private key (.pem)
+                <textarea value={privateKey} onChange={(e) => setPrivateKey(e.target.value)} rows={5} autoComplete="off" spellCheck={false} placeholder="-----BEGIN EC PRIVATE KEY-----" />
+              </label>
+            </div>
+          )}
+        </>
+      ),
+    },
+    {
+      title: "Enter the three ids",
+      body: (
+        <>
+          <p>Copy the ids Apple shows under the public key.</p>
+          <div className="form conn-form cx-fields">
+            <label className="fld cx-full">
+              Client ID
+              <input value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" spellCheck={false} placeholder="SEARCHADS.1a2b3c4d-…" />
+            </label>
+            <label className="fld">
+              Team ID
+              <input value={teamId} onChange={(e) => setTeamId(e.target.value)} autoComplete="off" spellCheck={false} placeholder="SEARCHADS.1a2b3c4d-…" />
+            </label>
+            <label className="fld">
+              Key ID
+              <input value={keyId} onChange={(e) => setKeyId(e.target.value)} autoComplete="off" spellCheck={false} placeholder="1a2b3c4d-…" />
+            </label>
+          </div>
+          <p className="fine">The private key stays encrypted on this server and is never shown. Upsideboard only reads search popularity and keyword suggestions: it never creates or changes a campaign.</p>
+        </>
+      ),
+    },
+  ];
   return (
     <div className="conn-play">
-      <ol className="steps">
-        <li>
-          In <a href={ADS_URL} target="_blank" rel="noreferrer">Apple Ads</a>, Account settings, User management, invite a user with the <strong>API Read Only</strong> role (an email address you can open), and accept the invitation.
-        </li>
-        <li>
-          Signed in as that user, in Account settings, API, paste the public key below and save. Apple then shows a client ID, a team ID and a key ID.
-        </li>
-        <li>Enter the three ids here.</li>
-      </ol>
-      {!own &&
-        (c.adsPublicKey ? (
-          <div className="fld">
-            <span>Public key (paste it in Apple Ads)</span>
-            <textarea readOnly rows={5} value={c.adsPublicKey} spellCheck={false} onFocus={(e) => e.currentTarget.select()} />
-            <div className="conn-a">
-              <button type="button" className="btn gh sm" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
-              <button type="button" className="btn gh sm" disabled={busy} onClick={act(async () => { await startAdsKey({ id: c.id }); })}>Make a new key pair</button>
-            </div>
-          </div>
-        ) : (
-          <div className="conn-a">
-            <button type="button" className="btn" disabled={busy} onClick={act(async () => { await startAdsKey({ id: c.id }); })}>{busy ? "Making the key…" : "Make a key pair"}</button>
-          </div>
-        ))}
-      <form className="form conn-form" onSubmit={submit}>
-        <label className="fld">
-          Client ID
-          <input value={clientId} onChange={(e) => setClientId(e.target.value)} required autoComplete="off" spellCheck={false} placeholder="SEARCHADS.1a2b3c4d-…" />
-        </label>
-        <label className="fld">
-          Team ID
-          <input value={teamId} onChange={(e) => setTeamId(e.target.value)} required autoComplete="off" spellCheck={false} placeholder="SEARCHADS.1a2b3c4d-…" />
-        </label>
-        <label className="fld">
-          Key ID
-          <input value={keyId} onChange={(e) => setKeyId(e.target.value)} required autoComplete="off" spellCheck={false} placeholder="1a2b3c4d-…" />
-        </label>
-        <label className="box">
-          <input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} /> I made the key pair myself
-        </label>
-        {own && (
-          <label className="fld">
-            Private key (.pem)
-            <textarea value={privateKey} onChange={(e) => setPrivateKey(e.target.value)} required rows={5} autoComplete="off" spellCheck={false} placeholder="-----BEGIN EC PRIVATE KEY-----" />
-          </label>
-        )}
-        {error && <p className="msg err" role="alert">{error}</p>}
-        <div className="conn-a">
-          <button type="submit" className="btn" disabled={busy || (!own && !c.adsPublicKey)}>{busy ? "Checking with Apple…" : "Test and add"}</button>
-          <button type="button" className="btn gh sm" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
-        </div>
-        <p className="fine">The private key stays encrypted on this server and is never shown. Upsideboard only reads search popularity and keyword suggestions: it never creates or changes a campaign.</p>
-      </form>
+      <StepCarousel
+        label="Add Apple Ads"
+        steps={steps}
+        missing={missing}
+        error={error}
+        setError={setError}
+        busy={busy}
+        busyText="Checking with Apple…"
+        submitText="Test and add"
+        onSubmit={submit}
+        onCancel={() => setOpen(false)}
+      />
     </div>
   );
 }
@@ -562,11 +709,7 @@ function Shot({ src, w, h, alt }: { src: string; w: number; h: number; alt: stri
   );
 }
 
-const ASC_STEPS = ["Open the API keys page", "Create an Admin key", "Download the key, copy two ids", "Copy your vendor number"];
-
-// The four steps one at a time, each with its screenshot; the fields sit on the step that shows where to find them.
-// "Show all steps" lays them out one under the other instead. No `required`: a field on a hidden step can't take the
-// browser's focus, so what's missing is listed and the step that holds it is opened.
+// The four App Store Connect steps, each with its screenshot, in the step carousel.
 function AddAscForm({ canSave, onAdded }: { canSave: boolean; onAdded?: () => void }) {
   const [issuerId, setIssuerId] = useState("");
   const [keyId, setKeyId] = useState("");
@@ -575,10 +718,6 @@ function AddAscForm({ canSave, onAdded }: { canSave: boolean; onAdded?: () => vo
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [step, setStep] = useState(0);
-  const [all, setAll] = useState(false);
-  const last = ASC_STEPS.length - 1;
-  const go = (i: number) => setStep(Math.max(0, Math.min(last, i)));
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
@@ -593,15 +732,8 @@ function AddAscForm({ canSave, onAdded }: { canSave: boolean; onAdded?: () => vo
     !keyId.trim() && ["Key ID", 2],
     !vendorNumber.trim() && ["vendor number", 3],
   ].filter(Boolean) as [string, number][];
-  const stepDone = (i: number) => (i < 2 ? i < step : !missing.some(([, s]) => s === i));
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!all && step < last) return go(step + 1);
-    if (missing.length) {
-      setError(`Missing: ${missing.map(([n]) => n).join(", ")}.`);
-      return go(missing[0]![1]);
-    }
+  const submit = async () => {
     setBusy(true);
     setError(null);
     try {
@@ -615,112 +747,92 @@ function AddAscForm({ canSave, onAdded }: { canSave: boolean; onAdded?: () => vo
       setBusy(false);
     }
   };
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (all || (e.target as HTMLElement).closest("input,textarea")) return;
-    if (e.key === "ArrowRight") go(step + 1);
-    if (e.key === "ArrowLeft") go(step - 1);
-  };
 
-  const slides: ReactNode[] = [
-    <>
-      <h3>Open the API keys page</h3>
-      <p>In App Store Connect: Users and Access, Integrations, App Store Connect API, tab <strong>Team Keys</strong>. You need the Account Holder or an Admin to create a key.</p>
-      <a className="cx-ext" href={ASC_KEYS_URL} target="_blank" rel="noreferrer">Open App Store Connect</a>
-      <Shot src={ascKeysList} w={2000} h={793} alt="The Team Keys tab in App Store Connect, with the plus button next to Active circled." />
-    </>,
-    <>
-      <h3>Create a key with the Admin role</h3>
-      <p>Click the plus button, name the key Upsideboard, open Access and choose <strong>Admin</strong>. Then click Generate.</p>
-      <p className="msg">Admin is the only key role Apple lets read everything the board shows. Sales and Reports gets sales and downloads, but not in-app events, custom product pages or product page tests, so the Store calendar stays empty. App Manager gets those, but not sales or app analytics.</p>
-      <div className="shots">
-        <Shot src={ascKeyGenerate} w={1392} h={702} alt="The Generate API Key window: a Name field, and the Access field circled." />
-        <Shot src={ascKeyRole} w={404} h={452} alt="The list of roles, with Admin circled." />
-      </div>
-    </>,
-    <>
-      <h3>Download the key, copy two ids</h3>
-      <p>Download the key from its row. Apple lets you download the .p8 file once only: keep a copy somewhere safe. Then copy the Issuer ID shown above the list and the key's Key ID.</p>
-      <Shot src={ascKeyIds} w={2000} h={793} alt="The Team Keys tab with the Issuer ID and the Key ID column circled." />
-      <div className="form conn-form cx-fields">
-        <label className="fld cx-full">
-          <span>Key file (AuthKey_….p8)</span>
-          <input type="file" accept=".p8" onChange={(e) => onFile(e.target.files?.[0])} />
-          {fileName && <span className="msg">{fileName}</span>}
-        </label>
-        <label className="fld">
-          Issuer ID
-          <input value={issuerId} onChange={(e) => setIssuerId(e.target.value)} autoComplete="off" spellCheck={false} placeholder="69a6de70-03db-47e3-e053-5b8c7c11a4d1" />
-        </label>
-        <label className="fld">
-          Key ID
-          <input value={keyId} onChange={(e) => setKeyId(e.target.value.toUpperCase())} autoComplete="off" spellCheck={false} placeholder="2X9R4HXF34" />
-        </label>
-      </div>
-    </>,
-    <>
-      <h3>Copy your vendor number</h3>
-      <p>Open Payments and Financial Reports: the vendor number is at the top left, under your name.</p>
-      <a className="cx-ext" href={ASC_VENDOR_URL} target="_blank" rel="noreferrer">Open Payments and Financial Reports</a>
-      <Shot src={ascVendor} w={1920} h={244} alt="Payments and Financial Reports, with the vendor number under the account name circled." />
-      <div className="form conn-form cx-fields">
-        <label className="fld cx-full">
-          Vendor number
-          <input value={vendorNumber} onChange={(e) => setVendorNumber(e.target.value)} inputMode="numeric" autoComplete="off" placeholder="89012345" />
-        </label>
-      </div>
-      <p className="fine">
-        {SELF_HOSTED
-          ? "The key is checked with Apple, then encrypted and kept on this server. It is never shown again."
-          : "The key is checked with Apple, then encrypted on our server. It is never shown again, and you can remove it at any time."}{" "}
-        Apple keys can't be made read-only. Upsideboard only reads; the one thing it asks Apple to create is the Analytics report request for each app that has none yet (Admin keys only), so Apple starts making impressions, page views and sessions reports. It never changes your apps, prices or listings.
-      </p>
-    </>,
+  const steps: SetupStep[] = [
+    {
+      title: "Open the API keys page",
+      body: (
+        <>
+          <p>In App Store Connect: Users and Access, Integrations, App Store Connect API, tab <strong>Team Keys</strong>. You need the Account Holder or an Admin to create a key.</p>
+          <a className="cx-ext" href={ASC_KEYS_URL} target="_blank" rel="noreferrer">Open App Store Connect</a>
+          <Shot src={ascKeysList} w={2000} h={793} alt="The Team Keys tab in App Store Connect, with the plus button next to Active circled." />
+        </>
+      ),
+    },
+    {
+      title: "Create a key with the Admin role",
+      body: (
+        <>
+          <p>Click the plus button, name the key Upsideboard, open Access and choose <strong>Admin</strong>. Then click Generate.</p>
+          <p className="msg">Admin is the only key role Apple lets read everything the board shows. Sales and Reports gets sales and downloads, but not in-app events, custom product pages or product page tests, so the Store calendar stays empty. App Manager gets those, but not sales or app analytics.</p>
+          <div className="shots">
+            <Shot src={ascKeyGenerate} w={1392} h={702} alt="The Generate API Key window: a Name field, and the Access field circled." />
+            <Shot src={ascKeyRole} w={404} h={452} alt="The list of roles, with Admin circled." />
+          </div>
+        </>
+      ),
+    },
+    {
+      title: "Download the key, copy two ids",
+      body: (
+        <>
+          <p>Download the key from its row. Apple lets you download the .p8 file once only: keep a copy somewhere safe. Then copy the Issuer ID shown above the list and the key's Key ID.</p>
+          <Shot src={ascKeyIds} w={2000} h={793} alt="The Team Keys tab with the Issuer ID and the Key ID column circled." />
+          <div className="form conn-form cx-fields">
+            <label className="fld cx-full">
+              <span>Key file (AuthKey_….p8)</span>
+              <input type="file" accept=".p8" onChange={(e) => onFile(e.target.files?.[0])} />
+              {fileName && <span className="msg">{fileName}</span>}
+            </label>
+            <label className="fld">
+              Issuer ID
+              <input value={issuerId} onChange={(e) => setIssuerId(e.target.value)} autoComplete="off" spellCheck={false} placeholder="69a6de70-03db-47e3-e053-5b8c7c11a4d1" />
+            </label>
+            <label className="fld">
+              Key ID
+              <input value={keyId} onChange={(e) => setKeyId(e.target.value.toUpperCase())} autoComplete="off" spellCheck={false} placeholder="2X9R4HXF34" />
+            </label>
+          </div>
+        </>
+      ),
+    },
+    {
+      title: "Copy your vendor number",
+      body: (
+        <>
+          <p>Open Payments and Financial Reports: the vendor number is at the top left, under your name.</p>
+          <a className="cx-ext" href={ASC_VENDOR_URL} target="_blank" rel="noreferrer">Open Payments and Financial Reports</a>
+          <Shot src={ascVendor} w={1920} h={244} alt="Payments and Financial Reports, with the vendor number under the account name circled." />
+          <div className="form conn-form cx-fields">
+            <label className="fld cx-full">
+              Vendor number
+              <input value={vendorNumber} onChange={(e) => setVendorNumber(e.target.value)} inputMode="numeric" autoComplete="off" placeholder="89012345" />
+            </label>
+          </div>
+          <p className="fine">
+            {SELF_HOSTED
+              ? "The key is checked with Apple, then encrypted and kept on this server. It is never shown again."
+              : "The key is checked with Apple, then encrypted on our server. It is never shown again, and you can remove it at any time."}{" "}
+            Apple keys can't be made read-only. Upsideboard only reads; the one thing it asks Apple to create is the Analytics report request for each app that has none yet (Admin keys only), so Apple starts making impressions, page views and sessions reports. It never changes your apps, prices or listings.
+          </p>
+        </>
+      ),
+    },
   ];
 
   return (
-    <form className={"cx-car" + (all ? " all" : "")} onSubmit={submit} noValidate aria-roledescription={all ? undefined : "carousel"} aria-label="Connect App Store Connect">
-      {!all && (
-        <>
-          <div className="cx-car-top">
-            <span className="msg">
-              Step <b>{step + 1}</b> of {ASC_STEPS.length} · {ASC_STEPS[step]}
-            </span>
-            <button type="button" className="cx-lnk" onClick={() => setAll(true)}>Show all steps</button>
-          </div>
-          <div className="cx-segs">
-            {ASC_STEPS.map((n, i) => (
-              <button key={n} type="button" aria-label={`Step ${i + 1}: ${n}`} aria-current={i === step ? "step" : undefined} className={i === step ? "n" : stepDone(i) ? "d" : ""} onClick={() => go(i)} />
-            ))}
-          </div>
-        </>
-      )}
-      {all && (
-        <div className="cx-car-top">
-          <span className="msg">All four steps</span>
-          <button type="button" className="cx-lnk" onClick={() => setAll(false)}>One step at a time</button>
-        </div>
-      )}
-      <div className="cx-vp" onKeyDown={onKey}>
-        <div className="cx-slides">
-          {/* The other steps stay mounted (hidden), so what was typed or chosen in them is kept. */}
-          {slides.map((s, i) => (
-            <div key={i} className="cx-slide" role="group" aria-roledescription={all ? undefined : "slide"} aria-label={`${i + 1} of ${ASC_STEPS.length}`} hidden={!all && i !== step}>
-              {all && <span className="cx-n">{i + 1}</span>}
-              {s}
-            </div>
-          ))}
-        </div>
-      </div>
-      {error && <p className="msg err" role="alert">{error}</p>}
-      <div className="cx-car-nav">
-        {!all && step > 0 && <button type="button" className="btn gh" onClick={() => go(step - 1)}>Back</button>}
-        <span className="cx-sp" />
-        {(all || step === last) && missing.length > 0 && !error && <span className="msg">Missing: {missing.map(([n]) => n).join(", ")}</span>}
-        <button type="submit" className="btn" disabled={busy || ((all || step === last) && !canSave)}>
-          {busy ? "Testing the key with Apple…" : all || step === last ? "Test and connect" : "Next"}
-        </button>
-      </div>
-    </form>
+    <StepCarousel
+      label="Connect App Store Connect"
+      steps={steps}
+      missing={missing}
+      error={error}
+      setError={setError}
+      busy={busy}
+      busyText="Testing the key with Apple…"
+      submitText="Test and connect"
+      canSubmit={canSave}
+      onSubmit={submit}
+    />
   );
 }
 
