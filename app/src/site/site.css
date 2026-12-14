@@ -277,7 +277,8 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 #top{min-height:100vh;display:flex;flex-direction:column}
 #top>main{flex:1 0 auto}
 .page a,.tool a:not(.btn):not(.tool-card){color:var(--acc2)}
-.page code{font-family:var(--mono);font-size:.92em;color:var(--code)}
+.page code{font-family:var(--mono);font-size:.92em;color:var(--ink2);overflow-wrap:anywhere}
+.page pre code{color:inherit}
 .wide-page{max-width:1000px}
 
 /* mobile menu (details: works without JS) */

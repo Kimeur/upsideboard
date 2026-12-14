@@ -95,7 +95,15 @@ export function DashboardMount({ markup, bridge, loading }: { markup: string; br
 
   return (
     <>
-      {!ready && (
+      {!ready && <MagicLoader text={loading} />}
+      <div ref={root} style={ready ? undefined : { visibility: "hidden" }} dangerouslySetInnerHTML={{ __html: markup }} />
+    </>
+  );
+}
+
+// The full-page loading screen. Also shown by signedIn() while the session is checked, so the wait reads as one.
+export function MagicLoader({ text }: { text: string }) {
+  return (
         <div className="ub-loader" role="status" aria-live="polite">
           {/* CSS as innerHTML: the prerender minifies style text, which React would report as a hydration mismatch (#418). */}
           <style dangerouslySetInnerHTML={{ __html: LOADER_CSS }} />
@@ -105,10 +113,7 @@ export function DashboardMount({ markup, bridge, loading }: { markup: string; br
             <rect className="b2" x="11" y="9" width="6" height="15" rx="2" />
             <rect className="b3" x="19" y="3" width="6" height="21" rx="2" />
           </svg>
-          <p>{loading.replace(/[.…]+$/, "")}<span aria-hidden="true" /></p>
+          <p>{text.replace(/[.…]+$/, "")}<span aria-hidden="true" /></p>
         </div>
-      )}
-      <div ref={root} style={ready ? undefined : { visibility: "hidden" }} dangerouslySetInnerHTML={{ __html: markup }} />
-    </>
   );
 }

@@ -1,3 +1,5 @@
+import type { User } from "wasp/entities";
+import { signedIn } from "../dashboard/signedIn";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   addAscConnection,
@@ -538,7 +540,9 @@ function PerKey({ list, ready, render, onAsc }: { list: PublicConnection[]; read
   );
 }
 
-export function ConnectionsPage() {
+export const ConnectionsPage = signedIn(Connections);
+
+function Connections(_: { user: User }) {
   const syncing = (data?: { connections: PublicConnection[] }) => data?.connections.some((c) => c.status === "syncing");
   // Poll while a sync runs. react-query passes the data (v4) or the query (v5): accept both.
   const conns = useQuery(getConnections, undefined, {

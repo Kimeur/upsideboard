@@ -21,7 +21,7 @@ import { syncAppStoreSales } from "./syncJob" with { type: "ref" };
 // Store connections: the keys people add (App Store Connect, with Google Play on top of it; RevenueCat
 // next) and the background sync that turns them into figures.
 export const connectorsSpec: Spec = [
-  route("ConnectionsRoute", "/connections", page(ConnectionsPage, { authRequired: true })),
+  route("ConnectionsRoute", "/connections", page(ConnectionsPage)),
   query(getConnections, { entities: ["StoreConnection", "ConnectionFacts"] }),
   query(getDownloads, { entities: ["SalesDay"] }),
   query(getDashboardFacts, { entities: ["ConnectionFacts"] }),

@@ -8,7 +8,7 @@ import {
 } from "./operations" with { type: "ref" };
 
 export const userSpec: Spec = [
-  route("AccountRoute", "/account", page(AccountPage, { authRequired: true })),
+  route("AccountRoute", "/account", page(AccountPage)),
   query(getPaginatedUsers, { entities: ["User"] }),
   action(updateIsUserAdminById, { entities: ["User"] }),
   action(setAlertEmails, { entities: ["User"] }),

@@ -5,11 +5,14 @@ import { exploreKeyword, getConnections, getDashboardAlerts, getDashboardFacts, 
 import markup from "./dashboard.html?raw";
 import { BASE, DashboardMount } from "./DashboardMount";
 import { SettingsView, UsersView } from "./SettingsViews";
+import { signedIn } from "./signedIn";
 
 // Views whose data has no backend in this app yet: hidden, and their loaders ask nothing. (None left.)
 const OFF: string[] = [];
 
-export function DashboardPage({ user }: { user: User }) {
+export const DashboardPage = signedIn(Dashboard);
+
+function Dashboard({ user }: { user: User }) {
   // The Settings and Users sections of the markup, found once it is in the page: React draws into them.
   const [hosts, setHosts] = useState<{ settings: HTMLElement | null; users: HTMLElement | null }>({ settings: null, users: null });
   useEffect(() => {
