@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router";
+import { useQuery } from "wasp/client/operations";
 import { createPortal } from "react-dom";
 import type { User } from "wasp/entities";
 import { exploreKeyword, getConnections, getDashboardAlerts, getDashboardFacts, getFxRates, getKeywordTargets, getLiveFeed, getRankings, getStorePreview, lookupKeyword } from "wasp/client/operations";
 import markup from "./dashboard.html?raw";
-import { BASE, DashboardMount } from "./DashboardMount";
+import { BASE, DashboardMount, MagicLoader } from "./DashboardMount";
 import { SettingsView, UserMenu } from "./SettingsViews";
 import { signedIn } from "./signedIn";
 
@@ -12,7 +14,26 @@ const OFF: string[] = [];
 
 export const DashboardPage = signedIn(Dashboard);
 
+// An account with no connection yet (a first sign-in) goes straight to Connections, under the same loading screen:
+// the dashboard is not drawn first. Settings stays reachable without one.
 function Dashboard({ user }: { user: User }) {
+  const conns = useQuery(getConnections, undefined, { retry: false });
+  const navigate = useNavigate();
+  // A connections request that never answers must not hold the loader: after 10 s the dashboard mounts anyway.
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), 10000);
+    return () => clearTimeout(t);
+  }, []);
+  const none = conns.data?.connections?.length === 0 && !/^#(settings|users)/.test(window.location.hash);
+  useEffect(() => {
+    if (none) navigate("/connections", { replace: true });
+  }, [none, navigate]);
+  if ((conns.isLoading && !waited) || none) return <MagicLoader text="Magic is on its way" />;
+  return <Board user={user} />;
+}
+
+function Board({ user }: { user: User }) {
   // The Settings section and the account menu spot of the markup, found once it is in the page: React draws into them.
   const [hosts, setHosts] = useState<{ settings: HTMLElement | null; menu: HTMLElement | null }>({ settings: null, menu: null });
   useEffect(() => {
