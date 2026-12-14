@@ -23,6 +23,7 @@ import { SELF_HOSTED } from "../site/edition";
 import type { PublicConnection } from "./operations";
 // App Store Connect screens for the key steps, with the account's own names and ids blurred out.
 import ascKeysList from "./guide/asc-keys-list.webp";
+import { SourceIcon } from "./SourceIcon";
 import ascKeyGenerate from "./guide/asc-key-generate.webp";
 import ascKeyRole from "./guide/asc-key-role.webp";
 import ascKeyIds from "./guide/asc-key-ids.webp";
@@ -619,6 +620,7 @@ function Connections(_: { user: User }) {
             {SOURCES.map((x) => (
               <button key={x.id} type="button" className="src" aria-pressed={cur === x.id} aria-controls="guide-panel" onClick={() => choose(x.id)}>
                 <span className={"chk" + (ready && done[x.id] ? " ok" : "")} aria-hidden="true">{ready && done[x.id] ? "✓" : ""}</span>
+                <SourceIcon id={x.id} size={30} />
                 <span className="src-t">
                   <b>{x.name}</b>
                   <small>{x.id === "asc" && ready ? ascLine : x.what}</small>

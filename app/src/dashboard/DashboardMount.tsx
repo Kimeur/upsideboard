@@ -35,17 +35,21 @@ declare global {
 // markup showed unstyled (giant icons) and then the dashboard's own skeleton, one after the other.
 const LOADER_CSS = `
 .ub-loader{position:fixed;inset:0;z-index:1000;display:grid;place-content:center;justify-items:center;gap:22px;background:#FFFFFF;color:#101114;font:600 20px/1.3 "Space Grotesk",ui-sans-serif,system-ui,sans-serif;letter-spacing:-.01em}
-.ub-loader svg{width:64px;height:64px;overflow:visible}
-.ub-loader rect{fill:#101114;transform-box:fill-box;transform-origin:50% 100%;animation:ub-bar 1.4s cubic-bezier(.45,0,.2,1) infinite}
+.ub-loader .ub-lg{display:flex;align-items:center;gap:12px;font:600 34px/1 "Space Grotesk",ui-sans-serif,system-ui,sans-serif;letter-spacing:-.04em}
+.ub-loader .ub-lg b{font-weight:600;color:#E0552F}
+.ub-loader svg{width:40px;height:40px;overflow:visible;stroke:none}
+.ub-loader rect{fill:#101114;stroke:none;transform-box:fill-box;transform-origin:50% 100%;animation:ub-bar 1.4s cubic-bezier(.45,0,.2,1) infinite}
 .ub-loader .b2{animation-delay:.14s}
 .ub-loader .b3{fill:#F0735A;animation-delay:.28s}
 @keyframes ub-bar{0%,100%{transform:scaleY(1)}45%{transform:scaleY(.28)}}
-.ub-loader p{margin:0}
+.ub-loader p{margin:0;font-size:16px;font-weight:500;color:#5B5F66}
 .ub-loader p span{display:inline-block;width:1.2em;text-align:left}
 .ub-loader p span::after{content:"";animation:ub-dots 1.4s steps(4,end) infinite}
 @keyframes ub-dots{0%{content:""}25%{content:"."}50%{content:".."}75%,100%{content:"..."}}
 :root[data-theme="dark"] .ub-loader{background:#0E0F12;color:#F3F4F6}
 :root[data-theme="dark"] .ub-loader rect:not(.b3){fill:#F3F4F6}
+:root[data-theme="dark"] .ub-loader p{color:#A1A5AD}
+:root[data-theme="dark"] .ub-loader .ub-lg b{color:#F07A55}
 @media (prefers-reduced-motion:reduce){.ub-loader rect,.ub-loader p span::after{animation:none}.ub-loader p span::after{content:"..."}}
 `;
 // Past this, the dashboard shows whatever it has (its own error panel retries on its own).
@@ -107,12 +111,15 @@ export function MagicLoader({ text }: { text: string }) {
         <div className="ub-loader" role="status" aria-live="polite">
           {/* CSS as innerHTML: the prerender minifies style text, which React would report as a hydration mismatch (#418). */}
           <style dangerouslySetInnerHTML={{ __html: LOADER_CSS }} />
-          {/* The logo's three bars, falling and rising one after the other. */}
-          <svg viewBox="0 0 28 28" aria-hidden="true">
-            <rect className="b1" x="3" y="13" width="6" height="11" rx="2" />
-            <rect className="b2" x="11" y="9" width="6" height="15" rx="2" />
-            <rect className="b3" x="19" y="3" width="6" height="21" rx="2" />
-          </svg>
+          {/* The logo: its three bars falling and rising one after the other, then the name. */}
+          <div className="ub-lg" aria-hidden="true">
+            <svg viewBox="0 0 28 28">
+              <rect className="b1" x="3" y="13" width="6" height="11" rx="2" />
+              <rect className="b2" x="11" y="9" width="6" height="15" rx="2" />
+              <rect className="b3" x="19" y="3" width="6" height="21" rx="2" />
+            </svg>
+            <span><b>upside</b>board</span>
+          </div>
           <p>{text.replace(/[.…]+$/, "")}<span aria-hidden="true" /></p>
         </div>
   );

@@ -5,6 +5,7 @@ import {
   deleteMcpKey,
   getMcpKey,
   getConnections,
+  getLiveHook,
   getPaginatedUsers,
   setAlertEmails,
   updateIsUserAdminById,
@@ -14,6 +15,7 @@ import type { User } from "wasp/entities";
 import { useDebounce } from "../client/hooks/useDebounce";
 import { SITE_URL } from "../site/config";
 import { SELF_HOSTED } from "../site/edition";
+import { SourceIcon, type SourceId } from "../connectors/SourceIcon";
 
 // The dashboard's Settings and Users views. DashboardPage renders them into their <section>s of the dashboard markup
 // (a React portal), so they sit under the same sidebar and use the dashboard's own styles (public/dashboard-ui/app.css).
@@ -58,12 +60,14 @@ const TABS = [
   { id: "notifications", label: "Notifications", d: "M5 14V9a5 5 0 0 1 10 0v5l1.5 1.5h-13zM8.5 17.5h3" },
   { id: "connections", label: "Connections", d: "M8.2 11.8 11.8 8.2M7 9.4 5.3 11.1a2.6 2.6 0 0 0 3.6 3.6l1.7-1.7M13 10.6l1.7-1.7a2.6 2.6 0 0 0-3.6-3.6L9.4 7" },
   { id: "data", label: "Data freshness", d: "M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM10 6.5V10l2.5 1.5" },
+  { id: "users", label: "Users", d: "M7.5 9.5a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6ZM2.5 16.5c.4-2.6 2.4-4.2 5-4.2s4.6 1.6 5 4.2M13 4.2a2.8 2.8 0 0 1 0 5.2M14.6 12.6c1.6.5 2.6 1.8 2.9 3.9" },
   { id: "ai", label: "AI assistants", d: "M10 2.8l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6zM15.5 13.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" },
   { id: "danger", label: "Delete account", d: "M4.5 6h11M8 6V4.5h4V6M6 6l.7 10h6.6L14 6" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 const TAB_EVENT = "ub:settings-tab";
-let lastTab: Tab = "profile";
+// Old #users links open the Users tab.
+let lastTab: Tab = typeof window !== "undefined" && window.location.hash.startsWith("#users") ? "users" : "profile";
 export const openSettingsTab = (tab: Tab) => { lastTab = tab; window.dispatchEvent(new CustomEvent(TAB_EVENT, { detail: tab })); };
 
 // The account menu at the foot of the sidebar: avatar and name, opening upward on Settings, Connections, the plan and
@@ -96,7 +100,7 @@ export function UserMenu({ user }: { user: User }) {
             <a role="menuitem" href="#settings" onClick={() => { go(); openSettingsTab("profile"); }}><Icon d="M10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2ZM16.2 11.3l1.3 1-1.6 2.8-1.6-.6a6 6 0 0 1-1.6.9l-.2 1.7H9.3l-.3-1.7a6 6 0 0 1-1.6-.9l-1.6.6-1.6-2.8 1.3-1a6 6 0 0 1 0-1.8l-1.3-1L5.8 5.7l1.6.6a6 6 0 0 1 1.6-.9l.3-1.7h3.2l.3 1.7a6 6 0 0 1 1.6.9l1.6-.6 1.6 2.8-1.3 1a6 6 0 0 1 0 1.8Z" />Settings</a>
             <a role="menuitem" href="/connections"><Icon d="M8.2 11.8 11.8 8.2M7 9.4 5.3 11.1a2.6 2.6 0 0 0 3.6 3.6l1.7-1.7M13 10.6l1.7-1.7a2.6 2.6 0 0 0-3.6-3.6L9.4 7" />Connections</a>
             <a role="menuitem" href="#settings" onClick={() => { go(); openSettingsTab("notifications"); }}><Icon d="M5 14V9a5 5 0 0 1 10 0v5l1.5 1.5h-13zM8.5 17.5h3" />Notifications</a>
-            {user.isAdmin && <a role="menuitem" href="#users" onClick={go}><Icon d="M7.5 9.5a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6ZM2.5 16.5c.4-2.6 2.4-4.2 5-4.2s4.6 1.6 5 4.2M13 4.2a2.8 2.8 0 0 1 0 5.2M14.6 12.6c1.6.5 2.6 1.8 2.9 3.9" />Users</a>}
+            {user.isAdmin && <a role="menuitem" href="#settings" onClick={() => { go(); openSettingsTab("users"); }}><Icon d="M7.5 9.5a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6ZM2.5 16.5c.4-2.6 2.4-4.2 5-4.2s4.6 1.6 5 4.2M13 4.2a2.8 2.8 0 0 1 0 5.2M14.6 12.6c1.6.5 2.6 1.8 2.9 3.9" />Users</a>}
             <button role="menuitem" type="button" onClick={tour}><Icon d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM8 7.8a2.1 2.1 0 1 1 2.6 2c-.4.2-.6.6-.6 1V11.5M10 14h.01" />Take the tour</button>
           </div>
           <div className="um-group um-plan"><span className="um-k">Plan</span><span>{PLAN}</span></div>
@@ -129,7 +133,8 @@ function Freshness() {
 }
 
 export function SettingsView({ user }: { user: User }) {
-  const [tab, setTab] = useState<Tab>(lastTab);
+  const [picked, setTab] = useState<Tab>(lastTab);
+  const tab: Tab = picked === "users" && !user.isAdmin ? "profile" : picked;
   useEffect(() => {
     const on = (e: Event) => setTab((e as CustomEvent<Tab>).detail);
     window.addEventListener(TAB_EVENT, on);
@@ -144,7 +149,7 @@ export function SettingsView({ user }: { user: User }) {
       </header>
       <div className="sx-grid">
         <nav className="sx-nav" aria-label="Settings">
-          {TABS.map((t) => (
+          {TABS.filter((t) => t.id !== "users" || user.isAdmin).map((t) => (
             <button key={t.id} type="button" className={t.id === "danger" ? "sx-tab danger" : "sx-tab"} aria-current={tab === t.id ? "page" : undefined} onClick={() => pick(t.id)}>
               <Icon d={t.d} />{t.label}
             </button>
@@ -180,6 +185,7 @@ export function SettingsView({ user }: { user: User }) {
               <Freshness />
             </Section>
           </div>
+          {user.isAdmin && <div hidden={tab !== "users"}><UsersView user={user} /></div>}
           <div hidden={tab !== "ai"}><McpKey /></div>
           <div hidden={tab !== "danger"}>
             <Section id="st-del" title="Delete the account" hint="Your account, your store keys and every figure collected for you." danger>
@@ -207,7 +213,7 @@ function Field({ label, value, wide }: { label: string; value: string; wide?: bo
   );
 }
 
-// The store keys, as on the Connections page, read-only here: each with its state and last sync.
+// The four sources, as on the Connections page (same "connected" rule), read-only here: each with its state.
 const STATE: Record<string, [string, string]> = {
   ok: ["Synced", "ok"],
   syncing: ["Syncing", "wait"],
@@ -216,34 +222,57 @@ const STATE: Record<string, [string, string]> = {
 };
 function Connections() {
   const { data, isLoading, isError } = useQuery(getConnections);
+  const hook = useQuery(getLiveHook, undefined, { retry: false });
   const list = data?.connections ?? [];
+  const asc = list[0];
+  const synced = list.find((c) => c.lastSyncAt)?.lastSyncAt;
+  const rows: { id: SourceId; name: string; on: boolean; pill: [string, string]; line: string }[] = [
+    {
+      id: "asc",
+      name: "App Store Connect",
+      on: list.some((c) => c.status === "ok" || !!c.lastSyncAt),
+      pill: asc ? STATE[asc.status] ?? [asc.status, "wait"] : ["Not connected", "off"],
+      line: asc ? `${list.length > 1 ? `${list.length} keys` : asc.label || "1 key"}${synced ? `, last synced ${when(synced)}` : ""}` : "Downloads, revenue and page views.",
+    },
+    {
+      id: "rc",
+      name: "RevenueCat",
+      on: !!hook.data?.lastEventAt,
+      pill: hook.data?.lastEventAt ? ["Receiving", "ok"] : hook.data ? ["Waiting for events", "wait"] : ["Not connected", "off"],
+      line: hook.data?.lastEventAt ? `Last purchase event ${when(hook.data.lastEventAt)}` : "Live purchases and trials, by webhook.",
+    },
+    {
+      id: "ads",
+      name: "Apple Ads",
+      on: list.some((c) => !!c.adsAccount),
+      pill: list.some((c) => !!c.adsAccount) ? ["Connected", "ok"] : ["Not connected", "off"],
+      line: "Search popularity for your keywords.",
+    },
+    {
+      id: "play",
+      name: "Google Play",
+      on: list.some((c) => !!c.playBucket),
+      pill: list.some((c) => !!c.playBucket) ? ["Connected", "ok"] : ["Not connected", "off"],
+      line: "Android downloads, revenue and countries.",
+    },
+  ];
+  const count = rows.filter((r) => r.on).length;
   return (
-    <Section id="st-conn" title="Connections" hint="The store keys Upsideboard reads your figures with.">
-      {isLoading ? <p className="hint">Loading…</p> : isError ? (
+    <Section id="st-conn" title="Connections" hint={isLoading ? "Loading…" : `${count} of ${rows.length} sources connected.`}>
+      {isError ? (
         <p className="st-line">Could not load your connections. Open the Connections page to see them.</p>
-      ) : list.length === 0 ? (
-        <p className="st-line">No store connected yet.</p>
       ) : (
         <ul className="sx-list">
-          {list.map((c) => {
-            const [txt, cls] = STATE[c.status] ?? [c.status, "wait"];
-            return (
-              <li key={c.id}>
-                <span className="sx-src" aria-hidden="true">A</span>
-                <span className="sx-li-t">
-                  <strong>{c.label || "App Store Connect"}</strong>
-                  <span>
-                    App Store Connect{c.playBucket ? " · Google Play" : ""}{c.adsAccount ? " · Apple Ads" : ""}
-                    {c.lastSyncAt ? `, last synced ${when(c.lastSyncAt)}` : ""}
-                  </span>
-                </span>
-                <span className={`sx-pill ${cls}`}>{txt}</span>
-              </li>
-            );
-          })}
+          {rows.map((r) => (
+            <li key={r.id}>
+              <SourceIcon id={r.id} size={34} />
+              <span className="sx-li-t"><strong>{r.name}</strong><span>{r.line}</span></span>
+              {!isLoading && <span className={`sx-pill ${r.pill[1]}`}>{r.pill[0]}</span>}
+            </li>
+          ))}
         </ul>
       )}
-      <div className="sx-foot"><a className="btn" href="/connections">{list.length ? "Manage connections" : "Connect a store"}</a></div>
+      <div className="sx-foot"><a className="btn" href="/connections">{count ? "Manage connections" : "Connect a store"}</a></div>
     </Section>
   );
 }
@@ -361,15 +390,11 @@ export function UsersView({ user }: { user: User }) {
   );
   if (!user.isAdmin) {
     return (
-      <article className="panel"><p className="empty">This view is for admins.</p></article>
+      <Section id="st-users" title="Users"><p className="st-line">This view is for admins.</p></Section>
     );
   }
   return (
-    <article className="panel" aria-labelledby="h-st-users">
-      <header className="panel-h">
-        <h2 id="h-st-users">Accounts</h2>
-        <p className="hint">Accounts created with Upsideboard log-in. Waitlist entries are in Supabase, Table editor, waitlist.</p>
-      </header>
+    <Section id="st-users" title="Users" hint="Accounts created with Upsideboard log-in. Waitlist entries are in Supabase, Table editor, waitlist.">
       <input
         type="search"
         className="tbl-search st-search"
@@ -416,6 +441,6 @@ export function UsersView({ user }: { user: User }) {
           <button type="button" className="btn" disabled={page + 1 >= data.totalPages} onClick={() => setPage(page + 1)}>Next</button>
         </div>
       )}
-    </article>
+    </Section>
   );
 }
