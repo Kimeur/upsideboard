@@ -2622,14 +2622,16 @@
     const shotH = Math.round(Math.max(narrow ? 240 : 320, Math.min(narrow ? 360 : 560, fit || 420)));
     const block = (title, text, max, sub) => (text ? el('section', { class: 'sp-sec' }, el('h3', { class: 'ap-h3' }, title, sub ? el('span', { class: 'sp-sub', text: sub }) : null), longText(text, max)) : null);
     return el('div', { class: 'sp-card' },
-      el('div', { class: 'sp-head' },
+      // The whole head follows the language's direction, so in Arabic, Hebrew or Urdu the icon and name sit on the right
+      // and the figures on the left; the figures keep their English labels, so they stay left to right inside.
+      el('div', { class: 'sp-head', dir: rtl ? 'rtl' : 'ltr' },
         el('div', { class: 'sp-top', lang: locale, dir: rtl ? 'rtl' : 'ltr' },
           icon,
           el('div', { class: 'sp-id' },
             el('p', { class: 'sp-name', text: x.name || a.storeName || a.name }),
             x.subtitle ? el('p', { class: 'sp-subtitle', text: x.subtitle }) : null,
             el('p', { class: 'sp-seller', text: [x.seller, x.genre].filter(Boolean).join(' · ') }))),
-        el('dl', { class: 'sp-meta' },
+        el('dl', { class: 'sp-meta', dir: 'ltr' },
           stars ? el('div', {}, el('dt', { text: 'Rating' }), el('dd', { text: stars })) : null,
           price ? el('div', {}, el('dt', { text: 'Price' }), el('dd', { text: price })) : null,
           x.age ? el('div', {}, el('dt', { text: 'Age rating' }), el('dd', { text: x.age })) : null)),
