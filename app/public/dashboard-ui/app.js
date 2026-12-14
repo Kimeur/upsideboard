@@ -87,6 +87,9 @@
   }
 
   // ---------- data ----------
+  // Loads in flight, by name (live, alerts, ranks, targets, world, store:<app>): one request at a time for each, and
+  // the gate below (pending) waits on them before a view is drawn.
+  const INF = {};
   let F = null;
   const T = {};
   function unpack(t) {
@@ -194,10 +197,11 @@
   function spark(values, { w = 140, h = 28 } = {}) {
     const svg = d3.create('svg').attr('viewBox', `0 0 ${w} ${h}`).attr('preserveAspectRatio', 'none').attr('aria-hidden', 'true').attr('class', 'spark');
     const max = d3.max(values) || 1;
-    const x = d3.scaleLinear([0, values.length - 1], [1, w - 1]);
-    const y = d3.scaleLinear([0, max], [h - 2, 2]);
-    svg.append('path').attr('d', d3.area().x((_, j) => x(j)).y0(h).y1((v) => y(v))(values)).style('fill', 'color-mix(in oklab, var(--color-series) 12%, transparent)');
-    svg.append('path').attr('d', d3.line().x((_, j) => x(j)).y((v) => y(v))(values)).style('fill', 'none').style('stroke', 'var(--color-series)').style('stroke-width', 1.5).attr('vector-effect', 'non-scaling-stroke');
+    const x = d3.scaleLinear([0, Math.max(1, values.length - 1)], [1, w - 1]);
+    const y = d3.scaleLinear([0, max], [h - 2, 3]);
+    const fill = gradient(svg, 0.22);
+    svg.append('path').attr('d', d3.area().curve(d3.curveMonotoneX).x((_, j) => x(j)).y0(h).y1((v) => y(v))(values)).attr('fill', `url(#${fill})`);
+    svg.append('path').attr('d', d3.line().curve(d3.curveMonotoneX).x((_, j) => x(j)).y((v) => y(v))(values)).attr('class', 'c-line').style('stroke-width', 1.5).attr('vector-effect', 'non-scaling-stroke');
     return svg.node();
   }
   const fmt = { int: (v) => nf.format(Math.round(v)), eur: (v) => eur.format(v), pct: (v) => pct(v), dur: (s) => (s >= 60 ? `${nf1.format(s / 60)} min` : `${Math.round(s)} s`), dec: (v) => nf1.format(v) };
@@ -366,52 +370,148 @@
     if (more > 0) host.append(el('li', {}, el('span', { text: more === 1 ? 'and 1 older change in this period' : `and ${more} older changes in this period` })));
   }
 
+  // ---------- chart parts every chart shares ----------
+  // The charts draw in the coral of the brand (--chart, #F0735A), on light horizontal gridlines with the values on the
+  // left and the days below, no axis lines. Hovering (or touching) shows a crosshair and a small card with the figures.
+  let chartSeq = 0;
+  // A vertical coral gradient for areas, with an id of its own (two charts never share one: the first would win).
+  function gradient(svg, top = 0.26) {
+    const id = `cg-${++chartSeq}`;
+    const g = svg.append('defs').append('linearGradient').attr('id', id).attr('x1', 0).attr('x2', 0).attr('y1', 0).attr('y2', 1);
+    g.append('stop').attr('offset', '0%').style('stop-color', 'var(--chart)').style('stop-opacity', top);
+    g.append('stop').attr('offset', '100%').style('stop-color', 'var(--chart)').style('stop-opacity', 0);
+    return id;
+  }
+  const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+  const eurCompact = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 });
+  const axisNum = (money) => (v) => (money ? (Math.abs(v) >= 1e4 ? eurCompact.format(v) : eur0.format(v)) : Math.abs(v) >= 1e4 ? compact.format(v) : nf.format(v));
+  // Left margin that fits the widest value label.
+  const leftFor = (labels) => Math.max(28, 12 + 6.6 * Math.max(0, ...labels.map((t) => String(t).length)));
+  // Horizontal gridlines with their values; the zero line a little stronger.
+  function yGrid(svg, y, ticks, x0, x1, f) {
+    const g = svg.append('g').attr('class', 'c-grid');
+    for (const v of ticks) {
+      g.append('line').attr('x1', x0).attr('x2', x1).attr('y1', y(v)).attr('y2', y(v)).attr('class', v === 0 ? 'zero' : null);
+      g.append('text').attr('x', x0 - 8).attr('y', y(v)).attr('dy', '0.32em').attr('text-anchor', 'end').text(f(v));
+    }
+  }
+  // Day labels under the chart, every `step` days, the first and last kept clear of the edges.
+  function xDays(svg, xs, labels, yPos) {
+    const g = svg.append('g').attr('class', 'c-x');
+    xs.forEach((x, j) => g.append('text').attr('x', x).attr('y', yPos).attr('text-anchor', 'middle').text(labels[j]));
+  }
+  function dayTicks(n, W) {
+    const tickN = Math.max(2, Math.min(n, Math.floor(W / 96)));
+    const step = Math.max(1, Math.round((n - 1) / (tickN - 1)));
+    const t = d3.range(0, n, step);
+    // The last day gets its label when it is not too close to the one before.
+    if (n > 1 && t[t.length - 1] !== n - 1 && n - 1 - t[t.length - 1] >= step * 0.6) t.push(n - 1);
+    return t;
+  }
+  // The card under the pointer: a title, then a row per figure (swatch, label, value, change), then notes.
+  let tipTimer = 0;
+  function tipShow(ev, title, rows = [], notes = []) {
+    clearTimeout(tipTimer);
+    tip.classList.add('tip-card');
+    tip.replaceChildren(
+      el('p', { class: 'tip-t', text: title }),
+      rows.length ? el('dl', { class: 'tip-rows' }, rows.map((r) => el('div', {}, el('dt', {}, el('i', { class: `tip-sw ${r.sw || ''}`, 'aria-hidden': 'true' }), r.label), el('dd', {}, r.value, r.delta || null)))) : null,
+      ...notes.map((n) => el('p', { class: 'tip-n', text: n })));
+    tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    const left = ev.clientX + 16 + w > innerWidth - 8 ? ev.clientX - 16 - w : ev.clientX + 16;
+    tip.style.left = `${Math.max(8, left)}px`;
+    tip.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, ev.clientY - h - 12))}px`;
+    // A finger has no "leave": the card goes after a moment.
+    if (ev.pointerType === 'touch') tipTimer = setTimeout(tipHide, 2600);
+  }
+  function tipHide() { clearTimeout(tipTimer); tip.hidden = true; tip.classList.remove('tip-card'); }
+  addEventListener('scroll', () => { if (!tip.hidden) tipHide(); }, { passive: true, capture: true });
+  // A bar with rounded top corners (radius r), from y down to the baseline y + h.
+  function barPath(x, y, w, h, r = 3) {
+    if (!(h > 0) || !(w > 0)) return '';
+    r = Math.min(r, w / 2, h);
+    return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+  }
+  const changeTag = (cur, prev) => { if (!prev) return null; const ch = cur / prev - 1; return el('span', { class: `tip-d ${Math.abs(ch) < 0.005 ? 'flat' : ch > 0 ? 'up' : 'down'}`, text: `${ch >= 0 ? '+' : '−'}${nf1.format(Math.abs(ch * 100))}%` }); };
+  // The line draws itself in once per chart box; later redraws (another period, a resize) show it at once.
+  const animate = (host) => { const first = !host.dataset.drawn; host.dataset.drawn = '1'; return first && !reduceMotion; };
+
   function lineChart(host, cur, prev, { money = false, label = '', markers = [] } = {}) {
     host.replaceChildren();
-    const W = host.clientWidth || 800, H = host.classList.contains('small') ? 200 : 260, m = { t: 12, r: 12, b: 26, l: money ? 52 : 40 };
+    const W = host.clientWidth || 800, H = host.classList.contains('small') ? 200 : 260;
     const max = Math.max(1, d3.max(cur, (d) => d.v) || 0, d3.max(prev || [], (d) => d.v) || 0);
-    const x = d3.scaleLinear([0, cur.length - 1], [m.l, W - m.r]);
-    const y = d3.scaleLinear([0, max], [H - m.b, m.t]).nice();
-    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `${label} per day, period and previous period`);
-    const yTicks = y.ticks(4).filter((v) => Number.isInteger(v));
-    svg.append('g').attr('class', 'grid').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues(yTicks).tickSize(-(W - m.l - m.r)).tickFormat((v) => (money ? eur0.format(v) : nf.format(v)))).call((g) => g.select('.domain').remove()).call((g) => g.selectAll('line').style('stroke', 'var(--color-grid)'));
-    const tickN = Math.max(2, Math.min(cur.length, Math.floor(W / 90)));
-    const step = Math.max(1, Math.round((cur.length - 1) / (tickN - 1)));
-    const ticks = d3.range(0, cur.length, step);
-    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(ticks).tickFormat((j) => dayFmt(cur[j].date)).tickSizeOuter(0)).call((g) => g.selectAll('line,path').style('stroke', 'var(--color-rule-2)'));
-    const line = d3.line().x((_, j) => x(j)).y((d) => y(d.v));
-    if (prev) svg.append('path').attr('d', line(prev)).style('fill', 'none').style('stroke', 'var(--color-series-2)').style('stroke-width', 1.5).style('stroke-dasharray', '4 3');
-    svg.append('path').attr('d', d3.area().x((_, j) => x(j)).y0(H - m.b).y1((d) => y(d.v))(cur)).style('fill', 'color-mix(in oklab, var(--color-series) 10%, transparent)');
-    svg.append('path').attr('d', line(cur)).style('fill', 'none').style('stroke', 'var(--color-series)').style('stroke-width', 2);
-    const last = cur.length - 1;
-    svg.append('circle').attr('cx', x(last)).attr('cy', y(cur[last].v)).attr('r', 3.5).style('fill', 'var(--color-series)');
+    const y = d3.scaleLinear([0, max], [H - 30, 14]).nice(4);
+    const yTicks = y.ticks(4).filter((v) => money || Number.isInteger(v));
+    const f = axisNum(money);
+    const m = { t: 14, r: 14, b: 30, l: leftFor(yTicks.map(f)) };
+    const x = d3.scaleLinear([0, Math.max(1, cur.length - 1)], [m.l, W - m.r]);
+    const svg = d3.select(host).append('svg').attr('class', 'c-svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `${label} per day, period and previous period`);
+    yGrid(svg, y, yTicks, m.l, W - m.r, f);
+    const ticks = dayTicks(cur.length, W - m.l);
+    xDays(svg, ticks.map((j) => x(j)), ticks.map((j) => dayFmt(cur[j].date)), H - 8);
     const dayIndex = new Map(cur.map((d, j) => [d.date, j]));
     drawMarkers(svg, markers, (d) => (dayIndex.has(d) ? x(dayIndex.get(d)) : null), m.t, H - m.b);
-    const focus = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--color-rule-2)').style('opacity', 0);
-    const f = money ? eur.format : nf.format;
-    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).style('fill', 'transparent')
-      .on('pointermove', (ev) => {
+    const line = d3.line().curve(d3.curveMonotoneX).x((_, j) => x(j)).y((d) => y(d.v));
+    if (prev) svg.append('path').attr('d', line(prev)).attr('class', 'c-prev');
+    const fill = gradient(svg);
+    const area = svg.append('path').attr('d', d3.area().curve(d3.curveMonotoneX).x((_, j) => x(j)).y0(y(0)).y1((d) => y(d.v))(cur)).attr('fill', `url(#${fill})`);
+    const path = svg.append('path').attr('d', line(cur)).attr('class', 'c-line');
+    const last = cur.length - 1;
+    svg.append('circle').attr('cx', x(last)).attr('cy', y(cur[last].v)).attr('r', 7).attr('class', 'c-halo');
+    svg.append('circle').attr('cx', x(last)).attr('cy', y(cur[last].v)).attr('r', 3.5).attr('class', 'c-dot');
+    if (animate(host)) {
+      const len = path.node().getTotalLength?.() || 0;
+      if (len) path.style('stroke-dasharray', `${len} ${len}`).style('stroke-dashoffset', len).transition().duration(700).ease(d3.easeCubicOut).style('stroke-dashoffset', 0).on('end', () => path.style('stroke-dasharray', null));
+      area.style('opacity', 0).transition().delay(200).duration(600).style('opacity', 1);
+    }
+    // Crosshair: a line down the day under the pointer, a dot on each curve, and the card.
+    const hair = svg.append('g').attr('class', 'c-hair').style('display', 'none');
+    const vline = hair.append('line').attr('y1', m.t).attr('y2', y(0));
+    const pdot = prev ? hair.append('circle').attr('r', 3.5).attr('class', 'c-pdot') : null;
+    const cdot = hair.append('circle').attr('r', 4.5).attr('class', 'c-dot c-dot-ring');
+    const fv = money ? eur.format : nf.format;
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('class', 'c-hit')
+      .on('pointermove pointerdown', (ev) => {
         const [px] = d3.pointer(ev); const j = Math.max(0, Math.min(last, Math.round(x.invert(px))));
-        focus.attr('x1', x(j)).attr('x2', x(j)).style('opacity', 1);
-        tip.hidden = false;
-        tip.textContent = `${longDay(cur[j].date)}: ${f(cur[j].v)}${prev ? `   (previous: ${f(prev[j].v)})` : ''}${markerTip(markers, cur[j].date, !state.app)}`;
-        tip.style.left = `${Math.min(ev.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`; tip.style.top = `${ev.clientY - 36}px`;
+        hair.style('display', null);
+        vline.attr('x1', x(j)).attr('x2', x(j));
+        cdot.attr('cx', x(j)).attr('cy', y(cur[j].v));
+        if (pdot && prev[j]) pdot.attr('cx', x(j)).attr('cy', y(prev[j].v));
+        const notes = markerTip(markers, cur[j].date, !state.app).split('\n').filter(Boolean);
+        tipShow(ev, longDay(cur[j].date), [
+          { sw: 'cur', label: label || 'Period', value: fv(cur[j].v), delta: prev?.[j] ? changeTag(cur[j].v, prev[j].v) : null },
+          ...(prev?.[j] ? [{ sw: 'prev', label: `Previous, ${dayFmt(prev[j].date)}`, value: fv(prev[j].v) }] : []),
+        ], notes);
       })
-      .on('pointerleave', () => { tip.hidden = true; focus.style('opacity', 0); });
+      .on('pointerleave', () => { hair.style('display', 'none'); tipHide(); });
   }
+  // Two series as bars side by side, per day (installs and deletions).
   function dualBars(host, a, b, la, lb) {
     host.replaceChildren();
-    const W = host.clientWidth || 600, H = 200, m = { t: 10, r: 10, b: 26, l: 36 };
+    const W = host.clientWidth || 600, H = 200;
     const max = Math.max(1, d3.max(a, (d) => d.v) || 0, d3.max(b, (d) => d.v) || 0);
-    const x = d3.scaleBand(a.map((d) => d.date), [m.l, W - m.r]).padding(0.25);
-    const y = d3.scaleLinear([0, max], [H - m.b, m.t]).nice();
-    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `${la} and ${lb} per day`);
-    svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues(y.ticks(4).filter((v) => Number.isInteger(v))).tickSize(-(W - m.l - m.r)).tickFormat(nf.format)).call((g) => g.select('.domain').remove()).call((g) => g.selectAll('line').style('stroke', 'var(--color-grid)'));
-    const bw = x.bandwidth() / 2;
-    svg.append('g').selectAll('rect').data(a).join('rect').attr('x', (d) => x(d.date)).attr('width', bw).attr('y', (d) => y(d.v)).attr('height', (d) => H - m.b - y(d.v)).style('fill', 'var(--color-series)');
-    svg.append('g').selectAll('rect').data(b).join('rect').attr('x', (d) => x(d.date) + bw).attr('width', bw).attr('y', (d) => y(d.v)).attr('height', (d) => H - m.b - y(d.v)).style('fill', 'var(--color-series-2)');
-    const tickEvery = Math.max(1, Math.ceil(a.length / Math.floor(W / 90)));
-    svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(a.map((d) => d.date).filter((_, j) => j % tickEvery === 0)).tickFormat(dayFmt).tickSizeOuter(0)).call((g) => g.selectAll('line,path').style('stroke', 'var(--color-rule-2)'));
+    const y = d3.scaleLinear([0, max], [H - 30, 12]).nice(4);
+    const yTicks = y.ticks(4).filter((v) => Number.isInteger(v));
+    const f = axisNum(false);
+    const m = { t: 12, r: 10, b: 30, l: leftFor(yTicks.map(f)) };
+    const x = d3.scaleBand(a.map((d) => d.date), [m.l, W - m.r]).paddingInner(0.28).paddingOuter(0.1);
+    const svg = d3.select(host).append('svg').attr('class', 'c-svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `${la} and ${lb} per day`);
+    yGrid(svg, y, yTicks, m.l, W - m.r, f);
+    const bw = x.bandwidth() / 2, r = Math.min(3, bw / 2);
+    const band = svg.append('rect').attr('class', 'c-band').attr('y', m.t).attr('height', y(0) - m.t).attr('width', x.step()).style('display', 'none');
+    svg.append('g').selectAll('path').data(a).join('path').attr('class', 'c-bar').attr('d', (d) => barPath(x(d.date), y(d.v), bw - 0.5, y(0) - y(d.v), r));
+    svg.append('g').selectAll('path').data(b).join('path').attr('class', 'c-bar2').attr('d', (d) => barPath(x(d.date) + bw + 0.5, y(d.v), bw - 0.5, y(0) - y(d.v), r));
+    const ticks = dayTicks(a.length, W - m.l);
+    xDays(svg, ticks.map((j) => x(a[j].date) + x.bandwidth() / 2), ticks.map((j) => dayFmt(a[j].date)), H - 8);
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('class', 'c-hit')
+      .on('pointermove pointerdown', (ev) => {
+        const [px] = d3.pointer(ev);
+        const j = Math.max(0, Math.min(a.length - 1, Math.floor((px - m.l - x.step() * x.paddingOuter()) / x.step())));
+        band.style('display', null).attr('x', x(a[j].date) - (x.step() - x.bandwidth()) / 2);
+        tipShow(ev, longDay(a[j].date), [{ sw: 'cur', label: la, value: nf.format(a[j].v) }, { sw: 'bar2', label: lb, value: nf.format(b[j]?.v || 0) }]);
+      })
+      .on('pointerleave', () => { band.style('display', 'none'); tipHide(); });
   }
 
   // ---------- opportunities (period aware) ----------
@@ -889,7 +989,8 @@
   const CCN = Object.fromEntries('533:AW,4:AF,24:AO,660:AI,248:AX,8:AL,20:AD,784:AE,32:AR,51:AM,16:AS,10:AQ,260:TF,28:AG,36:AU,40:AT,31:AZ,108:BI,56:BE,204:BJ,854:BF,50:BD,100:BG,48:BH,44:BS,70:BA,652:BL,654:SH,112:BY,84:BZ,60:BM,68:BO,535:BQ,76:BR,52:BB,96:BN,64:BT,74:BV,72:BW,140:CF,124:CA,166:CC,756:CH,152:CL,156:CN,384:CI,120:CM,180:CD,178:CG,184:CK,170:CO,174:KM,132:CV,188:CR,192:CU,531:CW,162:CX,136:KY,196:CY,203:CZ,276:DE,262:DJ,212:DM,208:DK,214:DO,12:DZ,218:EC,818:EG,232:ER,732:EH,724:ES,233:EE,231:ET,246:FI,242:FJ,238:FK,250:FR,234:FO,583:FM,266:GA,826:GB,268:GE,831:GG,288:GH,292:GI,324:GN,312:GP,270:GM,624:GW,226:GQ,300:GR,308:GD,304:GL,320:GT,254:GF,316:GU,328:GY,344:HK,334:HM,340:HN,191:HR,332:HT,348:HU,360:ID,833:IM,356:IN,86:IO,372:IE,364:IR,368:IQ,352:IS,376:IL,380:IT,388:JM,832:JE,400:JO,392:JP,398:KZ,404:KE,417:KG,116:KH,296:KI,659:KN,410:KR,414:KW,418:LA,422:LB,430:LR,434:LY,662:LC,438:LI,144:LK,426:LS,440:LT,442:LU,428:LV,446:MO,663:MF,504:MA,492:MC,498:MD,450:MG,462:MV,484:MX,584:MH,807:MK,466:ML,470:MT,104:MM,499:ME,496:MN,580:MP,508:MZ,478:MR,500:MS,474:MQ,480:MU,454:MW,458:MY,175:YT,516:NA,540:NC,562:NE,574:NF,566:NG,558:NI,570:NU,528:NL,578:NO,524:NP,520:NR,554:NZ,512:OM,586:PK,591:PA,612:PN,604:PE,608:PH,585:PW,598:PG,616:PL,630:PR,408:KP,620:PT,600:PY,275:PS,258:PF,634:QA,638:RE,642:RO,643:RU,646:RW,682:SA,729:SD,686:SN,702:SG,239:GS,744:SJ,90:SB,694:SL,222:SV,674:SM,706:SO,666:PM,688:RS,728:SS,678:ST,740:SR,703:SK,705:SI,752:SE,748:SZ,534:SX,690:SC,760:SY,796:TC,148:TD,768:TG,764:TH,762:TJ,772:TK,795:TM,626:TL,776:TO,780:TT,788:TN,792:TR,798:TV,158:TW,834:TZ,800:UG,804:UA,581:UM,858:UY,840:US,860:UZ,336:VA,670:VC,862:VE,92:VG,850:VI,704:VN,548:VU,876:WF,882:WS,887:YE,710:ZA,894:ZM,716:ZW'.split(',').map((x) => x.split(':')));
   const G = { features: null, rot: [-10, -25, 0], sel: null, metric: 'downloads' };
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  async function loadWorld() {
+  function loadWorld() { return G.features ? Promise.resolve() : (INF.world ??= loadWorldNow().finally(() => { INF.world = null; G.worldTried = true; })); }
+  async function loadWorldNow() {
     if (G.features) return;
     const t = await (await fetch(`${UB.base}vendor/countries-110m.json`)).json();
     G.features = topojson.feature(t, t.objects.countries).features.map((f) => Object.assign(f, { cc: CCN[String(+f.id)] }));
@@ -1130,7 +1231,8 @@
     el('span', { class: 'lf-eur', text: x.eur ? eur.format(x.eur) : '' }));
   const FEED_EMPTY = 'No events received yet. The first purchase or trial will show up here within 20 seconds.';
 
-  async function loadLive() {
+  function loadLive() { return (INF.live ??= loadLiveNow().finally(() => { INF.live = null; })); }
+  async function loadLiveNow() {
     try {
       if (OFF.has('live') || !UB.live) throw new Error('off');
       // The app's server keeps the events its RevenueCat webhook received (getLiveFeed); null when none is set up.
@@ -1243,26 +1345,33 @@
   }
   function hoursChart(host, hours, nowHour) {
     host.replaceChildren();
-    const W = host.clientWidth || 600, H = 200, m = { t: 10, r: 8, b: 24, l: 30 };
+    const W = host.clientWidth || 600, H = 200;
     const max = Math.max(3, d3.max(hours, (d) => Math.max(d.cur, d.prev)));
-    const x = d3.scaleBand(hours.map((d) => d.h), [m.l, W - m.r]).padding(0.2);
-    const y = d3.scaleLinear([0, max], [H - m.b, m.t]).nice();
+    const y = d3.scaleLinear([0, max], [H - 30, 12]).nice(3);
+    const yTicks = y.ticks(3).filter((v) => Number.isInteger(v));
+    const m = { t: 12, r: 8, b: 30, l: leftFor(yTicks.map(String)) };
+    const x = d3.scaleBand(hours.map((d) => d.h), [m.l, W - m.r]).paddingInner(0.24).paddingOuter(0.1);
     const total = d3.sum(hours, (d) => d.cur);
-    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `Events per hour today: ${total} in total, compared with yesterday`);
-    svg.append('g').attr('class', 'grid').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(3).tickSize(-(W - m.l - m.r)).tickFormat(d3.format('d'))).call((g) => g.select('.domain').remove());
-    const bw = x.bandwidth() / 2;
-    svg.append('g').selectAll('rect').data(hours).join('rect').attr('x', (d) => x(d.h)).attr('width', bw).attr('y', (d) => y(d.prev)).attr('height', (d) => H - m.b - y(d.prev)).style('fill', 'var(--color-series-2)');
-    svg.append('g').selectAll('rect').data(hours.filter((d) => d.h <= nowHour)).join('rect').attr('x', (d) => x(d.h) + bw).attr('width', bw).attr('y', (d) => y(d.cur)).attr('height', (d) => H - m.b - y(d.cur)).style('fill', 'var(--color-series)');
-    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(hours.map((d) => d.h).filter((h) => h % (W < 420 ? 6 : 3) === 0)).tickFormat((h) => `${h}:00`).tickSizeOuter(0));
-    // "Now" marker.
-    svg.append('line').attr('x1', x(nowHour) + x.bandwidth()).attr('x2', x(nowHour) + x.bandwidth()).attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--color-rule-2)').style('stroke-dasharray', '2 3');
-    svg.append('g').selectAll('rect').data(hours).join('rect').attr('x', (d) => x(d.h) - x.step() * 0.1).attr('width', x.step()).attr('y', m.t).attr('height', H - m.t - m.b).style('fill', 'transparent')
-      .on('pointermove', (ev, d) => {
-        tip.hidden = false;
-        tip.textContent = `${d.h}:00 – ${d.h + 1}:00\nToday: ${d.h <= nowHour ? d.cur : 'not yet'}\nYesterday: ${d.prev}`;
-        tip.style.left = `${Math.min(ev.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`; tip.style.top = `${ev.clientY - 56}px`;
+    const svg = d3.select(host).append('svg').attr('class', 'c-svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `Events per hour today: ${total} in total, compared with yesterday`);
+    yGrid(svg, y, yTicks, m.l, W - m.r, d3.format('d'));
+    const bw = x.bandwidth() / 2, r = Math.min(3, bw / 2);
+    const band = svg.append('rect').attr('class', 'c-band').attr('y', m.t).attr('height', y(0) - m.t).attr('width', x.step()).style('display', 'none');
+    svg.append('g').selectAll('path').data(hours).join('path').attr('class', 'c-bar2').attr('d', (d) => barPath(x(d.h), y(d.prev), bw - 0.5, y(0) - y(d.prev), r));
+    svg.append('g').selectAll('path').data(hours.filter((d) => d.h <= nowHour)).join('path').attr('class', 'c-bar').attr('d', (d) => barPath(x(d.h) + bw + 0.5, y(d.cur), bw - 0.5, y(0) - y(d.cur), r));
+    const lab = hours.map((d) => d.h).filter((h) => h % (W < 420 ? 6 : 3) === 0);
+    xDays(svg, lab.map((h) => x(h) + x.bandwidth() / 2), lab.map((h) => `${h}:00`), H - 8);
+    // Now: a dashed line after the current hour.
+    const nx = x(nowHour) + x.bandwidth() + (x.step() - x.bandwidth()) / 2;
+    svg.append('line').attr('class', 'c-now').attr('x1', nx).attr('x2', nx).attr('y1', m.t).attr('y2', y(0));
+    svg.append('text').attr('class', 'c-now-l').attr('x', nx + 4).attr('y', m.t + 8).text('now');
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('class', 'c-hit')
+      .on('pointermove pointerdown', (ev) => {
+        const [px] = d3.pointer(ev);
+        const d = hours[Math.max(0, Math.min(23, Math.floor((px - m.l - x.step() * x.paddingOuter()) / x.step())))];
+        band.style('display', null).attr('x', x(d.h) - (x.step() - x.bandwidth()) / 2);
+        tipShow(ev, `${d.h}:00 – ${d.h + 1}:00`, [{ sw: 'cur', label: 'Today', value: d.h <= nowHour ? nf.format(d.cur) : 'not yet' }, { sw: 'bar2', label: 'Yesterday', value: nf.format(d.prev) }]);
       })
-      .on('pointerleave', () => { tip.hidden = true; });
+      .on('pointerleave', () => { band.style('display', 'none'); tipHide(); });
   }
 
   // Small messages in the corner (a new purchase, a finished refresh).
@@ -1310,7 +1419,8 @@
   // The view answers three questions in order: where do I stand (summary strip), what should I do (short list),
   // then three tabs: tracked positions, terms to aim for, live explorer. The tab lives in the URL (state.tab).
   let KW = null, kwTried = false, kwVerdict = 'top';
-  async function loadKeywords() {
+  function loadKeywords() { return (INF.targets ??= loadKeywordsNow().finally(() => { INF.targets = null; })); }
+  async function loadKeywordsNow() {
     kwTried = true;
     if (OFF.has('keywords')) { KW = null; return; }
     // Terms to aim for: computed once a day for the connections that have an Apple Ads key (null: none yet).
@@ -1338,7 +1448,8 @@
 
   // ---------- tracked positions: where each app ranks for its terms, day after day ----------
   let RK = null, rkTried = false, rkSel = null, rkFilter = 'all';
-  async function loadRanks() {
+  function loadRanks() { return (INF.ranks ??= loadRanksNow().finally(() => { INF.ranks = null; })); }
+  async function loadRanksNow() {
     rkTried = true;
     if (OFF.has('keywords')) { RK = null; return; }
     try { RK = UB.ranks ? await UB.ranks() : null; } catch { RK = null; }
@@ -1471,34 +1582,36 @@
     const byDay = new Map(r.ranks);
     const daysList = []; for (let d = first; d <= lastDay; d = addDays(d, 1)) daysList.push(d);
     const pts = daysList.map((d, j) => ({ d, j, v: byDay.has(d) ? byDay.get(d) : null })).filter((p) => p.v != null);
-    const W = host.clientWidth || 800, H = 200, m = { t: 14, r: 16, b: 26, l: 62 };
+    const W = host.clientWidth || 800, H = 200, m = { t: 14, r: 16, b: 30, l: 62 };
     const worst = Math.max(10, d3.max(pts, (p) => p.v) || 10);
     const x = d3.scaleLinear([0, Math.max(1, daysList.length - 1)], [m.l, W - m.r]);
-    const y = d3.scaleLinear([1, worst], [m.t, H - m.b - 14]);
+    const y = d3.scaleLinear([1, worst], [m.t, H - m.b - 16]);
     const out = H - m.b; // the "not in the first 200" line
-    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `Rank by day for "${r.term}", ${r.app}, ${regionName(r.country)}. Latest rank: ${rkText(r.cur)}.`);
+    const svg = d3.select(host).append('svg').attr('class', 'c-svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `Rank by day for "${r.term}", ${r.app}, ${regionName(r.country)}. Latest rank: ${rkText(r.cur)}.`);
     // #1, the worst rank seen, and a few round values that sit clear of both labels.
     const yt = [...new Set([1, ...y.ticks(3).filter((v) => Number.isInteger(v) && v > 1 + worst * 0.12 && v < worst * 0.85), worst])];
-    svg.append('g').attr('class', 'grid').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues(yt).tickSize(-(W - m.l - m.r)).tickFormat((v) => `#${v}`)).call((g) => g.select('.domain').remove());
-    svg.append('text').attr('x', m.l - 9).attr('y', out + 4).attr('text-anchor', 'end').text('not in top');
-    svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', out).attr('y2', out).style('stroke', 'var(--color-rule-2)');
-    const tickN = Math.max(2, Math.min(daysList.length, Math.floor(W / 90)));
-    const step = Math.max(1, Math.round((daysList.length - 1) / (tickN - 1)));
-    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(d3.range(0, daysList.length, step)).tickFormat((j) => dayFmt(daysList[j])).tickSizeOuter(0)).call((g) => g.select('.domain').remove());
+    yGrid(svg, y, yt, m.l, W - m.r, (v) => `#${v}`);
+    svg.append('text').attr('class', 'c-out-l').attr('x', m.l - 8).attr('y', out).attr('dy', '0.32em').attr('text-anchor', 'end').text('not in top');
+    svg.append('line').attr('class', 'c-out').attr('x1', m.l).attr('x2', W - m.r).attr('y1', out).attr('y2', out);
+    const ticks = dayTicks(daysList.length, W - m.l);
+    xDays(svg, ticks.map((j) => x(j)), ticks.map((j) => dayFmt(daysList[j])), H - 8);
     drawMarkers(svg, ms, (d) => { const j = daysList.indexOf(d); return j < 0 ? null : x(j); }, m.t, out);
     const py = (p) => (p.v === 0 ? out : y(p.v));
-    svg.append('path').attr('d', d3.line().defined((p) => p.v > 0).x((p) => x(p.j)).y(py)(pts)).style('fill', 'none').style('stroke', 'var(--color-series)').style('stroke-width', 2);
-    svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (p) => x(p.j)).attr('cy', py).attr('r', 3.5)
-      .style('fill', (p) => (p.v === 0 ? 'var(--color-panel)' : 'var(--color-series)')).style('stroke', 'var(--color-series)').style('stroke-width', 1.5);
-    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b + 6).style('fill', 'transparent')
-      .on('pointermove', (ev) => {
+    svg.append('path').attr('d', d3.line().curve(d3.curveMonotoneX).defined((p) => p.v > 0).x((p) => x(p.j)).y(py)(pts)).attr('class', 'c-line');
+    const many = pts.length > 45;
+    svg.append('g').selectAll('circle').data(many ? pts.filter((p, i) => p.v === 0 || i === pts.length - 1) : pts).join('circle').attr('cx', (p) => x(p.j)).attr('cy', py).attr('r', 3)
+      .attr('class', (p) => (p.v === 0 ? 'c-miss' : 'c-dot'));
+    const hair = svg.append('g').attr('class', 'c-hair').style('display', 'none');
+    const vline = hair.append('line').attr('y1', m.t).attr('y2', out);
+    const dot = hair.append('circle').attr('r', 4.5).attr('class', 'c-dot c-dot-ring');
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b + 6).attr('class', 'c-hit')
+      .on('pointermove pointerdown', (ev) => {
         const [px] = d3.pointer(ev);
         const p = pts.reduce((a, b) => (Math.abs(x(b.j) - px) < Math.abs(x(a.j) - px) ? b : a));
-        tip.hidden = false;
-        tip.textContent = `${longDay(p.d)}: ${rkText(p.v)}${markerTip(ms, p.d, false)}`;
-        tip.style.left = `${Math.min(ev.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`; tip.style.top = `${ev.clientY - 36}px`;
+        hair.style('display', null); vline.attr('x1', x(p.j)).attr('x2', x(p.j)); dot.attr('cx', x(p.j)).attr('cy', py(p));
+        tipShow(ev, longDay(p.d), [{ sw: 'cur', label: `"${r.term}"`, value: rkText(p.v) }], markerTip(ms, p.d, false).split('\n').filter(Boolean));
       })
-      .on('pointerleave', () => { tip.hidden = true; });
+      .on('pointerleave', () => { hair.style('display', 'none'); tipHide(); });
   }
 
   // Where do I stand: six figures, each one opens the list behind it.
@@ -1654,12 +1767,130 @@
       b.addEventListener('click', () => { state.preset = k; state.from = state.to = ''; resetPages(); closePops(); $('#f-range-btn').focus(); render(); });
       return b;
     }));
-    for (const id of ['#r-day', '#r-from', '#r-to']) { $(id).min = first; $(id).max = last; }
-    // The fields show the period on screen, unless the person is typing in them.
-    if (!$('#range-pop').contains(document.activeElement) || $('#range-pop').hidden) {
-      $('#r-from').value = r.start; $('#r-to').value = r.end; $('#r-day').value = r.start === r.end ? r.start : '';
+    // The calendar shows the period on screen each time it opens; while it is open, it keeps what is being picked.
+    if ($('#range-pop').hidden) calReset(r);
+    $('#r-hint').textContent = `Data from ${longDay(first)} to ${longDay(last)}.`;
+  }
+
+  // ---------- the calendar of the period picker ----------
+  // Two months side by side (one on a phone), weeks from Monday. "From – to": a first click sets the start, a second the
+  // end (in either order); "Single day": one click. Days without data are shown but cannot be picked. Keyboard: arrows move
+  // by day and week, Home/End to the week's ends, Page Up/Down by month (with Shift, by year), Enter or Space picks.
+  // Dates are "YYYY-MM-DD" strings, computed at noon UTC (addDays) so no time zone moves a day.
+  const svgIcon = (d) => {
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+    svg.setAttribute('class', 'ic'); svg.setAttribute('viewBox', '0 0 20 20'); svg.setAttribute('aria-hidden', 'true');
+    path.setAttribute('d', d); svg.append(path); return svg;
+  };
+  const CAL = { mode: 'range', a: '', b: '', hover: '', month: '', focus: '' };
+  const monthOf = (d) => d.slice(0, 7);
+  const addMonths = (ym, n) => { const [y, m] = ym.split('-').map(Number), t = y * 12 + (m - 1) + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`; };
+  const monthName = (ym) => new Date(`${ym}-01T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const calMonths = () => (matchMedia('(min-width: 46rem)').matches ? 2 : 1);
+  const calDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  function calReset(r) {
+    CAL.mode = !state.preset && r.start === r.end ? 'day' : 'range';
+    CAL.a = r.start; CAL.b = r.end; CAL.hover = ''; CAL.focus = r.end;
+    CAL.month = addMonths(monthOf(r.end), 1 - calMonths());
+  }
+  function calOpen() { calReset(range()); drawCal(); }
+  // Keeps `d` inside the months shown, moving them when it falls outside.
+  function calShow(d) {
+    const n = calMonths(), m = monthOf(d);
+    if (m < CAL.month) CAL.month = m;
+    else if (m > addMonths(CAL.month, n - 1)) CAL.month = addMonths(m, 1 - n);
+  }
+  function calPick(d) {
+    const { first, last } = bounds();
+    if (d < first || d > last) return;
+    if (CAL.mode === 'day' || !CAL.a || CAL.b) { CAL.a = d; CAL.b = CAL.mode === 'day' ? d : ''; }
+    else if (d < CAL.a) { CAL.b = CAL.a; CAL.a = d; }
+    else CAL.b = d;
+    CAL.focus = d; CAL.hover = '';
+    drawCal(true);
+  }
+  function drawCal(keepFocus) {
+    const { first, last } = bounds();
+    const host = $('#r-cal'), n = calMonths();
+    const had = keepFocus || host.contains(document.activeElement);
+    $$('#r-mode button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === CAL.mode)));
+    // What is picked so far, in words, and whether it can be applied.
+    const a = CAL.a;
+    const days = a && CAL.b ? Math.round((Date.parse(CAL.b) - Date.parse(a)) / 864e5) + 1 : 0;
+    $('#r-sel').replaceChildren(...(CAL.mode === 'day'
+      ? [el('span', { class: 'cal-l', text: 'Day' }), el('strong', { text: a ? calDay(a) : 'Pick a day' })]
+      : [el('span', { class: 'cal-l', text: 'From' }), el('strong', { text: a ? calDay(a) : 'Pick a day' }), el('span', { class: 'cal-l', text: 'to' }), el('strong', { class: CAL.b ? null : 'cal-todo', text: CAL.b ? calDay(CAL.b) : a ? 'Pick the last day' : '—' }), days ? el('span', { class: 'cal-n', text: `${nf.format(days)} day${days !== 1 ? 's' : ''}` }) : null].filter(Boolean)));
+    $('#r-apply').disabled = !a; // with only a start, the period is that day
+    // The range drawn: what is picked, or while the end is being chosen, up to the day under the pointer or focus.
+    const lo = a, hi = CAL.b || (CAL.mode === 'range' && a ? (CAL.hover || '') : '');
+    const [r0, r1] = hi && hi < lo ? [hi, lo] : [lo, hi || lo];
+    const today = localDay(Date.now());
+    const canPrev = CAL.month > monthOf(first), canNext = addMonths(CAL.month, n - 1) < monthOf(last);
+    const nav = (dir, label, ok) => {
+      const bt = el('button', { type: 'button', class: `cal-nav cal-${dir < 0 ? 'prev' : 'next'}`, 'aria-label': label, disabled: ok ? null : '' }, svgIcon(dir < 0 ? 'm12 5-5 5 5 5' : 'm8 5 5 5-5 5'));
+      bt.addEventListener('click', () => { CAL.month = addMonths(CAL.month, dir); const f = `${addMonths(monthOf(CAL.focus || CAL.a || last), dir)}-01`; CAL.focus = f; drawCal(); });
+      return bt;
+    };
+    const months = d3.range(n).map((k) => {
+      const ym = addMonths(CAL.month, k), start = `${ym}-01`;
+      const lead = (new Date(`${start}T12:00:00Z`).getUTCDay() + 6) % 7;
+      const count = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+      const cells = [...Array(lead).fill(null), ...d3.range(count).map((j) => addDays(start, j))];
+      while (cells.length % 7) cells.push(null);
+      const rows = d3.range(cells.length / 7).map((w) => el('div', { class: 'cal-row', role: 'row' }, cells.slice(w * 7, w * 7 + 7).map((d) => {
+        if (!d) return el('span', { class: 'cal-pad', role: 'gridcell' });
+        const off = d < first || d > last;
+        const inR = r0 && d >= r0 && d <= r1;
+        const cls = ['cal-d', off ? 'off' : '', inR ? 'in' : '', d === r0 ? 'start' : '', d === r1 ? 'end' : '', d === today ? 'today' : ''].filter(Boolean).join(' ');
+        const bt = el('button', { type: 'button', class: cls, 'data-d': d, tabindex: d === CAL.focus ? '0' : '-1', 'aria-selected': String(!!(a && (d === a || d === CAL.b))), 'aria-disabled': off ? 'true' : null, 'aria-label': `${new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}${off ? ', no data' : ''}`, text: String(+d.slice(8)) });
+        return el('span', { role: 'gridcell', class: `cal-c${inR && r0 !== r1 ? ` band${d === r0 ? ' b-start' : ''}${d === r1 ? ' b-end' : ''}` : ''}` }, bt);
+      })));
+      return el('div', { class: 'cal-m' },
+        el('p', { class: 'cal-mh', id: `cal-mh-${k}`, text: monthName(ym) }),
+        el('div', { class: 'cal-grid', role: 'grid', 'aria-labelledby': `cal-mh-${k}` },
+          el('div', { class: 'cal-row cal-wk', role: 'row' }, ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((w, j) => el('span', { role: 'columnheader', 'aria-label': ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][j], text: w }))),
+          rows));
+    });
+    // The focused day must be one of the days drawn (else Tab could not reach the grid).
+    const shown = [`${CAL.month}-01`, addDays(`${addMonths(CAL.month, n)}-01`, -1)];
+    if (!CAL.focus || CAL.focus < shown[0] || CAL.focus > shown[1]) CAL.focus = CAL.a && CAL.a >= shown[0] && CAL.a <= shown[1] ? CAL.a : shown[0];
+    host.replaceChildren(el('div', { class: 'cal-navs' }, nav(-1, 'Previous month', canPrev), nav(1, 'Next month', canNext)), el('div', { class: 'cal-ms' }, months));
+    const fb = $(`.cal-d[data-d="${CAL.focus}"]`, host);
+    if (fb) { $$('.cal-d[tabindex="0"]', host).forEach((x) => x.setAttribute('tabindex', '-1')); fb.setAttribute('tabindex', '0'); if (had) fb.focus(); }
+  }
+  // Only the classes move while the pointer or the focus runs over the days (no redraw, so clicks are never lost).
+  function calPreview(d) {
+    if (CAL.mode !== 'range' || !CAL.a || CAL.b || CAL.hover === d) return;
+    CAL.hover = d;
+    const [r0, r1] = d < CAL.a ? [d, CAL.a] : [CAL.a, d];
+    $$('#r-cal .cal-d').forEach((bt) => {
+      const x = bt.dataset.d, inR = x >= r0 && x <= r1;
+      bt.classList.toggle('in', inR); bt.classList.toggle('start', x === r0); bt.classList.toggle('end', x === r1);
+      const c = bt.parentElement;
+      c.classList.toggle('band', inR && r0 !== r1); c.classList.toggle('b-start', inR && x === r0 && r0 !== r1); c.classList.toggle('b-end', inR && x === r1 && r0 !== r1);
+    });
+  }
+  function calKey(ev) {
+    const bt = ev.target.closest?.('.cal-d');
+    if (!bt) return;
+    const d = bt.dataset.d, wd = (new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7;
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -wd, End: 6 - wd }[ev.key];
+    let to = null;
+    if (step != null) to = addDays(d, step);
+    else if (ev.key === 'PageUp' || ev.key === 'PageDown') {
+      const ym = addMonths(monthOf(d), (ev.key === 'PageUp' ? -1 : 1) * (ev.shiftKey ? 12 : 1));
+      const len = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+      to = `${ym}-${String(Math.min(+d.slice(8), len)).padStart(2, '0')}`;
     }
-    $('#r-hint').textContent = `Data from ${longDay(first)} to ${longDay(last)}. The period is compared with the same length of time just before.`;
+    if (!to) return;
+    ev.preventDefault();
+    const { first, last } = bounds();
+    if (to < first) to = first; if (to > last) to = last;
+    const was = CAL.month;
+    CAL.focus = to; calShow(to);
+    const shownBtn = CAL.month === was ? $(`#r-cal .cal-d[data-d="${to}"]`) : null;
+    if (shownBtn) { $$('#r-cal .cal-d[tabindex="0"]').forEach((x) => x.setAttribute('tabindex', '-1')); shownBtn.setAttribute('tabindex', '0'); shownBtn.focus(); calPreview(to); }
+    else drawCal(true);
   }
   function applyDates(from, to) {
     const { first, last } = bounds();
@@ -1918,7 +2149,8 @@
   // ---------- alerts and the weekly summary ----------
   let AL = null, WK = null, alLevel = '', wkSel = 0;
   const AL_LABEL = { high: 'Urgent', medium: 'To watch', good: 'Good news', info: 'Info' };
-  async function loadAlerts() {
+  function loadAlerts() { return (INF.alerts ??= loadAlertsNow().finally(() => { INF.alerts = null; })); }
+  async function loadAlertsNow() {
     // The app's server keeps both lists next to the facts (getDashboardAlerts); a failed call leaves them empty.
     let r = null;
     if (!OFF.has('opportunities') && UB.alerts) { try { r = await UB.alerts(); } catch { r = null; } }
@@ -2103,6 +2335,7 @@
     const droid = state.os === 'android';
     // The version people get now: the one App Store Connect marks ready for distribution, else the store lookup.
     const liveV = versionsOf(a.id).find((v) => v.state === 'READY_FOR_DISTRIBUTION');
+    const lst = SP.lists[String(a.id)], WAIT = {};
     const iosVersion = liveV ? liveV.version : any?.version ? `${any.version}${any.released ? `, ${shortDate(any.released)}` : ''}` : null;
     const facts = droid ? [
       ['Model', a.model], ['Platform', 'Android'], ['Package', pkg || null],
@@ -2115,8 +2348,11 @@
       ['Size', info.size ? `${nf.format(Math.round(info.size / 1e6))} MB` : null],
       // What the App Store calls "Languages": the languages of the app itself (its binary), not the store listings.
       ['Languages', info.languages ? nf.format(info.languages) : null],
-      ['Listings', null], ['Age rating', info.age],
-    ].filter(([l, v]) => v || l === 'Listings');
+      // Store listings come with the product page panel (loaded before the page shows); a skeleton holds their place
+      // only if that answer is still on its way.
+      ['Listings', lst ? (lst.locales.length ? listingsText(lst) : null) : !OFF.has('store-page') && !SP.err[String(a.id)] ? WAIT : null],
+      ['Age rating', info.age],
+    ].filter(([, v]) => v);
     $('#ap-head').replaceChildren(
       back,
       el('div', { class: 'ap-id' },
@@ -2129,7 +2365,7 @@
           : info.url
             ? el('a', { class: 'btn ap-store', href: info.url, target: '_blank', rel: 'noopener noreferrer', text: 'See on the App Store' })
             : el('span', { class: 'chip', text: 'Not on the App Store yet' }))),
-      el('dl', { class: 'ap-facts' }, facts.map(([l, v]) => el('div', l === 'Listings' ? { id: 'ap-fiches', hidden: '' } : {}, el('dt', { text: l }), el('dd', { text: v || '' })))));
+      el('dl', { class: 'ap-facts' }, facts.map(([l, v]) => el('div', l === 'Listings' ? { id: 'ap-fiches' } : {}, el('dt', { text: l }), v === WAIT ? el('dd', {}, el('span', { class: 'skel sp-sk-line', style: 'width:72px;height:14px' })) : el('dd', { text: v })))));
 
     // Figures of the period.
     const c = agg('daily', r.start, r.end), p = agg('daily', r.pStart, r.pEnd);
@@ -2233,41 +2469,95 @@
   // ---------- store listing preview, one language at a time ----------
   // UB.store({ app }) gives the app's localisations (App Store Connect) and UB.store({ app, locale }) the listing:
   // live from the App Store in that storefront and language, and the version being prepared from App Store Connect.
-  const SP = { lists: {}, pages: {}, locale: {}, src: {} };
+  const SP = { lists: {}, pages: {}, locale: {}, src: {}, tried: {}, err: {}, ratio: {} };
   const langName = (() => { try { const dn = new Intl.DisplayNames(['en'], { type: 'language' }); return (l) => { try { const n = dn.of(l); return n ? n[0].toUpperCase() + n.slice(1) : l; } catch { return l; } }; } catch { return (l) => l; } })();
   const RTL = /^(ar|he|fa|ur)\b/;
   const NEXT_STATE = { PREPARE_FOR_SUBMISSION: 'in preparation', WAITING_FOR_REVIEW: 'waiting for review', IN_REVIEW: 'in review', PENDING_DEVELOPER_RELEASE: 'accepted, to release', PENDING_APPLE_RELEASE: 'accepted, release in progress', PROCESSING_FOR_DISTRIBUTION: 'accepted, release in progress', REJECTED: 'rejected', METADATA_REJECTED: 'metadata rejected', DEVELOPER_REJECTED: 'removed from review', READY_FOR_REVIEW: 'ready to submit', ACCEPTED: 'accepted', INVALID_BINARY: 'invalid build' };
   const spGet = (key, params) => (SP.pages[key] ??= UB.store(params).catch((e) => { delete SP.pages[key]; throw e; }));
+  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+  // The language shown first: the one picked before, else US English when live, else the first live one.
+  const spPick = (id, list) => (SP.locale[id] && list.locales.some((l) => l.locale === SP.locale[id]) ? SP.locale[id]
+    : (list.locales.find((l) => l.locale === 'en-US' && l.live) || list.locales.find((l) => l.live) || list.locales[0])?.locale);
+  // Screenshots are decoded before the listing shows (never as thin grey bars filling one by one), and their shape is
+  // kept so the strip can be sized to span the panel. A slow image does not hold the listing more than 5 seconds.
+  const SHOT_RATIO = 1290 / 2796; // iPhone portrait, until the real one is known
+  function spShots(page) {
+    const urls = [...new Set([...(page?.live?.shots || []), ...(page?.next?.shots || [])])].filter((u) => !(u in SP.ratio)).slice(0, 12);
+    const one = (u) => new Promise((res) => {
+      const i = new Image();
+      i.referrerPolicy = 'no-referrer';
+      i.onload = () => { SP.ratio[u] = i.naturalWidth && i.naturalHeight ? i.naturalWidth / i.naturalHeight : SHOT_RATIO; (i.decode ? i.decode().catch(() => {}) : Promise.resolve()).then(res); };
+      i.onerror = () => { SP.ratio[u] = SHOT_RATIO; res(); };
+      i.src = u;
+    });
+    return Promise.race([Promise.allSettled(urls.map(one)), sleep(5000)]);
+  }
+  // The app's languages, then its listing in `pick` (or the first language shown), screenshots included. Never throws:
+  // a failure is kept in SP.err (the panel offers to try again), SP.tried says the first load was asked.
+  function spLoad(id, pick) {
+    const k = `store:${id}|${pick || ''}`;
+    return (INF[k] ??= (async () => {
+      try {
+        if (!SP.lists[id]) {
+          try { SP.lists[id] = await spGet(id, { app: id }); delete SP.err[id]; } catch { SP.err[id] = true; return; }
+        }
+        const loc = pick || spPick(id, SP.lists[id]);
+        const key = `${id}|${loc}`;
+        if (!loc || SP.pages[`${key}|done`]) return;
+        try { const page = await spGet(key, { app: id, locale: loc }); await spShots(page); SP.pages[`${key}|done`] = page; delete SP.err[key]; } catch { SP.err[key] = true; }
+      } finally { if (!pick) SP.tried[id] = true; }
+    })().finally(() => { INF[k] = null; }));
+  }
+  // One skeleton in the shape of the listing: shown for the whole panel while a language loads.
+  function spSkeleton() {
+    const line = (w, h = 12) => el('span', { class: 'skel sp-sk-line', style: `width:${w};height:${h}px` });
+    return el('div', { class: 'sp-card sp-wait', 'aria-hidden': 'true' },
+      el('div', { class: 'sp-head' },
+        el('div', { class: 'sp-top' }, el('span', { class: 'skel sp-icon' }), el('div', { class: 'sp-id' }, line('min(320px, 60vw)', 22), line('min(240px, 50vw)', 14), line('160px'))),
+        el('div', { class: 'sp-meta' }, [0, 1, 2].map(() => el('div', {}, line('56px', 10), line('110px', 14))))),
+      el('div', { class: 'ap-shots sp-shots' }, d3.range(7).map(() => el('span', { class: 'skel sp-shot-sk' }))),
+      el('div', { class: 'sp-texts' }, [0, 1].map(() => el('div', { class: 'sp-sec' }, line('120px', 14), line('100%'), line('96%'), line('88%'), line('64%')))));
+  }
   function storePanel(a) {
     $('#ap-store').hidden = OFF.has('store-page');
     if (OFF.has('store-page')) return;
-    const id = String(a.id), sel = $('#sp-locale'), body = $('#sp-body'), note = $('#sp-note');
+    const id = String(a.id), sel = $('#sp-locale'), body = $('#sp-body'), note = $('#sp-note'), g = $('#sp-src');
     const list = SP.lists[id];
+    // Waiting: the note, the version switch and the listing turn into one skeleton together, so the panel never shows the
+    // new language next to the old storefront's text.
+    const wait = () => {
+      note.replaceChildren(el('span', { class: 'skel sp-sk-line', style: 'width:min(460px, 80%);height:12px' }));
+      g.hidden = true; body.setAttribute('aria-busy', 'true');
+      if (!$('.sp-wait', body)) body.replaceChildren(spSkeleton());
+    };
+    const fail = (errKey) => {
+      note.textContent = ''; g.hidden = true; body.removeAttribute('aria-busy');
+      const b = el('button', { type: 'button', class: 'btn', text: 'Try again' });
+      b.addEventListener('click', () => { delete SP.err[errKey]; storePanel(a); });
+      body.replaceChildren(el('div', { class: 'empty' }, el('strong', { text: 'The product page could not be read' }), el('span', { text: 'Apple did not answer this time.' }), el('span', { class: 'acts' }, b)));
+    };
+    const fiches = $('#ap-fiches');
     if (!list) {
-      sel.replaceChildren(); sel.disabled = true; $('#sp-src').hidden = true;
-      note.textContent = 'Loading the product page languages…';
-      body.replaceChildren(el('div', { class: 'skel', style: 'height:260px' }));
-      spGet(id, { app: id }).then((r) => { SP.lists[id] = r; if (state.view === 'app' && String(state.app) === id) storePanel(a); })
-        .catch(() => { if (String(state.app) === id) { note.textContent = ''; body.replaceChildren(el('p', { class: 'empty', text: 'The product page could not be read. Try again in a moment.' })); } });
+      sel.replaceChildren(); sel.disabled = true; delete sel.dataset.app;
+      if (SP.err[id]) { if (fiches) fiches.hidden = true; fail(id); return; }
+      wait();
+      spLoad(id).then(() => { if (state.view === 'app' && String(state.app) === id) storePanel(a); });
       return;
     }
     // Facts strip: how many store listings the app has, next to the languages of the app itself.
-    const fiches = $('#ap-fiches');
     if (fiches) {
-      const live = list.locales.filter((l) => l.live).length, soon = list.locales.length - live;
       fiches.hidden = !list.locales.length;
-      fiches.querySelector('dd').textContent = `${nf.format(live)}${soon ? ` + ${nf.format(soon)} upcoming` : ''}`;
+      fiches.querySelector('dd').textContent = listingsText(list);
       fiches.title = `App Store listings: ${list.locales.map((l) => l.locale).join(', ')}`;
     }
     const factLang = [...$$('.ap-facts > div')].find((d) => d.querySelector('dt')?.textContent === 'Languages');
     if (factLang && list.appLanguages?.length) factLang.title = `App languages: ${list.appLanguages.join(', ')}`;
     if (!list.locales.length) {
-      sel.replaceChildren(); sel.disabled = true; note.textContent = '';
+      sel.replaceChildren(); sel.disabled = true; note.textContent = ''; g.hidden = true; body.removeAttribute('aria-busy');
       body.replaceChildren(el('p', { class: 'empty', text: list.asc ? 'No product page for this app.' : 'App Store Connect is not answering and the app is not live: no product page to show.' }));
       return;
     }
-    const pick = SP.locale[id] && list.locales.some((l) => l.locale === SP.locale[id]) ? SP.locale[id]
-      : (list.locales.find((l) => l.locale === 'en-US' && l.live) || list.locales.find((l) => l.live) || list.locales[0]).locale;
+    const pick = spPick(id, list);
     SP.locale[id] = pick;
     sel.disabled = false;
     if (sel.dataset.app !== id || sel.options.length !== list.locales.length) {
@@ -2280,17 +2570,16 @@
     const key = `${id}|${pick}`;
     const page = SP.pages[`${key}|done`];
     if (!page) {
-      body.replaceChildren(el('div', { class: 'skel', style: 'height:260px' }));
-      spGet(key, { app: id, locale: pick })
-        .then((r) => { SP.pages[`${key}|done`] = r; if (state.view === 'app' && String(state.app) === id && SP.locale[id] === pick) storePanel(a); })
-        .catch(() => { if (SP.locale[id] === pick) body.replaceChildren(el('p', { class: 'empty', text: 'The product page could not be read. Try again in a moment.' })); });
+      if (SP.err[key]) { fail(key); return; }
+      wait();
+      spLoad(id, pick).then(() => { if (state.view === 'app' && String(state.app) === id && SP.locale[id] === pick) storePanel(a); });
       return;
     }
+    body.removeAttribute('aria-busy');
     // Which version to show: the one on the store, or the one being prepared.
     const srcs = [page.live ? ['live', 'Live'] : null, page.next ? ['next', `Version ${page.next.version}`] : null].filter(Boolean);
     let src = SP.src[id];
     if (!srcs.some(([k]) => k === src)) src = srcs[0]?.[0];
-    const g = $('#sp-src');
     g.hidden = srcs.length < 2;
     g.replaceChildren(...srcs.map(([k, label]) => {
       const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String(k === src), text: label });
@@ -2305,31 +2594,38 @@
       ? `${where}, as it is live (version ${x.version}).${x.fallback ? ' Note: Apple shows another language here than the one of the product page, because the storefront does not offer this language.' : ''}`
       : L.live ? `${where}: ${nextTxt}, from App Store Connect. Not live yet.`
         : `This language exists in App Store Connect but is not live yet: ${nextTxt}. Preview from App Store Connect.`;
-    body.replaceChildren(storeListing(a, x, pick, src));
+    body.replaceChildren(storeListing(a, x, pick, src, body.clientWidth));
   }
-  // The listing itself: an original layout with the store's content, in the order the store shows it.
-  function storeListing(a, x, locale, src) {
+  const listingsText = (list) => { const live = list.locales.filter((l) => l.live).length, soon = list.locales.length - live; return `${nf.format(live)}${soon ? ` + ${nf.format(soon)} upcoming` : ''}`; };
+  // The listing itself: an original layout with the store's content, in the order the store shows it. `W`: the width it
+  // gets, so the screenshots can be sized to span it (between a floor and a ceiling; past the floor the strip scrolls).
+  function storeListing(a, x, locale, src, W) {
     const rtl = RTL.test(locale);
     const inApp = a.model === 'Subscription' || a.model === 'In-app purchase';
-    const icon = x.icon ? el('img', { class: 'sp-icon', src: x.icon, alt: '', width: 96, height: 96, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }) : appIcon(a.id, 96);
+    const icon = x.icon ? el('img', { class: 'sp-icon', src: x.icon, alt: '', width: 96, height: 96, decoding: 'async', referrerpolicy: 'no-referrer' }) : appIcon(a.id, 96);
     const price = [x.price || (src === 'next' ? null : '—'), inApp ? 'In-app purchases' : null].filter(Boolean).join(' · ');
     const stars = x.count ? `${nf1.format(x.rating)} ★ · ${nf.format(x.count)} ratings` : src === 'live' ? 'No rating yet in this storefront' : null;
     const shots = x.shots || [];
+    const ratio = (u) => SP.ratio[u] || SHOT_RATIO;
+    const narrow = (W || 0) < 640, gap = 12;
+    const fit = shots.length && W ? (W - gap * (shots.length - 1)) / shots.reduce((t, u) => t + ratio(u), 0) : 0;
+    const shotH = Math.round(Math.max(narrow ? 240 : 320, Math.min(narrow ? 360 : 560, fit || 420)));
     const block = (title, text, max, sub) => (text ? el('section', { class: 'sp-sec' }, el('h3', { class: 'ap-h3' }, title, sub ? el('span', { class: 'sp-sub', text: sub }) : null), longText(text, max)) : null);
     return el('div', { class: 'sp-card' },
-      el('div', { class: 'sp-top', lang: locale, dir: rtl ? 'rtl' : 'ltr' },
-        icon,
-        el('div', { class: 'sp-id' },
-          el('p', { class: 'sp-name', text: x.name || a.storeName || a.name }),
-          x.subtitle ? el('p', { class: 'sp-subtitle', text: x.subtitle }) : null,
-          el('p', { class: 'sp-seller', text: [x.seller, x.genre].filter(Boolean).join(' · ') }))),
-      el('dl', { class: 'sp-meta' },
-        stars ? el('div', {}, el('dt', { text: 'Rating' }), el('dd', { text: stars })) : null,
-        price ? el('div', {}, el('dt', { text: 'Price' }), el('dd', { text: price })) : null,
-        x.age ? el('div', {}, el('dt', { text: 'Age rating' }), el('dd', { text: x.age })) : null),
+      el('div', { class: 'sp-head' },
+        el('div', { class: 'sp-top', lang: locale, dir: rtl ? 'rtl' : 'ltr' },
+          icon,
+          el('div', { class: 'sp-id' },
+            el('p', { class: 'sp-name', text: x.name || a.storeName || a.name }),
+            x.subtitle ? el('p', { class: 'sp-subtitle', text: x.subtitle }) : null,
+            el('p', { class: 'sp-seller', text: [x.seller, x.genre].filter(Boolean).join(' · ') }))),
+        el('dl', { class: 'sp-meta' },
+          stars ? el('div', {}, el('dt', { text: 'Rating' }), el('dd', { text: stars })) : null,
+          price ? el('div', {}, el('dt', { text: 'Price' }), el('dd', { text: price })) : null,
+          x.age ? el('div', {}, el('dt', { text: 'Age rating' }), el('dd', { text: x.age })) : null)),
       x.promo ? el('p', { class: 'sp-promo', lang: locale, dir: rtl ? 'rtl' : 'ltr', text: x.promo }) : null,
       shots.length
-        ? el('div', { class: 'ap-shots sp-shots', tabindex: '0', role: 'group', 'aria-label': 'iPhone screenshots of the product page' }, shots.map((u, j) => el('img', { src: u, alt: `Screenshot ${j + 1} of ${shots.length}`, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' })))
+        ? el('div', { class: 'ap-shots sp-shots', tabindex: '0', role: 'group', 'aria-label': 'iPhone screenshots of the product page', style: `--shot-h:${shotH}px` }, shots.map((u, j) => el('img', { src: u, alt: `Screenshot ${j + 1} of ${shots.length}`, width: Math.round(shotH * ratio(u)), height: shotH, style: `aspect-ratio:${ratio(u)}`, loading: j < 8 ? 'eager' : 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' })))
         : el('p', { class: 'empty', text: src === 'next' ? 'No iPhone screenshots specific to this language: the product page uses those of the primary language.' : 'No iPhone screenshots on this product page.' }),
       el('div', { class: 'sp-texts', lang: locale, dir: rtl ? 'rtl' : 'ltr' },
         block('Description', x.description, 360),
@@ -2387,7 +2683,43 @@
       : '';
     note.hidden = !text; note.textContent = text;
   }
+  // ---------- what a view waits for before it is drawn ----------
+  // The figures (F) come in one file; the rest comes from other calls (live feed, alerts, rankings, keyword targets, the
+  // store listing, the map). A view is drawn once what it shows is in, or failed, or GATE_MAX passed: until then one
+  // skeleton stands in place of the view, never panels that fill in one by one. Returns the loads still to wait for.
+  const GATE_MAX = 12_000;
+  const gaveUp = new Set();
+  let gateSeq = 0;
+  function pending(view = state.view, app = state.app) {
+    const w = [];
+    // A refresh of data already on screen (background reloads) never holds the view.
+    const need = (busy, done, start) => { if (!done) w.push(busy || start()); };
+    const live = () => need(INF.live, liveKnown, loadLive);
+    const alerts = () => need(INF.alerts, AL != null, loadAlerts);
+    const ranks = () => need(INF.ranks, rkTried, loadRanks);
+    const targets = () => need(INF.targets, kwTried, loadKeywords);
+    if (view === 'overview' || view === 'live') live();
+    if (view === 'opportunities') { alerts(); ranks(); targets(); }
+    if (view === 'keywords') { ranks(); targets(); }
+    if (view === 'explore' && !OFF.has('explore')) ranks();
+    if (view === 'countries') need(INF.world, G.features || G.worldTried, () => loadWorld().catch(() => {}));
+    if (view === 'app' && app) {
+      live(); alerts(); ranks();
+      const id = String(app);
+      if (!OFF.has('store-page') && state.os !== 'android') need(INF[`store:${id}|`], SP.tried[id], () => spLoad(id));
+    }
+    return w;
+  }
+  // Waits for `wait` (at most GATE_MAX), then `then()`. Only the latest call of a view runs its `then`.
+  function gate(key, wait, then) {
+    const seq = ++gateSeq;
+    let settled = false;
+    const all = Promise.allSettled(wait).then(() => { settled = true; });
+    Promise.race([all, sleep(GATE_MAX)]).then(() => { if (!settled) gaveUp.add(key); if (seq === gateSeq) then(); });
+  }
   function render() {
+    // A view still waiting from an earlier call is dropped: this call decides what shows.
+    gateSeq++; $('#main').classList.remove('waiting'); $('#main').removeAttribute('aria-busy');
     // Settings and Users: only the frame here (title, nav, which section shows); React fills the sections.
     $('#main').classList.toggle('self', state.view in SELF);
     $('.controls').hidden = state.view in SELF;
@@ -2416,6 +2748,15 @@
     $('#st-range').textContent = NO_PERIOD[state.view] || (r.days === 1 ? `${longDay(r.start)}, vs the previous day` : `From ${longDay(r.start)} to ${longDay(r.end)}, ${nf.format(r.days)} days, vs the previous ${nf.format(r.days)} days`);
     document.title = `${unseen ? `(${unseen}) ` : ''}${title} · Upsideboard`;
     $(`#view-${state.view} > .view-error`)?.remove();
+    // Data still on its way for this view: one skeleton in its place, then the whole view at once.
+    const main = $('#main'), gateKey = `${state.view}|${state.app}`;
+    const wait = gaveUp.has(gateKey) ? [] : pending();
+    if (wait.length) {
+      main.classList.add('waiting'); main.setAttribute('aria-busy', 'true');
+      $('#boot-live').hidden = state.view !== 'overview' || (liveKnown && !L);
+      gate(gateKey, wait, render);
+      return;
+    }
     // App Store-only views ignore the platform filter: they draw their App Store figures under a note.
     const keepOs = state.os;
     if (state.view in NO_OS) state.os = '';
@@ -2488,9 +2829,17 @@
       if (!F.play) state.os = '';
       if (state.app && !appById(state.app)) state.app = '';
       drawStatus();
-      $('#main').classList.remove('booting', 'failed');
       $('#load-error')?.remove();
       $('#no-data')?.remove();
+      // First draw: the loading screen stays up until the view on screen has everything it shows, the live strip and
+      // the alerts (sidebar count) included. Background reloads redraw at once.
+      if ($('#main').classList.contains('booting')) {
+        let settled = false;
+        await Promise.race([Promise.allSettled([...pending(), loadLive(), loadAlerts()]).then(() => { settled = true; }), sleep(GATE_MAX)]);
+        if (!settled) gaveUp.add(`${state.view}|${state.app}`); // past the cap, show what is there, no second wait
+        if (next !== F) return; // a newer load drew meanwhile
+      }
+      $('#main').classList.remove('booting', 'failed');
       render();
       // First connection: the tour starts by itself once, when this page load first shows figures (not when a
       // background reload brings them in while the person is already looking at the page).
@@ -2619,9 +2968,19 @@
       const items = $$('#app-list .pop-item'), i = items.indexOf(document.activeElement);
       (items[i + (ev.key === 'ArrowDown' ? 1 : -1)] || (ev.key === 'ArrowUp' ? $('#app-q') : items[i]))?.focus();
     });
-    $('#f-range-btn').addEventListener('click', () => F && togglePop('#f-range-btn', '#range-pop', () => drawRangePicker(range())));
-    $('#r-day').addEventListener('change', (ev) => ev.target.value && applyDates(ev.target.value, ev.target.value));
-    $('#r-apply').addEventListener('click', () => applyDates($('#r-from').value, $('#r-to').value));
+    $('#f-range-btn').addEventListener('click', () => F && togglePop('#f-range-btn', '#range-pop', () => { drawRangePicker(range()); calOpen(); }));
+    // The calendar: one listener per kind of event on its box, since the days are redrawn.
+    const cal = $('#r-cal');
+    cal.addEventListener('click', (ev) => { const bt = ev.target.closest('.cal-d'); if (bt && bt.getAttribute('aria-disabled') !== 'true') calPick(bt.dataset.d); });
+    cal.addEventListener('pointerover', (ev) => { const bt = ev.target.closest('.cal-d'); if (bt && bt.getAttribute('aria-disabled') !== 'true') calPreview(bt.dataset.d); });
+    cal.addEventListener('focusin', (ev) => { const bt = ev.target.closest('.cal-d'); if (bt) { CAL.focus = bt.dataset.d; if (bt.getAttribute('aria-disabled') !== 'true') calPreview(bt.dataset.d); } });
+    cal.addEventListener('keydown', calKey);
+    $$('#r-mode button').forEach((b) => b.addEventListener('click', () => {
+      CAL.mode = b.dataset.mode; CAL.hover = '';
+      if (CAL.mode === 'day') CAL.b = CAL.a; // a single day: the start of what was picked
+      drawCal();
+    }));
+    $('#r-apply').addEventListener('click', () => { if (CAL.a) applyDates(CAL.a, CAL.mode === 'day' ? CAL.a : CAL.b || CAL.a); });
     // composedPath, not target.closest: opening the app list redraws the button's label, so the element that was clicked
     // is no longer in the page when the click reaches the document, and looked like a click outside.
     document.addEventListener('click', (ev) => { if (!ev.composedPath().some((n) => n.classList?.contains('pick'))) closePops(); });

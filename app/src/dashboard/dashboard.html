@@ -73,14 +73,18 @@
         <div class="pop pop-range" id="range-pop" role="dialog" aria-label="Choose the period" hidden>
           <div class="range-presets" id="range-presets"></div>
           <div class="range-custom">
-            <label for="r-day">Single day</label>
-            <input type="date" id="r-day" class="date">
-            <label for="r-from">From</label>
-            <input type="date" id="r-from" class="date">
-            <label for="r-to">To</label>
-            <input type="date" id="r-to" class="date">
-            <button type="button" class="btn" id="r-apply">Apply these dates</button>
-            <p class="hint" id="r-hint"></p>
+            <div class="cal-top">
+              <div class="groove small" role="radiogroup" aria-label="Kind of period" id="r-mode">
+                <button type="button" role="radio" data-mode="range">From – to</button>
+                <button type="button" role="radio" data-mode="day">Single day</button>
+              </div>
+              <p class="cal-sel" id="r-sel" aria-live="polite"></p>
+            </div>
+            <div class="rcal" id="r-cal"></div>
+            <div class="cal-foot">
+              <p class="hint" id="r-hint"></p>
+              <button type="button" class="btn primary" id="r-apply">Apply</button>
+            </div>
           </div>
         </div>
       </div>
