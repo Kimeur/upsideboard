@@ -612,7 +612,7 @@ function Connections(_: { user: User }) {
       <div className="cx-top">
         <Logo />
         <div className="cx-top-r">
-          <a className="cx-back" href="/dashboard">Open the dashboard</a>
+          {ready && list.length > 0 && <a className="cx-back" href="/dashboard">Open the dashboard</a>}
           <ThemeToggle />
         </div>
       </div>

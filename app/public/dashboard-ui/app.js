@@ -2902,15 +2902,16 @@
   let firstSyncPoll = null;
   async function showNoData() {
     tourTried = true;
-    $('#main').classList.remove('booting', 'failed');
-    $('#st-range').textContent = '';
-    $$('.view[data-view]').forEach((v) => (v.hidden = true));
-    if (state.view in SELF) render();
     let conns = null;
     try { conns = UB.connections ? (await UB.connections()).connections : null; } catch { conns = null; }
     if (F) return; // the figures arrived while the connections were being read
     // No connection of any kind yet (a first login lands here): the next step is adding a key, on Connections.
     if (Array.isArray(conns) && conns.length === 0 && !(state.view in SELF)) { location.replace('/connections'); return; }
+    // Only now is the board shown: leaving for Connections above keeps the loading screen (main stays "booting").
+    $('#main').classList.remove('booting', 'failed');
+    $('#st-range').textContent = '';
+    $$('.view[data-view]').forEach((v) => (v.hidden = true));
+    if (state.view in SELF) render();
     const asc = (conns || []).filter((c) => c.provider === 'app_store_connect');
     const running = asc.filter((c) => c.status === 'syncing' || c.status === 'ok');
     const failed = asc.find((c) => c.status === 'error');
