@@ -283,7 +283,7 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .view-title { font-family: var(--font-display); font-weight: 600; font-size: var(--text-lg); letter-spacing: -0.02em; line-height: 1.2; }
 .view-sub { color: var(--color-muted); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .controls { flex-wrap: wrap; }
-.wrap { padding-inline: max(var(--space-lg), env(safe-area-inset-right)); margin-inline: 0; width: 100%; max-width: calc(var(--wrap) + 2 * var(--space-lg)); align-content: start; }
+.wrap { padding-inline: max(var(--space-lg), env(safe-area-inset-right)); margin-inline: 0; width: 100%; max-width: none; align-content: start; }
 .icon-btn { all: unset; box-sizing: border-box; display: none; width: 36px; height: 36px; place-items: center; border-radius: var(--radius-input); border: 1px solid var(--color-rule-2); background: var(--color-panel); cursor: pointer; }
 .icon-btn:focus-visible, .pick-btn:focus-visible, .pop-item:focus-visible, .btn:focus-visible, .pg:focus-visible, .chip-btn:focus-visible, .tbl-search:focus-visible, .kws-q:focus-visible, .date:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 
