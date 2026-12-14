@@ -12,7 +12,7 @@ import { decrypt, playSecretContext, serverKeys } from "./crypto";
 import { parseServiceAccount, playFacts, playFailure } from "./play";
 import { ranksView } from "../keywords/ranks";
 
-// probe: the hourly run between full syncs, which goes on to a full sync only when Apple has a new day.
+// probe: the hourly check between full syncs, which queues a full sync only when Apple has a new day.
 type Args = { connectionId?: string; probe?: boolean };
 
 // How many days the dashboard figures cover: a 90-day period can be compared with the 90 days before it.
@@ -37,7 +37,8 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
     // Between full syncs only healthy connections are checked: a failing one is retried at the next full sync.
     for (const c of all) {
       if (full) await syncJob.submit({ connectionId: c.id }, { singletonKey: c.id });
-      else if (c.status === "ok") await syncJob.submit({ connectionId: c.id, probe: true }, { singletonKey: c.id });
+      // The check has a key of its own: sharing the sync's key would let a queued check swallow a "Sync now".
+      else if (c.status === "ok") await syncJob.submit({ connectionId: c.id, probe: true }, { singletonKey: `${c.id}:probe` });
     }
     return;
   }
@@ -52,12 +53,15 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
       const get = async (kind: string, key: string) =>
         (await RawReport.findUnique({ where: { connectionId_kind_key: { connectionId: c.id, kind, key } }, select: { text: true } }))?.text ?? null;
       const io = { gzReport: (p: string) => client.gzReport(p), all: (p: string) => client.all(p), cache: { get } };
-      if (!(await ascHasNew(io, { vendor: c.vendorNumber }))) return;
-      console.log(`sync ${c.id}: Apple has a new day, full sync`);
+      if (await ascHasNew(io, { vendor: c.vendorNumber })) {
+        console.log(`sync ${c.id}: Apple has a new day, full sync queued`);
+        // Queued as a regular sync, under the sync's key: folded into one already waiting.
+        await syncJob.submit({ connectionId: c.id }, { singletonKey: c.id });
+      }
     } catch (e) {
       console.log(`sync ${c.id}: check skipped: ${e instanceof Error ? e.message : String(e)}`);
-      return;
     }
+    return;
   }
   try {
     const client = clientFor(c);
