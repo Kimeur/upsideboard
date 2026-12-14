@@ -1,4 +1,5 @@
 import { type ReactNode } from "react";
+import { Logo } from "../site/Logo";
 import { Seo } from "../site/Seo";
 import { SELF_HOSTED } from "../site/edition";
 import marble from "./auth-marble.webp";
@@ -47,6 +48,8 @@ export function AuthPageLayout({
   return (
     <main id="main" className="auth">
       <Seo title={`${title} | Upsideboard`} description="Upsideboard account." path="/login" noindex />
+      {/* No site header on these pages: the logo is the way back home. */}
+      <div className="auth-top"><Logo /></div>
       <div className="auth-card">
         <div className="auth-pn">
           <h1 className="auth-h">{heading ?? title}</h1>
