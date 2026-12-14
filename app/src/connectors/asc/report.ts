@@ -692,11 +692,14 @@ export function buildFacts(raw, log = (_message) => {}) {
   }
   const offset = Object.entries(offsets).sort((x, y) => y[1] - x[1])[0];
   let lastDownloads = null;
+  // Per app, the last day its downloads files cover (shown on the sync status, and to trace a held-back date).
+  const downloadsCoverage = {};
   if (offset) {
     for (const [appId, list] of Object.entries(anDl)) {
       const proc = list.map((f) => f.proc).sort().pop();
       if (!proc) continue;
       const covered = iso(new Date(Date.parse(proc) + Number(offset[0]) * 864e5));
+      downloadsCoverage[appId] = covered;
       // Analytics stopped (no new file) and no first-time download since: an idle app, it would only hold the date back.
       if (lastSales && covered < lastSales && !(lastSold[appId] > covered)) continue;
       if (!lastDownloads || covered < lastDownloads) lastDownloads = covered;
@@ -711,6 +714,8 @@ export function buildFacts(raw, log = (_message) => {}) {
     latestSalesDate: lastSales,
     latestAnalyticsDate: lastAnalytics,
     latestDownloadsDate: lastDownloads,
+    downloadsCoverage,
+    downloadsOffset: offset ? Number(offset[0]) : null,
     currency: 'EUR',
     store: storeAssets,
     // Store metadata Apple refused for this key: versions, pages (custom product pages), events, tests.
