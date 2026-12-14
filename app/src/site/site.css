@@ -352,8 +352,8 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 @keyframes am-drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-2%,1.5%,0) scale(1.05)}}
 /* Tighter fit (14 Dec): the card fits a laptop screen, Wasp's stacked 24px margins removed, the Google button
    labelled, the divider drawn again. */
-.auth{max-width:1120px;padding:28px 24px 72px}
-.auth-card{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);min-height:min(660px,calc(100svh - 132px))}
+.auth{max-width:1120px;padding:24px 24px 32px}
+.auth-card{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);min-height:min(660px,calc(100svh - 116px))}
 .auth-pn{justify-content:center;gap:0;max-width:440px;padding:44px 40px}
 .auth-h{font-size:clamp(30px,2.7vw,38px);line-height:1.04;text-align:left;margin:0 0 10px}
 .auth-sub{text-align:left;margin:0 0 28px;font-size:15px}
