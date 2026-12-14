@@ -734,3 +734,6 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 @media (prefers-reduced-motion:reduce){.cx-slide{animation:none}.src .chk.run,.prog .part,.cx-badge.run::before,.cx-st.now::before,.cx-big .a,.cx-list li.n i{animation:none}}
 .page .cx-card-a a.btn{color:var(--on-acc);text-decoration:none}
 .page .cx-card-a a.btn.gh{color:var(--ink)}
+.page .cx-exts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 4px}
+.conn-play .cx-car{margin-top:4px}
+.cx-slide .box{display:flex;gap:8px;align-items:center;margin:12px 0 4px;font-size:13px;color:var(--ink2)}
