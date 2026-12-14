@@ -82,7 +82,7 @@ test("report dates and finality", () => {
 });
 
 // ---------- dashboard facts (report.ts) ----------
-import { buildFacts, fetchAscRaw } from "../src/connectors/asc/report.ts";
+import { ascHasNew, buildFacts, fetchAscRaw } from "../src/connectors/asc/report.ts";
 
 const SALES_HEAD = "Provider\tProvider Country\tSKU\tDeveloper\tTitle\tVersion\tProduct Type Identifier\tUnits\tDeveloper Proceeds\tBegin Date\tEnd Date\tCustomer Currency\tCountry Code\tCurrency of Proceeds\tApple Identifier\tCustomer Price\tPromo Code\tParent Identifier\tSubscription\tPeriod\tCategory\tCMB\tDevice\tSupported Platforms\tProceeds Reason\tPreserved Pricing\tClient\tOrder Type";
 const salesLine = (o) => SALES_HEAD.split("\t").map((c) => o[c] ?? "").join("\t");
@@ -205,4 +205,28 @@ test("first-sync email: one link to the dashboard, escaped label, app count", as
   assert.ok(!m.html.includes("Mine <&>"));
   assert.match(firstSyncMail({ to: "x", label: "L", keyId: "K", apps: 1, base: "", wrap: (b) => b }).text, /1 app,/);
   assert.match(firstSyncMail({ to: "x", label: "L", keyId: "K", apps: 0, base: "", wrap: (b) => b }).text, /: your account\./);
+});
+
+test("hourly check: a new day at Apple, and nothing to do once yesterday's sales are kept", async () => {
+  const opts = { vendor: "123456", days: 3, now: NOW, worldRatings: false };
+  // A full sync records the downloads report it read, and its instance.
+  const { io, store } = fakeIo();
+  await fetchAscRaw(io, opts);
+  assert.deepEqual(JSON.parse(store.get("probe|downloads")), [{ app: "111", rep: "rp" }]);
+  // Yesterday's sales report is kept: no call at all.
+  const calls0 = [];
+  const quiet = { ...io, gzReport: async (p) => { calls0.push(p); return null; }, all: async (p) => { calls0.push(p); return []; } };
+  assert.equal(await ascHasNew(quiet, opts), false);
+  assert.equal(calls0.length, 0);
+  // Yesterday missing: Apple now has the sales report.
+  store.delete("SALES|2026-03-03");
+  assert.equal(await ascHasNew({ ...io, gzReport: async () => "rows" }, opts), true);
+  // No sales report yet, Analytics has an instance not downloaded: new.
+  const fresh = { ...io, gzReport: async () => null, all: async () => [{ id: "in1" }, { id: "in2" }] };
+  assert.equal(await ascHasNew(fresh, opts), true);
+  // No sales report yet and every instance already downloaded: wait.
+  assert.equal(await ascHasNew({ ...io, gzReport: async () => null, all: async () => [{ id: "in1" }] }, opts), false);
+  // A report the key may no longer read doesn't count as new.
+  const denied = { ...io, gzReport: async () => null, all: async () => { const e = new Error("no"); e.status = 403; throw e; } };
+  assert.equal(await ascHasNew(denied, opts), false);
 });

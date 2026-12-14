@@ -44,7 +44,8 @@ export const connectorsSpec: Spec = [
     entities: ["StoreConnection", "RawReport", "ConnectionFacts", "SalesDay", "User"],
     // A first sync downloads six months of reports and every Analytics file: give it time (pg-boss 8 default: 15 min).
     performExecutorOptions: { pgBoss: { expireInHours: 3, retryLimit: 1, retryDelay: 600 } },
-    // Every 4 hours: Apple publishes each daily report the next morning, Pacific time.
-    schedule: { cron: "17 */4 * * *" },
+    // Every hour: a full sync every 4 hours, and in between a quick check for a day Apple has just published
+    // (Apple publishes each daily report the next morning, Pacific time, at no fixed hour).
+    schedule: { cron: "17 * * * *" },
   }),
 ];
