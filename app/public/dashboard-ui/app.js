@@ -1661,12 +1661,130 @@
       b.addEventListener('click', () => { state.preset = k; state.from = state.to = ''; resetPages(); closePops(); $('#f-range-btn').focus(); render(); });
       return b;
     }));
-    for (const id of ['#r-day', '#r-from', '#r-to']) { $(id).min = first; $(id).max = last; }
-    // The fields show the period on screen, unless the person is typing in them.
-    if (!$('#range-pop').contains(document.activeElement) || $('#range-pop').hidden) {
-      $('#r-from').value = r.start; $('#r-to').value = r.end; $('#r-day').value = r.start === r.end ? r.start : '';
+    // The calendar shows the period on screen each time it opens; while it is open, it keeps what is being picked.
+    if ($('#range-pop').hidden) calReset(r);
+    $('#r-hint').textContent = `Data from ${longDay(first)} to ${longDay(last)}.`;
+  }
+
+  // ---------- the calendar of the period picker ----------
+  // Two months side by side (one on a phone), weeks from Monday. "From – to": a first click sets the start, a second the
+  // end (in either order); "Single day": one click. Days without data are shown but cannot be picked. Keyboard: arrows move
+  // by day and week, Home/End to the week's ends, Page Up/Down by month (with Shift, by year), Enter or Space picks.
+  // Dates are "YYYY-MM-DD" strings, computed at noon UTC (addDays) so no time zone moves a day.
+  const svgIcon = (d) => {
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+    svg.setAttribute('class', 'ic'); svg.setAttribute('viewBox', '0 0 20 20'); svg.setAttribute('aria-hidden', 'true');
+    path.setAttribute('d', d); svg.append(path); return svg;
+  };
+  const CAL = { mode: 'range', a: '', b: '', hover: '', month: '', focus: '' };
+  const monthOf = (d) => d.slice(0, 7);
+  const addMonths = (ym, n) => { const [y, m] = ym.split('-').map(Number), t = y * 12 + (m - 1) + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`; };
+  const monthName = (ym) => new Date(`${ym}-01T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const calMonths = () => (matchMedia('(min-width: 46rem)').matches ? 2 : 1);
+  const calDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  function calReset(r) {
+    CAL.mode = !state.preset && r.start === r.end ? 'day' : 'range';
+    CAL.a = r.start; CAL.b = r.end; CAL.hover = ''; CAL.focus = r.end;
+    CAL.month = addMonths(monthOf(r.end), 1 - calMonths());
+  }
+  function calOpen() { calReset(range()); drawCal(); }
+  // Keeps `d` inside the months shown, moving them when it falls outside.
+  function calShow(d) {
+    const n = calMonths(), m = monthOf(d);
+    if (m < CAL.month) CAL.month = m;
+    else if (m > addMonths(CAL.month, n - 1)) CAL.month = addMonths(m, 1 - n);
+  }
+  function calPick(d) {
+    const { first, last } = bounds();
+    if (d < first || d > last) return;
+    if (CAL.mode === 'day' || !CAL.a || CAL.b) { CAL.a = d; CAL.b = CAL.mode === 'day' ? d : ''; }
+    else if (d < CAL.a) { CAL.b = CAL.a; CAL.a = d; }
+    else CAL.b = d;
+    CAL.focus = d; CAL.hover = '';
+    drawCal(true);
+  }
+  function drawCal(keepFocus) {
+    const { first, last } = bounds();
+    const host = $('#r-cal'), n = calMonths();
+    const had = keepFocus || host.contains(document.activeElement);
+    $$('#r-mode button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === CAL.mode)));
+    // What is picked so far, in words, and whether it can be applied.
+    const a = CAL.a;
+    const days = a && CAL.b ? Math.round((Date.parse(CAL.b) - Date.parse(a)) / 864e5) + 1 : 0;
+    $('#r-sel').replaceChildren(...(CAL.mode === 'day'
+      ? [el('span', { class: 'cal-l', text: 'Day' }), el('strong', { text: a ? calDay(a) : 'Pick a day' })]
+      : [el('span', { class: 'cal-l', text: 'From' }), el('strong', { text: a ? calDay(a) : 'Pick a day' }), el('span', { class: 'cal-l', text: 'to' }), el('strong', { class: CAL.b ? null : 'cal-todo', text: CAL.b ? calDay(CAL.b) : a ? 'Pick the last day' : '—' }), days ? el('span', { class: 'cal-n', text: `${nf.format(days)} day${days !== 1 ? 's' : ''}` }) : null]));
+    $('#r-apply').disabled = !a; // with only a start, the period is that day
+    // The range drawn: what is picked, or while the end is being chosen, up to the day under the pointer or focus.
+    const lo = a, hi = CAL.b || (CAL.mode === 'range' && a ? (CAL.hover || '') : '');
+    const [r0, r1] = hi && hi < lo ? [hi, lo] : [lo, hi || lo];
+    const today = localDay(Date.now());
+    const canPrev = CAL.month > monthOf(first), canNext = addMonths(CAL.month, n - 1) < monthOf(last);
+    const nav = (dir, label, ok) => {
+      const bt = el('button', { type: 'button', class: `cal-nav cal-${dir < 0 ? 'prev' : 'next'}`, 'aria-label': label, disabled: ok ? null : '' }, svgIcon(dir < 0 ? 'm12 5-5 5 5 5' : 'm8 5 5 5-5 5'));
+      bt.addEventListener('click', () => { CAL.month = addMonths(CAL.month, dir); const f = `${addMonths(monthOf(CAL.focus || CAL.a || last), dir)}-01`; CAL.focus = f; drawCal(); });
+      return bt;
+    };
+    const months = d3.range(n).map((k) => {
+      const ym = addMonths(CAL.month, k), start = `${ym}-01`;
+      const lead = (new Date(`${start}T12:00:00Z`).getUTCDay() + 6) % 7;
+      const count = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+      const cells = [...Array(lead).fill(null), ...d3.range(count).map((j) => addDays(start, j))];
+      while (cells.length % 7) cells.push(null);
+      const rows = d3.range(cells.length / 7).map((w) => el('div', { class: 'cal-row', role: 'row' }, cells.slice(w * 7, w * 7 + 7).map((d) => {
+        if (!d) return el('span', { class: 'cal-pad', role: 'gridcell' });
+        const off = d < first || d > last;
+        const inR = r0 && d >= r0 && d <= r1;
+        const cls = ['cal-d', off ? 'off' : '', inR ? 'in' : '', d === r0 ? 'start' : '', d === r1 ? 'end' : '', d === today ? 'today' : ''].filter(Boolean).join(' ');
+        const bt = el('button', { type: 'button', class: cls, 'data-d': d, tabindex: d === CAL.focus ? '0' : '-1', 'aria-selected': String(!!(a && (d === a || d === CAL.b))), 'aria-disabled': off ? 'true' : null, 'aria-label': `${new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}${off ? ', no data' : ''}`, text: String(+d.slice(8)) });
+        return el('span', { role: 'gridcell', class: `cal-c${inR && r0 !== r1 ? ` band${d === r0 ? ' b-start' : ''}${d === r1 ? ' b-end' : ''}` : ''}` }, bt);
+      })));
+      return el('div', { class: 'cal-m' },
+        el('p', { class: 'cal-mh', id: `cal-mh-${k}`, text: monthName(ym) }),
+        el('div', { class: 'cal-grid', role: 'grid', 'aria-labelledby': `cal-mh-${k}` },
+          el('div', { class: 'cal-row cal-wk', role: 'row' }, ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((w, j) => el('span', { role: 'columnheader', 'aria-label': ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][j], text: w }))),
+          rows));
+    });
+    // The focused day must be one of the days drawn (else Tab could not reach the grid).
+    const shown = [`${CAL.month}-01`, addDays(`${addMonths(CAL.month, n)}-01`, -1)];
+    if (!CAL.focus || CAL.focus < shown[0] || CAL.focus > shown[1]) CAL.focus = CAL.a && CAL.a >= shown[0] && CAL.a <= shown[1] ? CAL.a : shown[0];
+    host.replaceChildren(el('div', { class: 'cal-navs' }, nav(-1, 'Previous month', canPrev), nav(1, 'Next month', canNext)), el('div', { class: 'cal-ms' }, months));
+    const fb = $(`.cal-d[data-d="${CAL.focus}"]`, host);
+    if (fb) { $$('.cal-d[tabindex="0"]', host).forEach((x) => x.setAttribute('tabindex', '-1')); fb.setAttribute('tabindex', '0'); if (had) fb.focus(); }
+  }
+  // Only the classes move while the pointer or the focus runs over the days (no redraw, so clicks are never lost).
+  function calPreview(d) {
+    if (CAL.mode !== 'range' || !CAL.a || CAL.b || CAL.hover === d) return;
+    CAL.hover = d;
+    const [r0, r1] = d < CAL.a ? [d, CAL.a] : [CAL.a, d];
+    $$('#r-cal .cal-d').forEach((bt) => {
+      const x = bt.dataset.d, inR = x >= r0 && x <= r1;
+      bt.classList.toggle('in', inR); bt.classList.toggle('start', x === r0); bt.classList.toggle('end', x === r1);
+      const c = bt.parentElement;
+      c.classList.toggle('band', inR && r0 !== r1); c.classList.toggle('b-start', inR && x === r0 && r0 !== r1); c.classList.toggle('b-end', inR && x === r1 && r0 !== r1);
+    });
+  }
+  function calKey(ev) {
+    const bt = ev.target.closest?.('.cal-d');
+    if (!bt) return;
+    const d = bt.dataset.d, wd = (new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7;
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -wd, End: 6 - wd }[ev.key];
+    let to = null;
+    if (step != null) to = addDays(d, step);
+    else if (ev.key === 'PageUp' || ev.key === 'PageDown') {
+      const ym = addMonths(monthOf(d), (ev.key === 'PageUp' ? -1 : 1) * (ev.shiftKey ? 12 : 1));
+      const len = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+      to = `${ym}-${String(Math.min(+d.slice(8), len)).padStart(2, '0')}`;
     }
-    $('#r-hint').textContent = `Data from ${longDay(first)} to ${longDay(last)}. The period is compared with the same length of time just before.`;
+    if (!to) return;
+    ev.preventDefault();
+    const { first, last } = bounds();
+    if (to < first) to = first; if (to > last) to = last;
+    const was = CAL.month;
+    CAL.focus = to; calShow(to);
+    const shownBtn = CAL.month === was ? $(`#r-cal .cal-d[data-d="${to}"]`) : null;
+    if (shownBtn) { $$('#r-cal .cal-d[tabindex="0"]').forEach((x) => x.setAttribute('tabindex', '-1')); shownBtn.setAttribute('tabindex', '0'); shownBtn.focus(); calPreview(to); }
+    else drawCal(true);
   }
   function applyDates(from, to) {
     const { first, last } = bounds();
@@ -2741,9 +2859,19 @@
       const items = $$('#app-list .pop-item'), i = items.indexOf(document.activeElement);
       (items[i + (ev.key === 'ArrowDown' ? 1 : -1)] || (ev.key === 'ArrowUp' ? $('#app-q') : items[i]))?.focus();
     });
-    $('#f-range-btn').addEventListener('click', () => F && togglePop('#f-range-btn', '#range-pop', () => drawRangePicker(range())));
-    $('#r-day').addEventListener('change', (ev) => ev.target.value && applyDates(ev.target.value, ev.target.value));
-    $('#r-apply').addEventListener('click', () => applyDates($('#r-from').value, $('#r-to').value));
+    $('#f-range-btn').addEventListener('click', () => F && togglePop('#f-range-btn', '#range-pop', () => { drawRangePicker(range()); calOpen(); }));
+    // The calendar: one listener per kind of event on its box, since the days are redrawn.
+    const cal = $('#r-cal');
+    cal.addEventListener('click', (ev) => { const bt = ev.target.closest('.cal-d'); if (bt && bt.getAttribute('aria-disabled') !== 'true') calPick(bt.dataset.d); });
+    cal.addEventListener('pointerover', (ev) => { const bt = ev.target.closest('.cal-d'); if (bt && bt.getAttribute('aria-disabled') !== 'true') calPreview(bt.dataset.d); });
+    cal.addEventListener('focusin', (ev) => { const bt = ev.target.closest('.cal-d'); if (bt) { CAL.focus = bt.dataset.d; if (bt.getAttribute('aria-disabled') !== 'true') calPreview(bt.dataset.d); } });
+    cal.addEventListener('keydown', calKey);
+    $$('#r-mode button').forEach((b) => b.addEventListener('click', () => {
+      CAL.mode = b.dataset.mode; CAL.hover = '';
+      if (CAL.mode === 'day') CAL.b = CAL.a; // a single day: the start of what was picked
+      drawCal();
+    }));
+    $('#r-apply').addEventListener('click', () => { if (CAL.a) applyDates(CAL.a, CAL.mode === 'day' ? CAL.a : CAL.b || CAL.a); });
     // composedPath, not target.closest: opening the app list redraws the button's label, so the element that was clicked
     // is no longer in the page when the click reaches the document, and looked like a click outside.
     document.addEventListener('click', (ev) => { if (!ev.composedPath().some((n) => n.classList?.contains('pick'))) closePops(); });
