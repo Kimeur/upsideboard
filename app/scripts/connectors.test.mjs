@@ -230,3 +230,11 @@ test("hourly check: a new day at Apple, and nothing to do once yesterday's sales
   const denied = { ...io, gzReport: async () => null, all: async () => { const e = new Error("no"); e.status = 403; throw e; } };
   assert.equal(await ascHasNew(denied, opts), false);
 });
+
+test("facts: last day of Analytics downloads, for a dashboard ahead of the sales report", async () => {
+  const f = buildFacts(await fetchAscRaw(fakeIo().io, { vendor: "123456", days: 3, now: NOW, worldRatings: false }));
+  assert.equal(f.latestDownloadsDate, "2026-03-02");
+  assert.equal(f.latestSalesDate, "2026-03-03");
+  const none = buildFacts(await fetchAscRaw(fakeIo({ analytics: false }).io, { vendor: "123456", days: 3, now: NOW, worldRatings: false }));
+  assert.equal(none.latestDownloadsDate, null);
+});
