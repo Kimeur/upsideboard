@@ -197,10 +197,11 @@
   function spark(values, { w = 140, h = 28 } = {}) {
     const svg = d3.create('svg').attr('viewBox', `0 0 ${w} ${h}`).attr('preserveAspectRatio', 'none').attr('aria-hidden', 'true').attr('class', 'spark');
     const max = d3.max(values) || 1;
-    const x = d3.scaleLinear([0, values.length - 1], [1, w - 1]);
-    const y = d3.scaleLinear([0, max], [h - 2, 2]);
-    svg.append('path').attr('d', d3.area().x((_, j) => x(j)).y0(h).y1((v) => y(v))(values)).style('fill', 'color-mix(in oklab, var(--color-series) 12%, transparent)');
-    svg.append('path').attr('d', d3.line().x((_, j) => x(j)).y((v) => y(v))(values)).style('fill', 'none').style('stroke', 'var(--color-series)').style('stroke-width', 1.5).attr('vector-effect', 'non-scaling-stroke');
+    const x = d3.scaleLinear([0, Math.max(1, values.length - 1)], [1, w - 1]);
+    const y = d3.scaleLinear([0, max], [h - 2, 3]);
+    const fill = gradient(svg, 0.22);
+    svg.append('path').attr('d', d3.area().curve(d3.curveMonotoneX).x((_, j) => x(j)).y0(h).y1((v) => y(v))(values)).attr('fill', `url(#${fill})`);
+    svg.append('path').attr('d', d3.line().curve(d3.curveMonotoneX).x((_, j) => x(j)).y((v) => y(v))(values)).attr('class', 'c-line').style('stroke-width', 1.5).attr('vector-effect', 'non-scaling-stroke');
     return svg.node();
   }
   const fmt = { int: (v) => nf.format(Math.round(v)), eur: (v) => eur.format(v), pct: (v) => pct(v), dur: (s) => (s >= 60 ? `${nf1.format(s / 60)} min` : `${Math.round(s)} s`), dec: (v) => nf1.format(v) };
@@ -369,52 +370,148 @@
     if (more > 0) host.append(el('li', {}, el('span', { text: more === 1 ? 'and 1 older change in this period' : `and ${more} older changes in this period` })));
   }
 
+  // ---------- chart parts every chart shares ----------
+  // The charts draw in the coral of the brand (--chart, #F0735A), on light horizontal gridlines with the values on the
+  // left and the days below, no axis lines. Hovering (or touching) shows a crosshair and a small card with the figures.
+  let chartSeq = 0;
+  // A vertical coral gradient for areas, with an id of its own (two charts never share one: the first would win).
+  function gradient(svg, top = 0.26) {
+    const id = `cg-${++chartSeq}`;
+    const g = svg.append('defs').append('linearGradient').attr('id', id).attr('x1', 0).attr('x2', 0).attr('y1', 0).attr('y2', 1);
+    g.append('stop').attr('offset', '0%').style('stop-color', 'var(--chart)').style('stop-opacity', top);
+    g.append('stop').attr('offset', '100%').style('stop-color', 'var(--chart)').style('stop-opacity', 0);
+    return id;
+  }
+  const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+  const eurCompact = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 });
+  const axisNum = (money) => (v) => (money ? (Math.abs(v) >= 1e4 ? eurCompact.format(v) : eur0.format(v)) : Math.abs(v) >= 1e4 ? compact.format(v) : nf.format(v));
+  // Left margin that fits the widest value label.
+  const leftFor = (labels) => Math.max(28, 12 + 6.6 * Math.max(0, ...labels.map((t) => String(t).length)));
+  // Horizontal gridlines with their values; the zero line a little stronger.
+  function yGrid(svg, y, ticks, x0, x1, f) {
+    const g = svg.append('g').attr('class', 'c-grid');
+    for (const v of ticks) {
+      g.append('line').attr('x1', x0).attr('x2', x1).attr('y1', y(v)).attr('y2', y(v)).attr('class', v === 0 ? 'zero' : null);
+      g.append('text').attr('x', x0 - 8).attr('y', y(v)).attr('dy', '0.32em').attr('text-anchor', 'end').text(f(v));
+    }
+  }
+  // Day labels under the chart, every `step` days, the first and last kept clear of the edges.
+  function xDays(svg, xs, labels, yPos) {
+    const g = svg.append('g').attr('class', 'c-x');
+    xs.forEach((x, j) => g.append('text').attr('x', x).attr('y', yPos).attr('text-anchor', 'middle').text(labels[j]));
+  }
+  function dayTicks(n, W) {
+    const tickN = Math.max(2, Math.min(n, Math.floor(W / 96)));
+    const step = Math.max(1, Math.round((n - 1) / (tickN - 1)));
+    const t = d3.range(0, n, step);
+    // The last day gets its label when it is not too close to the one before.
+    if (n > 1 && t[t.length - 1] !== n - 1 && n - 1 - t[t.length - 1] >= step * 0.6) t.push(n - 1);
+    return t;
+  }
+  // The card under the pointer: a title, then a row per figure (swatch, label, value, change), then notes.
+  let tipTimer = 0;
+  function tipShow(ev, title, rows = [], notes = []) {
+    clearTimeout(tipTimer);
+    tip.classList.add('tip-card');
+    tip.replaceChildren(
+      el('p', { class: 'tip-t', text: title }),
+      rows.length ? el('dl', { class: 'tip-rows' }, rows.map((r) => el('div', {}, el('dt', {}, el('i', { class: `tip-sw ${r.sw || ''}`, 'aria-hidden': 'true' }), r.label), el('dd', {}, r.value, r.delta || null)))) : null,
+      ...notes.map((n) => el('p', { class: 'tip-n', text: n })));
+    tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    const left = ev.clientX + 16 + w > innerWidth - 8 ? ev.clientX - 16 - w : ev.clientX + 16;
+    tip.style.left = `${Math.max(8, left)}px`;
+    tip.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, ev.clientY - h - 12))}px`;
+    // A finger has no "leave": the card goes after a moment.
+    if (ev.pointerType === 'touch') tipTimer = setTimeout(tipHide, 2600);
+  }
+  function tipHide() { clearTimeout(tipTimer); tip.hidden = true; tip.classList.remove('tip-card'); }
+  addEventListener('scroll', () => { if (!tip.hidden) tipHide(); }, { passive: true, capture: true });
+  // A bar with rounded top corners (radius r), from y down to the baseline y + h.
+  function barPath(x, y, w, h, r = 3) {
+    if (!(h > 0) || !(w > 0)) return '';
+    r = Math.min(r, w / 2, h);
+    return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+  }
+  const changeTag = (cur, prev) => { if (!prev) return null; const ch = cur / prev - 1; return el('span', { class: `tip-d ${Math.abs(ch) < 0.005 ? 'flat' : ch > 0 ? 'up' : 'down'}`, text: `${ch >= 0 ? '+' : '−'}${nf1.format(Math.abs(ch * 100))}%` }); };
+  // The line draws itself in once per chart box; later redraws (another period, a resize) show it at once.
+  const animate = (host) => { const first = !host.dataset.drawn; host.dataset.drawn = '1'; return first && !reduceMotion; };
+
   function lineChart(host, cur, prev, { money = false, label = '', markers = [] } = {}) {
     host.replaceChildren();
-    const W = host.clientWidth || 800, H = host.classList.contains('small') ? 200 : 260, m = { t: 12, r: 12, b: 26, l: money ? 52 : 40 };
+    const W = host.clientWidth || 800, H = host.classList.contains('small') ? 200 : 260;
     const max = Math.max(1, d3.max(cur, (d) => d.v) || 0, d3.max(prev || [], (d) => d.v) || 0);
-    const x = d3.scaleLinear([0, cur.length - 1], [m.l, W - m.r]);
-    const y = d3.scaleLinear([0, max], [H - m.b, m.t]).nice();
-    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `${label} per day, period and previous period`);
-    const yTicks = y.ticks(4).filter((v) => Number.isInteger(v));
-    svg.append('g').attr('class', 'grid').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues(yTicks).tickSize(-(W - m.l - m.r)).tickFormat((v) => (money ? eur0.format(v) : nf.format(v)))).call((g) => g.select('.domain').remove()).call((g) => g.selectAll('line').style('stroke', 'var(--color-grid)'));
-    const tickN = Math.max(2, Math.min(cur.length, Math.floor(W / 90)));
-    const step = Math.max(1, Math.round((cur.length - 1) / (tickN - 1)));
-    const ticks = d3.range(0, cur.length, step);
-    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(ticks).tickFormat((j) => dayFmt(cur[j].date)).tickSizeOuter(0)).call((g) => g.selectAll('line,path').style('stroke', 'var(--color-rule-2)'));
-    const line = d3.line().x((_, j) => x(j)).y((d) => y(d.v));
-    if (prev) svg.append('path').attr('d', line(prev)).style('fill', 'none').style('stroke', 'var(--color-series-2)').style('stroke-width', 1.5).style('stroke-dasharray', '4 3');
-    svg.append('path').attr('d', d3.area().x((_, j) => x(j)).y0(H - m.b).y1((d) => y(d.v))(cur)).style('fill', 'color-mix(in oklab, var(--color-series) 10%, transparent)');
-    svg.append('path').attr('d', line(cur)).style('fill', 'none').style('stroke', 'var(--color-series)').style('stroke-width', 2);
-    const last = cur.length - 1;
-    svg.append('circle').attr('cx', x(last)).attr('cy', y(cur[last].v)).attr('r', 3.5).style('fill', 'var(--color-series)');
+    const y = d3.scaleLinear([0, max], [H - 30, 14]).nice(4);
+    const yTicks = y.ticks(4).filter((v) => money || Number.isInteger(v));
+    const f = axisNum(money);
+    const m = { t: 14, r: 14, b: 30, l: leftFor(yTicks.map(f)) };
+    const x = d3.scaleLinear([0, Math.max(1, cur.length - 1)], [m.l, W - m.r]);
+    const svg = d3.select(host).append('svg').attr('class', 'c-svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `${label} per day, period and previous period`);
+    yGrid(svg, y, yTicks, m.l, W - m.r, f);
+    const ticks = dayTicks(cur.length, W - m.l);
+    xDays(svg, ticks.map((j) => x(j)), ticks.map((j) => dayFmt(cur[j].date)), H - 8);
     const dayIndex = new Map(cur.map((d, j) => [d.date, j]));
     drawMarkers(svg, markers, (d) => (dayIndex.has(d) ? x(dayIndex.get(d)) : null), m.t, H - m.b);
-    const focus = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--color-rule-2)').style('opacity', 0);
-    const f = money ? eur.format : nf.format;
-    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).style('fill', 'transparent')
-      .on('pointermove', (ev) => {
+    const line = d3.line().curve(d3.curveMonotoneX).x((_, j) => x(j)).y((d) => y(d.v));
+    if (prev) svg.append('path').attr('d', line(prev)).attr('class', 'c-prev');
+    const fill = gradient(svg);
+    const area = svg.append('path').attr('d', d3.area().curve(d3.curveMonotoneX).x((_, j) => x(j)).y0(y(0)).y1((d) => y(d.v))(cur)).attr('fill', `url(#${fill})`);
+    const path = svg.append('path').attr('d', line(cur)).attr('class', 'c-line');
+    const last = cur.length - 1;
+    svg.append('circle').attr('cx', x(last)).attr('cy', y(cur[last].v)).attr('r', 7).attr('class', 'c-halo');
+    svg.append('circle').attr('cx', x(last)).attr('cy', y(cur[last].v)).attr('r', 3.5).attr('class', 'c-dot');
+    if (animate(host)) {
+      const len = path.node().getTotalLength?.() || 0;
+      if (len) path.style('stroke-dasharray', `${len} ${len}`).style('stroke-dashoffset', len).transition().duration(700).ease(d3.easeCubicOut).style('stroke-dashoffset', 0).on('end', () => path.style('stroke-dasharray', null));
+      area.style('opacity', 0).transition().delay(200).duration(600).style('opacity', 1);
+    }
+    // Crosshair: a line down the day under the pointer, a dot on each curve, and the card.
+    const hair = svg.append('g').attr('class', 'c-hair').style('display', 'none');
+    const vline = hair.append('line').attr('y1', m.t).attr('y2', y(0));
+    const pdot = prev ? hair.append('circle').attr('r', 3.5).attr('class', 'c-pdot') : null;
+    const cdot = hair.append('circle').attr('r', 4.5).attr('class', 'c-dot c-dot-ring');
+    const fv = money ? eur.format : nf.format;
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('class', 'c-hit')
+      .on('pointermove pointerdown', (ev) => {
         const [px] = d3.pointer(ev); const j = Math.max(0, Math.min(last, Math.round(x.invert(px))));
-        focus.attr('x1', x(j)).attr('x2', x(j)).style('opacity', 1);
-        tip.hidden = false;
-        tip.textContent = `${longDay(cur[j].date)}: ${f(cur[j].v)}${prev ? `   (previous: ${f(prev[j].v)})` : ''}${markerTip(markers, cur[j].date, !state.app)}`;
-        tip.style.left = `${Math.min(ev.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`; tip.style.top = `${ev.clientY - 36}px`;
+        hair.style('display', null);
+        vline.attr('x1', x(j)).attr('x2', x(j));
+        cdot.attr('cx', x(j)).attr('cy', y(cur[j].v));
+        if (pdot && prev[j]) pdot.attr('cx', x(j)).attr('cy', y(prev[j].v));
+        const notes = markerTip(markers, cur[j].date, !state.app).split('\n').filter(Boolean);
+        tipShow(ev, longDay(cur[j].date), [
+          { sw: 'cur', label: label || 'Period', value: fv(cur[j].v), delta: prev?.[j] ? changeTag(cur[j].v, prev[j].v) : null },
+          ...(prev?.[j] ? [{ sw: 'prev', label: `Previous, ${dayFmt(prev[j].date)}`, value: fv(prev[j].v) }] : []),
+        ], notes);
       })
-      .on('pointerleave', () => { tip.hidden = true; focus.style('opacity', 0); });
+      .on('pointerleave', () => { hair.style('display', 'none'); tipHide(); });
   }
+  // Two series as bars side by side, per day (installs and deletions).
   function dualBars(host, a, b, la, lb) {
     host.replaceChildren();
-    const W = host.clientWidth || 600, H = 200, m = { t: 10, r: 10, b: 26, l: 36 };
+    const W = host.clientWidth || 600, H = 200;
     const max = Math.max(1, d3.max(a, (d) => d.v) || 0, d3.max(b, (d) => d.v) || 0);
-    const x = d3.scaleBand(a.map((d) => d.date), [m.l, W - m.r]).padding(0.25);
-    const y = d3.scaleLinear([0, max], [H - m.b, m.t]).nice();
-    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `${la} and ${lb} per day`);
-    svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues(y.ticks(4).filter((v) => Number.isInteger(v))).tickSize(-(W - m.l - m.r)).tickFormat(nf.format)).call((g) => g.select('.domain').remove()).call((g) => g.selectAll('line').style('stroke', 'var(--color-grid)'));
-    const bw = x.bandwidth() / 2;
-    svg.append('g').selectAll('rect').data(a).join('rect').attr('x', (d) => x(d.date)).attr('width', bw).attr('y', (d) => y(d.v)).attr('height', (d) => H - m.b - y(d.v)).style('fill', 'var(--color-series)');
-    svg.append('g').selectAll('rect').data(b).join('rect').attr('x', (d) => x(d.date) + bw).attr('width', bw).attr('y', (d) => y(d.v)).attr('height', (d) => H - m.b - y(d.v)).style('fill', 'var(--color-series-2)');
-    const tickEvery = Math.max(1, Math.ceil(a.length / Math.floor(W / 90)));
-    svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(a.map((d) => d.date).filter((_, j) => j % tickEvery === 0)).tickFormat(dayFmt).tickSizeOuter(0)).call((g) => g.selectAll('line,path').style('stroke', 'var(--color-rule-2)'));
+    const y = d3.scaleLinear([0, max], [H - 30, 12]).nice(4);
+    const yTicks = y.ticks(4).filter((v) => Number.isInteger(v));
+    const f = axisNum(false);
+    const m = { t: 12, r: 10, b: 30, l: leftFor(yTicks.map(f)) };
+    const x = d3.scaleBand(a.map((d) => d.date), [m.l, W - m.r]).paddingInner(0.28).paddingOuter(0.1);
+    const svg = d3.select(host).append('svg').attr('class', 'c-svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `${la} and ${lb} per day`);
+    yGrid(svg, y, yTicks, m.l, W - m.r, f);
+    const bw = x.bandwidth() / 2, r = Math.min(3, bw / 2);
+    const band = svg.append('rect').attr('class', 'c-band').attr('y', m.t).attr('height', y(0) - m.t).attr('width', x.step()).style('display', 'none');
+    svg.append('g').selectAll('path').data(a).join('path').attr('class', 'c-bar').attr('d', (d) => barPath(x(d.date), y(d.v), bw - 0.5, y(0) - y(d.v), r));
+    svg.append('g').selectAll('path').data(b).join('path').attr('class', 'c-bar2').attr('d', (d) => barPath(x(d.date) + bw + 0.5, y(d.v), bw - 0.5, y(0) - y(d.v), r));
+    const ticks = dayTicks(a.length, W - m.l);
+    xDays(svg, ticks.map((j) => x(a[j].date) + x.bandwidth() / 2), ticks.map((j) => dayFmt(a[j].date)), H - 8);
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('class', 'c-hit')
+      .on('pointermove pointerdown', (ev) => {
+        const [px] = d3.pointer(ev);
+        const j = Math.max(0, Math.min(a.length - 1, Math.floor((px - m.l - x.step() * x.paddingOuter()) / x.step())));
+        band.style('display', null).attr('x', x(a[j].date) - (x.step() - x.bandwidth()) / 2);
+        tipShow(ev, longDay(a[j].date), [{ sw: 'cur', label: la, value: nf.format(a[j].v) }, { sw: 'bar2', label: lb, value: nf.format(b[j]?.v || 0) }]);
+      })
+      .on('pointerleave', () => { band.style('display', 'none'); tipHide(); });
   }
 
   // ---------- opportunities (period aware) ----------
@@ -1248,26 +1345,33 @@
   }
   function hoursChart(host, hours, nowHour) {
     host.replaceChildren();
-    const W = host.clientWidth || 600, H = 200, m = { t: 10, r: 8, b: 24, l: 30 };
+    const W = host.clientWidth || 600, H = 200;
     const max = Math.max(3, d3.max(hours, (d) => Math.max(d.cur, d.prev)));
-    const x = d3.scaleBand(hours.map((d) => d.h), [m.l, W - m.r]).padding(0.2);
-    const y = d3.scaleLinear([0, max], [H - m.b, m.t]).nice();
+    const y = d3.scaleLinear([0, max], [H - 30, 12]).nice(3);
+    const yTicks = y.ticks(3).filter((v) => Number.isInteger(v));
+    const m = { t: 12, r: 8, b: 30, l: leftFor(yTicks.map(String)) };
+    const x = d3.scaleBand(hours.map((d) => d.h), [m.l, W - m.r]).paddingInner(0.24).paddingOuter(0.1);
     const total = d3.sum(hours, (d) => d.cur);
-    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `Events per hour today: ${total} in total, compared with yesterday`);
-    svg.append('g').attr('class', 'grid').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(3).tickSize(-(W - m.l - m.r)).tickFormat(d3.format('d'))).call((g) => g.select('.domain').remove());
-    const bw = x.bandwidth() / 2;
-    svg.append('g').selectAll('rect').data(hours).join('rect').attr('x', (d) => x(d.h)).attr('width', bw).attr('y', (d) => y(d.prev)).attr('height', (d) => H - m.b - y(d.prev)).style('fill', 'var(--color-series-2)');
-    svg.append('g').selectAll('rect').data(hours.filter((d) => d.h <= nowHour)).join('rect').attr('x', (d) => x(d.h) + bw).attr('width', bw).attr('y', (d) => y(d.cur)).attr('height', (d) => H - m.b - y(d.cur)).style('fill', 'var(--color-series)');
-    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(hours.map((d) => d.h).filter((h) => h % (W < 420 ? 6 : 3) === 0)).tickFormat((h) => `${h}:00`).tickSizeOuter(0));
-    // "Now" marker.
-    svg.append('line').attr('x1', x(nowHour) + x.bandwidth()).attr('x2', x(nowHour) + x.bandwidth()).attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--color-rule-2)').style('stroke-dasharray', '2 3');
-    svg.append('g').selectAll('rect').data(hours).join('rect').attr('x', (d) => x(d.h) - x.step() * 0.1).attr('width', x.step()).attr('y', m.t).attr('height', H - m.t - m.b).style('fill', 'transparent')
-      .on('pointermove', (ev, d) => {
-        tip.hidden = false;
-        tip.textContent = `${d.h}:00 – ${d.h + 1}:00\nToday: ${d.h <= nowHour ? d.cur : 'not yet'}\nYesterday: ${d.prev}`;
-        tip.style.left = `${Math.min(ev.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`; tip.style.top = `${ev.clientY - 56}px`;
+    const svg = d3.select(host).append('svg').attr('class', 'c-svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `Events per hour today: ${total} in total, compared with yesterday`);
+    yGrid(svg, y, yTicks, m.l, W - m.r, d3.format('d'));
+    const bw = x.bandwidth() / 2, r = Math.min(3, bw / 2);
+    const band = svg.append('rect').attr('class', 'c-band').attr('y', m.t).attr('height', y(0) - m.t).attr('width', x.step()).style('display', 'none');
+    svg.append('g').selectAll('path').data(hours).join('path').attr('class', 'c-bar2').attr('d', (d) => barPath(x(d.h), y(d.prev), bw - 0.5, y(0) - y(d.prev), r));
+    svg.append('g').selectAll('path').data(hours.filter((d) => d.h <= nowHour)).join('path').attr('class', 'c-bar').attr('d', (d) => barPath(x(d.h) + bw + 0.5, y(d.cur), bw - 0.5, y(0) - y(d.cur), r));
+    const lab = hours.map((d) => d.h).filter((h) => h % (W < 420 ? 6 : 3) === 0);
+    xDays(svg, lab.map((h) => x(h) + x.bandwidth() / 2), lab.map((h) => `${h}:00`), H - 8);
+    // Now: a dashed line after the current hour.
+    const nx = x(nowHour) + x.bandwidth() + (x.step() - x.bandwidth()) / 2;
+    svg.append('line').attr('class', 'c-now').attr('x1', nx).attr('x2', nx).attr('y1', m.t).attr('y2', y(0));
+    svg.append('text').attr('class', 'c-now-l').attr('x', nx + 4).attr('y', m.t + 8).text('now');
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('class', 'c-hit')
+      .on('pointermove pointerdown', (ev) => {
+        const [px] = d3.pointer(ev);
+        const d = hours[Math.max(0, Math.min(23, Math.floor((px - m.l - x.step() * x.paddingOuter()) / x.step())))];
+        band.style('display', null).attr('x', x(d.h) - (x.step() - x.bandwidth()) / 2);
+        tipShow(ev, `${d.h}:00 – ${d.h + 1}:00`, [{ sw: 'cur', label: 'Today', value: d.h <= nowHour ? nf.format(d.cur) : 'not yet' }, { sw: 'bar2', label: 'Yesterday', value: nf.format(d.prev) }]);
       })
-      .on('pointerleave', () => { tip.hidden = true; });
+      .on('pointerleave', () => { band.style('display', 'none'); tipHide(); });
   }
 
   // Small messages in the corner (a new purchase, a finished refresh).
@@ -1478,34 +1582,36 @@
     const byDay = new Map(r.ranks);
     const daysList = []; for (let d = first; d <= lastDay; d = addDays(d, 1)) daysList.push(d);
     const pts = daysList.map((d, j) => ({ d, j, v: byDay.has(d) ? byDay.get(d) : null })).filter((p) => p.v != null);
-    const W = host.clientWidth || 800, H = 200, m = { t: 14, r: 16, b: 26, l: 62 };
+    const W = host.clientWidth || 800, H = 200, m = { t: 14, r: 16, b: 30, l: 62 };
     const worst = Math.max(10, d3.max(pts, (p) => p.v) || 10);
     const x = d3.scaleLinear([0, Math.max(1, daysList.length - 1)], [m.l, W - m.r]);
-    const y = d3.scaleLinear([1, worst], [m.t, H - m.b - 14]);
+    const y = d3.scaleLinear([1, worst], [m.t, H - m.b - 16]);
     const out = H - m.b; // the "not in the first 200" line
-    const svg = d3.select(host).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `Rank by day for "${r.term}", ${r.app}, ${regionName(r.country)}. Latest rank: ${rkText(r.cur)}.`);
+    const svg = d3.select(host).append('svg').attr('class', 'c-svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `Rank by day for "${r.term}", ${r.app}, ${regionName(r.country)}. Latest rank: ${rkText(r.cur)}.`);
     // #1, the worst rank seen, and a few round values that sit clear of both labels.
     const yt = [...new Set([1, ...y.ticks(3).filter((v) => Number.isInteger(v) && v > 1 + worst * 0.12 && v < worst * 0.85), worst])];
-    svg.append('g').attr('class', 'grid').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues(yt).tickSize(-(W - m.l - m.r)).tickFormat((v) => `#${v}`)).call((g) => g.select('.domain').remove());
-    svg.append('text').attr('x', m.l - 9).attr('y', out + 4).attr('text-anchor', 'end').text('not in top');
-    svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', out).attr('y2', out).style('stroke', 'var(--color-rule-2)');
-    const tickN = Math.max(2, Math.min(daysList.length, Math.floor(W / 90)));
-    const step = Math.max(1, Math.round((daysList.length - 1) / (tickN - 1)));
-    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(d3.range(0, daysList.length, step)).tickFormat((j) => dayFmt(daysList[j])).tickSizeOuter(0)).call((g) => g.select('.domain').remove());
+    yGrid(svg, y, yt, m.l, W - m.r, (v) => `#${v}`);
+    svg.append('text').attr('class', 'c-out-l').attr('x', m.l - 8).attr('y', out).attr('dy', '0.32em').attr('text-anchor', 'end').text('not in top');
+    svg.append('line').attr('class', 'c-out').attr('x1', m.l).attr('x2', W - m.r).attr('y1', out).attr('y2', out);
+    const ticks = dayTicks(daysList.length, W - m.l);
+    xDays(svg, ticks.map((j) => x(j)), ticks.map((j) => dayFmt(daysList[j])), H - 8);
     drawMarkers(svg, ms, (d) => { const j = daysList.indexOf(d); return j < 0 ? null : x(j); }, m.t, out);
     const py = (p) => (p.v === 0 ? out : y(p.v));
-    svg.append('path').attr('d', d3.line().defined((p) => p.v > 0).x((p) => x(p.j)).y(py)(pts)).style('fill', 'none').style('stroke', 'var(--color-series)').style('stroke-width', 2);
-    svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (p) => x(p.j)).attr('cy', py).attr('r', 3.5)
-      .style('fill', (p) => (p.v === 0 ? 'var(--color-panel)' : 'var(--color-series)')).style('stroke', 'var(--color-series)').style('stroke-width', 1.5);
-    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b + 6).style('fill', 'transparent')
-      .on('pointermove', (ev) => {
+    svg.append('path').attr('d', d3.line().curve(d3.curveMonotoneX).defined((p) => p.v > 0).x((p) => x(p.j)).y(py)(pts)).attr('class', 'c-line');
+    const many = pts.length > 45;
+    svg.append('g').selectAll('circle').data(many ? pts.filter((p, i) => p.v === 0 || i === pts.length - 1) : pts).join('circle').attr('cx', (p) => x(p.j)).attr('cy', py).attr('r', 3)
+      .attr('class', (p) => (p.v === 0 ? 'c-miss' : 'c-dot'));
+    const hair = svg.append('g').attr('class', 'c-hair').style('display', 'none');
+    const vline = hair.append('line').attr('y1', m.t).attr('y2', out);
+    const dot = hair.append('circle').attr('r', 4.5).attr('class', 'c-dot c-dot-ring');
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b + 6).attr('class', 'c-hit')
+      .on('pointermove pointerdown', (ev) => {
         const [px] = d3.pointer(ev);
         const p = pts.reduce((a, b) => (Math.abs(x(b.j) - px) < Math.abs(x(a.j) - px) ? b : a));
-        tip.hidden = false;
-        tip.textContent = `${longDay(p.d)}: ${rkText(p.v)}${markerTip(ms, p.d, false)}`;
-        tip.style.left = `${Math.min(ev.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`; tip.style.top = `${ev.clientY - 36}px`;
+        hair.style('display', null); vline.attr('x1', x(p.j)).attr('x2', x(p.j)); dot.attr('cx', x(p.j)).attr('cy', py(p));
+        tipShow(ev, longDay(p.d), [{ sw: 'cur', label: `"${r.term}"`, value: rkText(p.v) }], markerTip(ms, p.d, false).split('\n').filter(Boolean));
       })
-      .on('pointerleave', () => { tip.hidden = true; });
+      .on('pointerleave', () => { hair.style('display', 'none'); tipHide(); });
   }
 
   // Where do I stand: six figures, each one opens the list behind it.
