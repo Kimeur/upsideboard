@@ -673,11 +673,19 @@ export function buildFacts(raw, log = (_message) => {}) {
   const pack = (t, keys) => ({ cols: t.cols(keys), rows: t.rows() });
   const lastSales = [...new Set(sales.map((r) => r.date))].sort().pop() ?? null;
   const lastAnalytics = Object.values(an).flat().map((r) => r.Date).filter(Boolean).sort().pop() ?? null;
+  // Last day every app with Analytics downloads has them: Apple publishes them before the sales report, so the
+  // dashboard can show that day's downloads while its sales are still to come.
+  let lastDownloads = null;
+  for (const rows of Object.values(an)) {
+    const last = rows.filter((r) => r.report === DOWNLOADS_STD && r.Date).map((r) => r.Date).sort().pop();
+    if (last && (!lastDownloads || last < lastDownloads)) lastDownloads = last;
+  }
   return {
     generatedAt: new Date(raw.now).toISOString(),
     windowStart: dates[0],
     latestSalesDate: lastSales,
     latestAnalyticsDate: lastAnalytics,
+    latestDownloadsDate: lastDownloads,
     currency: 'EUR',
     store: storeAssets,
     // Store metadata Apple refused for this key: versions, pages (custom product pages), events, tests.

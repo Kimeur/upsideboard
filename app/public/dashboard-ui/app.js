@@ -106,9 +106,11 @@
     const idx = Object.fromEntries(t.cols.map((c, i) => [c, i]));
     return { cols: t.cols, idx, rows: t.rows };
   }
-  // First and last day with data: every period is cut to fit inside.
+  // First and last day with data: every period is cut to fit inside. The last day is the later of the last sales
+  // report and the last day of Analytics downloads, which Apple publishes first.
   function bounds() {
-    const last = F.latestSalesDate || F.daily.rows.reduce((m, r) => (r[0] > m ? r[0] : m), '');
+    const s = F.latestSalesDate, dl = F.latestDownloadsDate;
+    const last = (s && dl ? (dl > s ? dl : s) : s || dl) || F.daily.rows.reduce((m, r) => (r[0] > m ? r[0] : m), '');
     const first = F.daily.rows.reduce((m, r) => (r[0] < m ? r[0] : m), last);
     return { first, last };
   }
@@ -129,8 +131,18 @@
     if (start < first && p !== 'all' && !/^\d+d$/.test(p)) start = first > end ? end : first;
     const n = Math.round((Date.parse(end) - Date.parse(start)) / 864e5) + 1;
     state.days = n;
-    return { start, end, pStart: addDays(start, -n), pEnd: addDays(start, -1), days: n };
+    const pStart = addDays(start, -n), pEnd = addDays(start, -1);
+    // Days at the end of the period whose sales report Apple hasn't published: the sales figures of both periods stop
+    // that many days early, so they still compare windows of the same length.
+    const gap = F.latestSalesDate && end > F.latestSalesDate ? Math.round((Date.parse(end) - Date.parse(F.latestSalesDate)) / 864e5) : 0;
+    salesCut = gap ? new Map([[end, F.latestSalesDate], [pEnd, addDays(pEnd, -gap)]]) : null;
+    return { start, end, pStart, pEnd, days: n, salesGap: gap };
   }
+  // Figures that only Apple's sales reports give: missing on the days the report isn't out yet.
+  const SALES_METRICS = new Set(['revenue', 'purchases', 'trials', 'conversions', 'cancels', 'refunds']);
+  // Period end → last day to count sales figures (set by range()).
+  let salesCut = null;
+  const salesEnd = (b) => salesCut?.get(b) ?? b;
   function rangeLabel(r) {
     const preset = PRESETS.find(([k]) => k === state.preset);
     if (preset) return preset[1];
@@ -160,6 +172,7 @@
     const out = new Map();
     for (const t of ts) {
       const i = t.idx, own = base.filter((m) => m in i), play = t === T[`p:${name}`];
+      const sEnd = play ? b : salesEnd(b);
       for (const r of t.rows) {
         const d = r[i.date];
         if (d < a || d > b) continue;
@@ -167,15 +180,17 @@
         const k = keyFn ? keyFn(r, i) : '_';
         let o = out.get(k);
         if (!o) { o = Object.fromEntries(metrics.map((m) => [m, 0])); out.set(k, o); }
-        for (const m of own) { o[m] += r[i[m]] || 0; if (play) o[`android_${m}`] += r[i[m]] || 0; }
+        for (const m of own) { if (d > sEnd && SALES_METRICS.has(m)) continue; o[m] += r[i[m]] || 0; if (play) o[`android_${m}`] += r[i[m]] || 0; }
       }
     }
     return keyFn ? out : out.get('_') || Object.fromEntries(metrics.map((m) => [m, 0]));
   }
   function series(metric, a, b) {
     const byDay = agg('daily', a, b, (r, i) => r[i.date]);
+    // A sales figure stops at the last published day (its previous period as many days early).
+    const end = SALES_METRICS.has(metric) && state.os !== 'android' ? salesEnd(b) : b;
     const out = [];
-    for (let d = a; d <= b; d = addDays(d, 1)) out.push({ date: d, v: byDay.get(d)?.[metric] || 0 });
+    for (let d = a; d <= end; d = addDays(d, 1)) out.push({ date: d, v: byDay.get(d)?.[metric] || 0 });
     return out;
   }
   const appById = (id) => F.apps.find((x) => String(x.id) === String(id));
@@ -448,6 +463,8 @@
   const animate = (host) => { const first = !host.dataset.drawn; host.dataset.drawn = '1'; return first && !reduceMotion; };
 
   function lineChart(host, cur, prev, { money = false, label = '', markers = [] } = {}) {
+    // A sales figure over days whose report Apple hasn't published yet has no day to draw.
+    if (!cur.length) return emptyState(host, 'Not published by Apple yet', 'Apple publishes the sales report the morning after, Pacific time. It shows here at the next sync.');
     host.replaceChildren();
     const W = host.clientWidth || 800, H = host.classList.contains('small') ? 200 : 260;
     const max = Math.max(1, d3.max(cur, (d) => d.v) || 0, d3.max(prev || [], (d) => d.v) || 0);
@@ -2761,7 +2778,8 @@
     drawAppPicker(); drawRangePicker(r); drawOsBar();
     $('#pick-range').classList.toggle('muted', state.view in NO_PERIOD);
     $('#view-title').textContent = title;
-    $('#st-range').textContent = NO_PERIOD[state.view] || (r.days === 1 ? `${longDay(r.start)}, vs the previous day` : `From ${longDay(r.start)} to ${longDay(r.end)}, ${nf.format(r.days)} days, vs the previous ${nf.format(r.days)} days`);
+    const pending = r.salesGap && !android() ? `. Sales, trials and revenue up to ${longDay(F.latestSalesDate)}: Apple hasn't published the next day yet` : '';
+    $('#st-range').textContent = NO_PERIOD[state.view] || (r.days === 1 ? `${longDay(r.start)}, vs the previous day` : `From ${longDay(r.start)} to ${longDay(r.end)}, ${nf.format(r.days)} days, vs the previous ${nf.format(r.days)} days`) + pending;
     document.title = `${unseen ? `(${unseen}) ` : ''}${title} · Upsideboard`;
     $(`#view-${state.view} > .view-error`)?.remove();
     // Data still on its way for this view: one skeleton in its place, then the whole view at once.
