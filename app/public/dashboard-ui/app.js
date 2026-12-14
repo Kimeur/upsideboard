@@ -1819,7 +1819,7 @@
     const days = a && CAL.b ? Math.round((Date.parse(CAL.b) - Date.parse(a)) / 864e5) + 1 : 0;
     $('#r-sel').replaceChildren(...(CAL.mode === 'day'
       ? [el('span', { class: 'cal-l', text: 'Day' }), el('strong', { text: a ? calDay(a) : 'Pick a day' })]
-      : [el('span', { class: 'cal-l', text: 'From' }), el('strong', { text: a ? calDay(a) : 'Pick a day' }), el('span', { class: 'cal-l', text: 'to' }), el('strong', { class: CAL.b ? null : 'cal-todo', text: CAL.b ? calDay(CAL.b) : a ? 'Pick the last day' : '—' }), days ? el('span', { class: 'cal-n', text: `${nf.format(days)} day${days !== 1 ? 's' : ''}` }) : null]));
+      : [el('span', { class: 'cal-l', text: 'From' }), el('strong', { text: a ? calDay(a) : 'Pick a day' }), el('span', { class: 'cal-l', text: 'to' }), el('strong', { class: CAL.b ? null : 'cal-todo', text: CAL.b ? calDay(CAL.b) : a ? 'Pick the last day' : '—' }), days ? el('span', { class: 'cal-n', text: `${nf.format(days)} day${days !== 1 ? 's' : ''}` }) : null].filter(Boolean)));
     $('#r-apply').disabled = !a; // with only a start, the period is that day
     // The range drawn: what is picked, or while the end is being chosen, up to the day under the pointer or focus.
     const lo = a, hi = CAL.b || (CAL.mode === 'range' && a ? (CAL.hover || '') : '');

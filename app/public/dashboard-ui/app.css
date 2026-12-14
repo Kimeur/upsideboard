@@ -945,10 +945,10 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .sp-shot-sk { flex: none; height: 420px; aspect-ratio: 1290 / 2796; border-radius: 14px; }
 .sp-note:has(.sp-sk-line) { min-height: 1.5em; display: flex; align-items: center; }
 @media (max-width: 60rem) { .sp-head .sp-meta > div:first-child { padding-left: 0; border-left: 0; } }
-@media (max-width: 40rem) { .sp-shot-sk { height: 300px; } .sp-head .sp-meta { gap: var(--space-xs) var(--space-md); } .sp-head .sp-meta > div { padding-left: var(--space-sm); } }
+@media (max-width: 40rem) { .sp-shot-sk { height: 300px; } .sp-head .sp-meta { gap: var(--space-xs) var(--space-md); } .sp-head .sp-meta > div { padding-left: 0; border-left: 0; } }
 
 /* Period picker: presets on the left, a calendar of two months on the right (one month, under the presets, on a phone). */
-.pop.pop-range { width: auto; max-height: min(86vh, 640px); grid-template-columns: 164px auto; gap: 0; padding: 0; overflow: auto; }
+.pop.pop-range { width: max-content; max-width: calc(100vw - 24px); max-height: min(86vh, 640px); grid-template-columns: 164px auto; gap: 0; padding: 0; overflow: auto; }
 .pop-range .range-presets { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; padding: var(--space-xs); border-right: 1px solid var(--color-rule); }
 .pop-range .range-custom { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); align-items: start; padding: var(--space-md); border-top: 0; }
 .cal-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs) var(--space-md); }
@@ -987,7 +987,7 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .cal-foot .btn { min-width: 96px; }
 .cal-foot .btn:disabled { opacity: .5; cursor: not-allowed; }
 @media (max-width: 46rem) {
-  .pop.pop-range { grid-template-columns: minmax(0, 1fr); }
+  .pop.pop-range { width: auto; grid-template-columns: minmax(0, 1fr); }
   .pop-range .range-presets { grid-template-columns: 1fr 1fr; border-right: 0; border-bottom: 1px solid var(--color-rule); }
   .pop-range .range-custom { padding: var(--space-sm); justify-items: center; }
   .cal-top, .cal-foot { width: 100%; }
@@ -997,6 +997,7 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 /* ---------- Charts (14 Dec 2026): coral line over a soft gradient, light gridlines, crosshair and a card on hover ---------- */
 :root { --chart: #F0735A; --chart-prev: oklch(70% 0.01 50); --chart-bar2: oklch(84% 0.008 55); }
 :root[data-theme="dark"] { --chart-prev: #6FB3E8; --chart-bar2: #4A6F8F; }
+.c-svg, .spark, .rk-spark { stroke: none; stroke-width: 1; } /* site.css strokes every svg: not these */
 .c-svg { display: block; overflow: visible; touch-action: pan-y; }
 .c-svg text { fill: var(--color-muted); font-family: var(--font-body); font-size: 11px; font-variant-numeric: tabular-nums; }
 .c-grid line { stroke: var(--color-grid); stroke-width: 1; shape-rendering: crispEdges; }
@@ -1038,3 +1039,5 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .tip-d.up { color: var(--color-good); } .tip-d.down { color: var(--color-bad); } .tip-d.flat { color: var(--color-muted); }
 .tip-card .tip-n { padding-top: 6px; border-top: 1px solid var(--color-rule); color: var(--color-ink-2); white-space: normal; }
 .tip-card .tip-n + .tip-n { padding-top: 0; border-top: 0; }
+/* A switch in a panel header scrolls rather than widening the panel past a phone screen (the chart under it followed). */
+.panel-h .groove { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
