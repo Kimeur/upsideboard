@@ -59,23 +59,48 @@ function nextScheduled(now: number) {
 }
 // A first sync takes 5 to 15 minutes; past 30 the job was most likely cut (a deploy restarts the server).
 const STUCK_AFTER = 30 * MIN;
-// When this browser last started a sync of a key (Sync now, Start again): the server keeps no start time.
+// When a key's running sync started, as this browser saw it: the server keeps no start time. Set on Sync now / Start
+// again, or when the page first sees the key syncing (trackStarts), cleared when it stops. A key added under 30
+// minutes ago with no figures is on its first sync, started when it was added.
 const startKey = (id: string) => `ub-sync-start-${id}`;
-const markStarted = (id: string) => {
-  try {
-    localStorage.setItem(startKey(id), String(Date.now()));
-  } catch {
-    /* private mode */
-  }
+const store = {
+  get: (id: string) => {
+    try {
+      return Number(localStorage.getItem(startKey(id))) || 0;
+    } catch {
+      return 0;
+    }
+  },
+  set: (id: string, t: number) => {
+    try {
+      localStorage.setItem(startKey(id), String(t));
+    } catch {
+      /* private mode */
+    }
+  },
+  drop: (id: string) => {
+    try {
+      localStorage.removeItem(startKey(id));
+    } catch {
+      /* private mode */
+    }
+  },
+};
+const markStarted = (id: string) => store.set(id, Date.now());
+const fromAdded = (c: PublicConnection) => !c.lastSyncAt && Date.now() - new Date(c.createdAt).getTime() < STUCK_AFTER;
+// A mark from before the last finished sync belongs to an earlier run.
+const validMark = (c: PublicConnection) => {
+  const mark = store.get(c.id);
+  return mark && (!c.lastSyncAt || mark > new Date(c.lastSyncAt).getTime()) ? mark : 0;
 };
 function syncStart(c: PublicConnection) {
-  let local = 0;
-  try {
-    local = Number(localStorage.getItem(startKey(c.id))) || 0;
-  } catch {
-    /* private mode */
+  return validMark(c) || (fromAdded(c) ? new Date(c.createdAt).getTime() : Date.now());
+}
+function trackStarts(list: PublicConnection[]) {
+  for (const c of list) {
+    if (c.status !== "syncing") store.drop(c.id);
+    else if (!validMark(c)) store.set(c.id, syncStart(c));
   }
-  return Math.max(new Date(c.createdAt).getTime(), local);
 }
 
 // One state per key, from its status, its last sync and its error (never the status alone):
@@ -87,8 +112,8 @@ function keyState(c: PublicConnection, now: number): KeyState {
   if (c.status === "broken") return "broken";
   if (c.status === "error") return "error";
   if (c.status === "syncing") {
-    if (c.lastSyncAt) return now - syncStart(c) > STUCK_AFTER && now - syncStart(c) < 6 * 60 * MIN ? "stuck" : "resync";
-    return now - syncStart(c) > STUCK_AFTER ? "stuck" : "first";
+    if (now - syncStart(c) > STUCK_AFTER) return "stuck";
+    return c.lastSyncAt ? "resync" : "first";
   }
   return c.lastSyncAt ? "ok" : "idle";
 }
@@ -838,6 +863,7 @@ function Connections(_: { user: User }) {
     const t = setInterval(() => setNow(Date.now()), 20_000);
     return () => clearInterval(t);
   }, []);
+  useEffect(() => trackStarts(list), [list]);
   const states = list.map((c) => keyState(c, now));
   const worst = RANK.find((s) => states.includes(s)) ?? null;
   const justAdded = expect > list.length;
