@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { User } from "wasp/entities";
-import { exploreKeyword, getConnections, getDashboardAlerts, getDashboardFacts, getKeywordTargets, getLiveFeed, getRankings, getStorePreview, lookupKeyword } from "wasp/client/operations";
+import { exploreKeyword, getConnections, getDashboardAlerts, getDashboardFacts, getFxRates, getKeywordTargets, getLiveFeed, getRankings, getStorePreview, lookupKeyword } from "wasp/client/operations";
 import markup from "./dashboard.html?raw";
 import { BASE, DashboardMount } from "./DashboardMount";
 import { SettingsView, UserMenu } from "./SettingsViews";
@@ -26,7 +26,7 @@ function Dashboard({ user }: { user: User }) {
       <DashboardMount
         markup={markup}
         loading="Magic is on its way"
-        bridge={() => ({ base: BASE, off: OFF, facts: async () => { const r = await getDashboardFacts({}); return r && { ...r, facts: JSON.parse(r.factsJson) }; }, alerts: () => getDashboardAlerts({}), live: () => getLiveFeed(), ranks: () => getRankings(), targets: () => getKeywordTargets(), kw: (what: string, params: Record<string, string>) => lookupKeyword({ what, ...params }), explore: (params: Record<string, string>) => exploreKeyword(params), store: (params: Record<string, string>) => getStorePreview(params), connections: () => getConnections() })}
+        bridge={() => ({ base: BASE, off: OFF, facts: async () => { const r = await getDashboardFacts({}); return r && { ...r, facts: JSON.parse(r.factsJson) }; }, alerts: () => getDashboardAlerts({}), live: () => getLiveFeed(), ranks: () => getRankings(), targets: () => getKeywordTargets(), kw: (what: string, params: Record<string, string>) => lookupKeyword({ what, ...params }), explore: (params: Record<string, string>) => exploreKeyword(params), store: (params: Record<string, string>) => getStorePreview(params), connections: () => getConnections(), fx: () => getFxRates() })}
       />
       {hosts.settings && createPortal(<SettingsView user={user} />, hosts.settings)}
       {hosts.menu && createPortal(<UserMenu user={user} />, hosts.menu)}

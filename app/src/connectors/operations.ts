@@ -6,6 +6,7 @@ import type {
   DeleteConnection,
   GetConnections,
   GetDashboardAlerts,
+  GetFxRates,
   GetDashboardFacts,
   GetDownloads,
   RemoveAdsAccess,
@@ -472,6 +473,27 @@ export const getDashboardFacts: GetDashboardFacts<{ connectionId?: string } | un
     factsText.set(head.connectionId, hit);
   }
   return { connectionId: head.connectionId, label: head.connection.label, generatedAt: new Date(hit.at), factsJson: hit.json };
+};
+
+// Euro exchange rates for the dashboard's display currency (Settings, Appearance): the rates the sync job last
+// fetched for this user's App Store figures (asc/report.ts fx), cut to the currencies the picker offers.
+export const FX_CODES = ["EUR", "USD", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "TRY", "BRL", "MXN", "INR", "CNY", "HKD", "SGD", "KRW", "ZAR", "AED", "SAR", "MAD", "ILS"] as const;
+type FxOutput = { rates: Record<string, number>; at: Date | null };
+export const getFxRates: GetFxRates<void, FxOutput> = async (_args, context) => {
+  const user = requireUser(context);
+  const row = await context.entities.RawReport.findFirst({
+    where: { kind: "fx", key: "eur", connection: { userId: user.id } },
+    orderBy: { fetchedAt: "desc" },
+    select: { text: true, fetchedAt: true },
+  });
+  const rates: Record<string, number> = { EUR: 1 };
+  try {
+    const all = row ? JSON.parse(row.text) : {};
+    for (const c of FX_CODES) if (typeof all[c] === "number" && all[c] > 0) rates[c] = all[c];
+  } catch {
+    // Unreadable rates: euros only.
+  }
+  return { rates, at: row?.fetchedAt ?? null };
 };
 
 // The alerts and weekly summaries of the same connection getDashboardFacts picks (the dashboard's Opportunities

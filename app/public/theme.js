@@ -49,5 +49,26 @@
     apply(next);
   });
 
-  window.ubTheme = { get: current, set: (t) => { if (t === 'light' || t === 'dark') { try { localStorage.setItem(KEY, t); } catch {} apply(t); } } };
+  // 'system' forgets the choice, so the system setting decides again.
+  window.ubTheme = {
+    get: current,
+    choice: () => saved() || 'system',
+    set: (t) => {
+      if (t === 'light' || t === 'dark') { try { localStorage.setItem(KEY, t); } catch {} apply(t); }
+      else if (t === 'system') { try { localStorage.removeItem(KEY); } catch {} apply(sys && sys.matches ? 'dark' : 'light'); }
+    },
+  };
+
+  // Appearance (dashboard Settings): accent colour and font, as attributes on <html> that dashboard-ui/app.css reads.
+  // Set here, before paint, so the dashboard never flashes the default look.
+  const PREFS = 'ub.prefs';
+  function prefs() {
+    let p = {};
+    try { p = JSON.parse(localStorage.getItem(PREFS) || '{}') || {}; } catch {}
+    if (p.accent && p.accent !== 'orange') root.dataset.accent = p.accent; else delete root.dataset.accent;
+    if (p.font && p.font !== 'inter') root.dataset.font = p.font; else delete root.dataset.font;
+  }
+  prefs();
+  addEventListener('ub:prefs', prefs);
+  addEventListener('storage', (e) => { if (e.key === PREFS) prefs(); });
 })();

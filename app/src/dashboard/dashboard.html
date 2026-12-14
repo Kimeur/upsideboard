@@ -226,7 +226,7 @@
   <section class="view" id="view-revenue" data-view="revenue" aria-labelledby="h-rev" hidden>
     <h1 id="h-rev" class="visually-hidden">Monetization</h1>
     <div class="kpis" id="kpi-rev"></div>
-    <article class="panel"><header class="panel-h"><h2>Revenue per day</h2><p class="hint">Proceeds (developer share), in euros.</p></header><div class="chart" id="rev-chart"></div></article>
+    <article class="panel"><header class="panel-h"><h2>Revenue per day</h2><p class="hint">Proceeds (developer share), in <span data-cur>euros</span>.</p></header><div class="chart" id="rev-chart"></div></article>
     <div class="grid g-2">
       <article class="panel"><header class="panel-h"><h2>Products</h2></header><div class="scroll"><table class="tbl" id="t-products"></table></div></article>
       <article class="panel ios-only"><header class="panel-h"><h2>Subscriptions today</h2></header><div class="scroll"><table class="tbl" id="t-subs"></table></div></article>
@@ -415,7 +415,7 @@
     <div class="kpis" id="kpi-app"></div>
     <div class="grid g-2">
       <article class="panel"><header class="panel-h"><h2>Downloads per day</h2><div class="legend"><span><i class="sw sw-cur"></i>Period</span><span><i class="sw sw-prev"></i>Previous period</span></div></header><div class="chart small" id="ap-dl-chart"></div></article>
-      <article class="panel"><header class="panel-h"><h2>Revenue per day</h2><p class="hint">Proceeds (developer share), in euros.</p></header><div class="chart small" id="ap-rev-chart"></div></article>
+      <article class="panel"><header class="panel-h"><h2>Revenue per day</h2><p class="hint">Proceeds (developer share), in <span data-cur>euros</span>.</p></header><div class="chart small" id="ap-rev-chart"></div></article>
     </div>
     <div class="grid g-2">
       <article class="panel ios-only"><header class="panel-h"><h2>From product page to payment</h2><p class="hint">Each rate is compared with the market benchmark.</p></header><dl class="ap-rates" id="ap-rates"></dl></article>
@@ -487,7 +487,7 @@
       <dt>Downloads</dt><dd>First-time downloads, excluding redownloads and updates: the same figure as the App Store Connect Analytics screen (App Downloads report, days in UTC). The last one or two days, not yet delivered by Analytics, come from the sales report (days in Pacific time) and can shift by one when Analytics arrives.</dd>
       <dt>Impressions, product page views, sources</dt><dd>Apple Analytics reports (Discovery and Engagement, App Downloads).</dd>
       <dt>Sessions, active devices</dt><dd>App Sessions report, only for people who share their data with developers.</dd>
-      <dt>Revenue</dt><dd>Proceeds (developer share) after Apple's commission, converted to euros at the daily rate.</dd>
+      <dt>Revenue</dt><dd>Proceeds (developer share) after Apple's commission, converted to euros at the daily rate, then shown in the currency picked in Settings, Appearance.</dd>
       <dt>Trials, paid conversions</dt><dd>Apple subscription events: trial start, paid conversion after the trial.</dd>
       <dt>Keyword difficulty</dt><dd>Read from the top ten apps in the iTunes Search API, from 0 (easy) to 100 (hard): number of ratings (median, 50%), share of names that contain the term (25%), average rating (10%), share of apps updated in the last 90 days (15%). The top 10 history builds up day by day: every day for tracked terms, and on each search for the others.</dd>
       <dt>Keywords</dt><dd>Popularity: Apple Ads "Search Term Popularity" API, top 500 searches per category and country, last full week (1 to 100). Competition: top 25 results of the iTunes Search API, checked every week.</dd>

@@ -5,6 +5,7 @@ import {
   deleteMcpKey,
   getMcpKey,
   getConnections,
+  getFxRates,
   getLiveHook,
   getPaginatedUsers,
   setAlertEmails,
@@ -58,6 +59,7 @@ function Section({ id, title, hint, children, danger }: { id: string; title: str
 const TABS = [
   { id: "profile", label: "Profile", d: "M10 10a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4ZM3.8 16.8c.6-3 3.1-4.8 6.2-4.8s5.6 1.8 6.2 4.8" },
   { id: "notifications", label: "Notifications", d: "M5 14V9a5 5 0 0 1 10 0v5l1.5 1.5h-13zM8.5 17.5h3" },
+  { id: "appearance", label: "Appearance", d: "M10 17a7 7 0 1 1 0-14c3.9 0 7 2.7 7 6 0 2-1.6 3.3-3.5 3.3H12a1.5 1.5 0 0 0-1 2.6c.4.4.4 1.1-.1 1.6-.3.3-.6.5-.9.5ZM6.5 9.5h.01M9 6.5h.01M12.5 6.8h.01" },
   { id: "connections", label: "Connections", d: "M8.2 11.8 11.8 8.2M7 9.4 5.3 11.1a2.6 2.6 0 0 0 3.6 3.6l1.7-1.7M13 10.6l1.7-1.7a2.6 2.6 0 0 0-3.6-3.6L9.4 7" },
   { id: "data", label: "Data freshness", d: "M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM10 6.5V10l2.5 1.5" },
   { id: "users", label: "Users", d: "M7.5 9.5a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6ZM2.5 16.5c.4-2.6 2.4-4.2 5-4.2s4.6 1.6 5 4.2M13 4.2a2.8 2.8 0 0 1 0 5.2M14.6 12.6c1.6.5 2.6 1.8 2.9 3.9" },
@@ -179,6 +181,7 @@ export function SettingsView({ user }: { user: User }) {
               <Section id="st-notif" title="Notifications"><p className="st-line">Email alerts need an account with an email address.</p></Section>
             )}
           </div>
+          <div hidden={tab !== "appearance"}><Appearance /></div>
           <div hidden={tab !== "connections"}><Connections /></div>
           <div hidden={tab !== "data"}>
             <Section id="st-data" title="Data freshness" hint="Up to which day each source has reported, and when Upsideboard last checked.">
@@ -441,6 +444,84 @@ export function UsersView({ user }: { user: User }) {
           <button type="button" className="btn" disabled={page + 1 >= data.totalPages} onClick={() => setPage(page + 1)}>Next</button>
         </div>
       )}
+    </Section>
+  );
+}
+
+// Appearance: theme, accent colour, font and display currency. Kept in this browser (localStorage ub.prefs; the theme
+// in ub.theme, through public/theme.js), applied at once: theme.js sets the accent and font on <html>, app.js redraws
+// amounts in the chosen currency at the euro rates of the user's last sync.
+type Prefs = { accent?: string; font?: string; currency?: string };
+const PREFS_KEY = "ub.prefs";
+const readPrefs = (): Prefs => { try { return JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") || {}; } catch { return {}; } };
+const ACCENTS = [
+  ["orange", "Orange", "#E0552F"],
+  ["blue", "Blue", "#2F6FEB"],
+  ["green", "Green", "#1A8F5A"],
+  ["teal", "Teal", "#0E8A8A"],
+  ["pink", "Pink", "#D03F74"],
+  ["graphite", "Graphite", "#33363B"],
+] as const;
+const FONTS = [
+  ["inter", "Inter", '"Inter", sans-serif'],
+  ["grotesk", "Space Grotesk", '"Space Grotesk", sans-serif'],
+  ["system", "System", "ui-sans-serif, system-ui, -apple-system, sans-serif"],
+  ["mono", "Monospace", "ui-monospace, Menlo, monospace"],
+] as const;
+const THEMES = [["system", "Match the system"], ["light", "Light"], ["dark", "Dark"]] as const;
+const curName = (c: string) => { try { return new Intl.DisplayNames(["en"], { type: "currency" }).of(c) ?? c; } catch { return c; } };
+
+function Choice({ on, onPick, children }: { on: boolean; onPick: () => void; children: ReactNode }) {
+  return <button type="button" role="radio" aria-checked={on} className="ap-opt" onClick={onPick}>{children}</button>;
+}
+
+function Appearance() {
+  const [prefs, setPrefs] = useState<Prefs>(readPrefs);
+  const ubTheme = typeof window !== "undefined" ? (window as any).ubTheme : null;
+  const [theme, setTheme] = useState<string>(() => ubTheme?.choice?.() ?? "system");
+  const fx = useQuery(getFxRates, undefined, { retry: false });
+  const rates = fx.data?.rates ?? { EUR: 1 };
+  const save = (p: Prefs) => {
+    const next = { ...readPrefs(), ...p };
+    setPrefs(next);
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* private mode: this visit only */ }
+    window.dispatchEvent(new Event("ub:prefs"));
+  };
+  const pickTheme = (t: string) => { ubTheme?.set?.(t); setTheme(t); };
+  const accent = prefs.accent ?? "orange", font = prefs.font ?? "inter", currency = prefs.currency ?? "EUR";
+  const codes = Object.keys(rates).sort((a, b) => (a === "EUR" ? -1 : b === "EUR" ? 1 : a.localeCompare(b)));
+  return (
+    <Section id="st-look" title="Appearance" hint="How the dashboard looks in this browser.">
+      <div className="ap-row">
+        <strong id="ap-theme">Theme</strong>
+        <div className="ap-opts" role="radiogroup" aria-labelledby="ap-theme">
+          {THEMES.map(([id, label]) => <Choice key={id} on={theme === id} onPick={() => pickTheme(id)}>{label}</Choice>)}
+        </div>
+      </div>
+      <div className="ap-row">
+        <strong id="ap-accent">Accent colour</strong>
+        <span>Buttons, charts and highlights. The logo stays orange.</span>
+        <div className="ap-opts" role="radiogroup" aria-labelledby="ap-accent">
+          {ACCENTS.map(([id, label, hex]) => (
+            <Choice key={id} on={accent === id} onPick={() => save({ accent: id })}><i className="ap-sw" style={{ background: hex }} />{label}</Choice>
+          ))}
+        </div>
+      </div>
+      <div className="ap-row">
+        <strong id="ap-font">Font</strong>
+        <div className="ap-opts" role="radiogroup" aria-labelledby="ap-font">
+          {FONTS.map(([id, label, family]) => (
+            <Choice key={id} on={font === id} onPick={() => save({ font: id })}><span className="ap-font" style={{ fontFamily: family }}>{label}</span></Choice>
+          ))}
+        </div>
+      </div>
+      <div className="ap-row">
+        <label htmlFor="ap-cur"><strong>Currency</strong></label>
+        <span>Revenue is collected in euros and shown in this currency at the rates of your last sync{fx.data?.at ? ` (${day(fx.data.at)})` : ""}.</span>
+        <select id="ap-cur" className="ap-sel" value={rates[currency] ? currency : "EUR"} onChange={(e) => save({ currency: e.target.value })} disabled={fx.isLoading}>
+          {codes.map((c) => <option key={c} value={c}>{c} · {curName(c)}</option>)}
+        </select>
+      </div>
     </Section>
   );
 }
