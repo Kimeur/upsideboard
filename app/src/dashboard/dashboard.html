@@ -21,7 +21,7 @@
 </svg>
 <div class="shell">
 <aside class="side" id="side" aria-label="Navigation">
-  <a class="mark" href="#overview" aria-label="Upsideboard, overview">Upsideboard<span class="mark-sub">App portfolio</span></a>
+  <a class="mark" href="#overview" aria-label="Upsideboard, overview"><svg class="mark-logo" viewBox="0 0 22 22" aria-hidden="true"><rect class="ml1" x="0" y="11" width="6" height="11" rx="2"/><rect class="ml2" x="8" y="7" width="6" height="15" rx="2"/><rect class="ml3" x="16" y="0" width="6" height="22" rx="2"/></svg><span class="mark-txt">Upsideboard<span class="mark-sub">App portfolio</span></span></a>
   <nav class="tabs" aria-label="Views">
     <p class="nav-h">Monitor</p>
     <a href="#overview" data-view="overview"><svg class="ic"><use href="#i-home"/></svg>Overview</a>
@@ -42,19 +42,8 @@
     <p class="nav-h">Catalog</p>
     <a href="#apps" data-view="apps"><svg class="ic"><use href="#i-apps"/></svg>Apps</a>
   </nav>
-  <nav class="side-links" aria-label="Account">
-    <a href="/connections">Connections</a>
-    <a href="#settings" data-view="settings">Settings</a>
-    <a href="#users" data-view="users" id="nav-users" hidden>Users</a>
-    <button type="button" class="side-tour" data-tour="side">Take the tour</button>
-  </nav>
-  <div class="side-foot" id="status">
-    <span id="st-sales"></span>
-    <span id="st-analytics"></span>
-    <span id="st-play" hidden></span>
-    <span id="st-stream" aria-live="polite"></span>
-    <span id="st-server" hidden></span>
-  </div>
+  <!-- The account menu (avatar, name, then Settings, Connections, log out): drawn by React (SettingsViews.tsx, UserMenu). -->
+  <div class="side-user" id="side-user"><span id="nav-users" hidden></span></div>
 </aside>
 <div class="scrim" id="scrim" hidden></div>
 <div class="col">
@@ -478,6 +467,14 @@
   <section class="view" id="view-settings" data-view="settings" aria-labelledby="h-settings" hidden>
     <h1 id="h-settings" class="visually-hidden">Settings</h1>
     <div class="view" id="settings-root"></div>
+    <!-- How fresh the figures are: written by app.js (drawStatus), moved into Settings' Data section by React. -->
+    <div class="st-status" id="status">
+      <span id="st-sales"></span>
+      <span id="st-analytics"></span>
+      <span id="st-play" hidden></span>
+      <span id="st-stream" aria-live="polite"></span>
+      <span id="st-server" hidden></span>
+    </div>
   </section>
   <section class="view" id="view-users" data-view="users" aria-labelledby="h-users" hidden>
     <h1 id="h-users" class="visually-hidden">Users</h1>

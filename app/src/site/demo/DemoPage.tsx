@@ -8,15 +8,15 @@ import { demoBridge } from "./bridge";
 // apps that do not exist (data.ts), run through the real pipeline by scripts/demo-facts.mjs. No account, no operation.
 const NEXT = SELF_HOSTED ? { href: "/login", label: "Log in" } : { href: "/#join", label: "Join the waitlist" };
 
-// The account links of the sidebar (Connections, Settings, Users) lead nowhere without an account: the demo shows the
+// The account menu of the sidebar (Settings, Connections, log out) leads nowhere without an account: the demo shows the
 // way back to the site and the next step instead.
 const DEMO_MARKUP = markup.replace(
-  /<nav class="side-links"[\s\S]*?<\/nav>/,
-  `<nav class="side-links" aria-label="Upsideboard">
+  /<div class="side-user" id="side-user">[\s\S]*?<\/div>/,
+  `<div class="side-user" id="side-user"><nav class="side-links" aria-label="Upsideboard">
     <a href="/">Upsideboard home</a>
     <a href="${NEXT.href}">${NEXT.label}</a>
     <button type="button" class="side-tour" data-tour="side">Take the tour</button>
-  </nav>`,
+  </nav></div>`,
 );
 
 export function DemoPage() {

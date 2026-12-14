@@ -807,3 +807,67 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 #view-settings .hint a { color: inherit; }
 .controls[hidden] { display: none; }
 .side-links a[aria-current="page"] { color: var(--color-ink); background: var(--color-panel); box-shadow: var(--shadow-card), 0 0 0 1px var(--color-rule); }
+
+/* Sidebar brand: the bar logo, always moving (each bar dips and rises in turn); still under reduced motion. */
+.side .mark { display: flex; align-items: center; gap: 10px; }
+.mark-txt { display: grid; gap: 2px; }
+.mark-logo { width: 22px; height: 22px; flex: none; overflow: visible; }
+.mark-logo rect { fill: var(--color-ink); transform-box: fill-box; transform-origin: 50% 100%; animation: ub-mark 1.6s var(--ease-out, ease-in-out) infinite; }
+.mark-logo .ml2 { animation-delay: .16s; }
+.mark-logo .ml3 { fill: #F0735A; animation-delay: .32s; }
+@keyframes ub-mark { 0%, 100% { transform: scaleY(1); } 45% { transform: scaleY(.4); } }
+@media (prefers-reduced-motion: reduce) { .mark-logo rect { animation: none; } }
+
+/* Account menu at the foot of the sidebar (UserMenu in SettingsViews.tsx). */
+.side-user { margin-top: auto; padding-top: var(--space-sm); border-top: 1px solid var(--color-rule); }
+.um { position: relative; }
+.um-btn { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; cursor: pointer; }
+.um-btn:hover, .um-btn[aria-expanded="true"] { background: var(--color-paper-3); }
+.um-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.um-av { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #F0735A; color: #fff; font-family: var(--font-display); font-weight: 600; font-size: 15px; }
+.um-av.big { width: 44px; height: 44px; font-size: 19px; }
+.um-id { display: grid; min-width: 0; flex: 1; line-height: 1.25; }
+.um-id strong { font-weight: 600; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.um-id span { font-size: var(--text-xs); color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.um-chev { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--color-muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-micro) var(--ease-out); transform: rotate(180deg); }
+.um-btn[aria-expanded="true"] .um-chev { transform: none; }
+.um-pop { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); background: var(--color-panel); border: 1px solid var(--color-rule); border-radius: 14px; box-shadow: var(--shadow-pop); overflow: hidden; z-index: 5; animation: um-in .16s var(--ease-out) both; }
+@keyframes um-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .um-pop { animation: none; } }
+.um-head { display: flex; align-items: center; gap: 12px; padding: 14px; }
+.um-group { border-top: 1px solid var(--color-rule); padding: 6px; display: grid; }
+.um-group a, .um-group button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; color: var(--color-ink); font-size: var(--text-sm); cursor: pointer; text-decoration: none; }
+.um-group a:hover, .um-group button:hover, .um-group a:focus-visible, .um-group button:focus-visible { background: var(--color-paper-2); outline: none; }
+.um-ic { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--color-muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.um-plan { padding: 10px 16px; gap: 2px; font-size: var(--text-sm); font-weight: 600; color: var(--color-ink); }
+.um-k { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--color-muted); }
+
+/* Settings page: a profile header, then one card of rows (what it is on the left, the setting on the right). */
+.st-page { display: grid; gap: var(--space-lg); max-width: 920px; width: 100%; }
+.st-top { display: flex; align-items: center; gap: 14px; }
+.st-top-id { flex: 1; min-width: 0; }
+.st-top-name { font-family: var(--font-display); font-weight: 600; font-size: var(--text-lg); letter-spacing: -0.02em; color: var(--color-ink); }
+.st-chip { padding: 4px 12px; border-radius: var(--radius-pill); border: 1px solid var(--color-rule-2); font-size: var(--text-xs); font-weight: 600; color: var(--color-ink); white-space: nowrap; }
+.st-card { background: var(--color-panel); border: 1px solid var(--color-rule); border-radius: 14px; box-shadow: var(--shadow-card); }
+.st-sec { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: var(--space-sm) var(--space-xl, 40px); padding: var(--space-lg); }
+.st-sec + .st-sec { border-top: 1px solid var(--color-rule); }
+.st-sec-l h2 { font-size: var(--text-sm); font-weight: 600; color: var(--color-ink); }
+.st-sec-l .hint { margin-top: 4px; }
+.st-sec-r { min-width: 0; }
+.st-sec-r > :first-child, .st-sec-r .st-facts { margin-top: 0; }
+.st-sec-r > .st-acts:first-child { margin-top: 0; }
+#st-del .st-sec-l h2 { color: var(--color-bad); }
+.st-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); color: var(--color-ink); cursor: pointer; }
+.st-switch input { appearance: none; flex: none; width: 38px; height: 22px; border-radius: 999px; background: var(--color-rule-2); position: relative; cursor: pointer; transition: background var(--dur-micro) var(--ease-out); margin: 0; }
+.st-switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: transform var(--dur-micro) var(--ease-out); }
+.st-switch input:checked { background: #F0735A; }
+.st-switch input:checked::after { transform: translateX(16px); }
+.st-switch input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.st-switch input:disabled { opacity: .6; }
+.st-status { display: grid; gap: var(--space-sm); color: var(--color-ink); font-size: var(--text-sm); }
+.st-status > span { display: grid; gap: 2px; }
+.st-status > span:empty, .st-status > span[hidden] { display: none; }
+.st-status .st-more { display: block; font-size: var(--text-xs); color: var(--color-muted); }
+.st-status .warn, .st-status .st-more.warn { color: var(--color-warn); }
+#view-settings > .st-status { display: none; }
+@media (max-width: 48rem) { .st-sec { grid-template-columns: minmax(0, 1fr); padding: var(--space-md); } }
