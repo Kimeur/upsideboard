@@ -62,21 +62,21 @@
   --breakpoint-xl: 1280px;
   --breakpoint-2xl: 1536px;
 
-  --text-title-xxl: 44px;
+  --text-title-xxl: 43px;
   --text-title-xxl--line-height: 55px;
-  --text-title-xl: 36px;
+  --text-title-xl: 35px;
   --text-title-xl--line-height: 45px;
-  --text-title-xl2: 33px;
+  --text-title-xl2: 32px;
   --text-title-xl2--line-height: 45px;
-  --text-title-lg: 28px;
+  --text-title-lg: 27px;
   --text-title-lg--line-height: 35px;
-  --text-title-md: 24px;
+  --text-title-md: 23px;
   --text-title-md--line-height: 30px;
-  --text-title-md2: 26px;
+  --text-title-md2: 25px;
   --text-title-md2--line-height: 30px;
-  --text-title-sm: 20px;
+  --text-title-sm: 19px;
   --text-title-sm--line-height: 26px;
-  --text-title-xsm: 18px;
+  --text-title-xsm: 17px;
   --text-title-xsm--line-height: 24px;
 
   --max-height-35: 8.75rem;
