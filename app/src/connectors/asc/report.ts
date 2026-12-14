@@ -311,7 +311,7 @@ export async function fetchAscRaw(io, opts) {
             if (!mine.has(r.Date)) mine.set(r.Date, []);
             mine.get(r.Date).push({ report: name, ...r });
           }
-          if (name === DOWNLOADS_STD && proc) (anDl[appId] ??= []).push({ proc: proc.slice(0, 10), newest: newest || null });
+          if (name === DOWNLOADS_STD && /^\d{4}-\d{2}-\d{2}/.test(proc)) (anDl[appId] ??= []).push({ proc: proc.slice(0, 10), newest: newest || null });
           for (const [d, rows] of mine) {
             const cur = perDate.get(d);
             if (!cur || proc > cur.proc) perDate.set(d, { proc, rows });
