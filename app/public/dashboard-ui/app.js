@@ -168,11 +168,12 @@
     const ts = sources(name);
     const base = [...new Set([T[name], T[`p:${name}`]].filter(Boolean).flatMap((t) => t.cols.filter((c) => !KEY_COLS.includes(c))))];
     const playCols = T[`p:${name}`] ? T[`p:${name}`].cols.filter((c) => !KEY_COLS.includes(c)) : [];
-    const metrics = [...base, ...playCols.map((m) => `android_${m}`)];
+    // salesDownloads: the downloads of the days that have sales figures, to divide a sales figure by downloads.
+    const metrics = [...base, ...playCols.map((m) => `android_${m}`), ...(base.includes('downloads') ? ['salesDownloads'] : [])];
     const out = new Map();
     for (const t of ts) {
       const i = t.idx, own = base.filter((m) => m in i), play = t === T[`p:${name}`];
-      const sEnd = play ? b : salesEnd(b);
+      const sEnd = play && state.os === 'android' ? b : salesEnd(b);
       for (const r of t.rows) {
         const d = r[i.date];
         if (d < a || d > b) continue;
@@ -181,6 +182,7 @@
         let o = out.get(k);
         if (!o) { o = Object.fromEntries(metrics.map((m) => [m, 0])); out.set(k, o); }
         for (const m of own) { if (d > sEnd && SALES_METRICS.has(m)) continue; o[m] += r[i[m]] || 0; if (play) o[`android_${m}`] += r[i[m]] || 0; }
+        if ('downloads' in i && d <= sEnd) o.salesDownloads += r[i.downloads] || 0;
       }
     }
     return keyFn ? out : out.get('_') || Object.fromEntries(metrics.map((m) => [m, 0]));
@@ -762,7 +764,9 @@
     const host = $('#funnel-chart');
     host.replaceChildren(...steps.map((st, j) => {
       const prevV = j ? steps[j - 1].v : null;
-      const rate = j && prevV > 0 ? (st.k === 'pageViews' ? iosOnly(c, 'pageViews') : st.v) / prevV : null;
+      // Trials over the downloads of the days that have sales figures: the same window on both sides.
+      const den = st.k === 'trials' ? c.salesDownloads : prevV;
+      const rate = j && den > 0 ? (st.k === 'pageViews' ? iosOnly(c, 'pageViews') : st.v) / den : null;
       const waiting = !live && j < 2;
       const h = waiting ? 0 : st.v / max;
       const col = el('div', { class: 'f-col', role: 'img', 'aria-label': `${st.l}: ${waiting ? 'pending' : nf.format(st.v)}${rate != null ? `, ${pct(rate)} of the previous step` : ''}` });
@@ -979,7 +983,7 @@
       { label: 'Trials started', m: 'trials', cur: c.trials, prev: p.trials, format: fmt.int },
       { label: 'Paid conversions', m: 'conversions', cur: c.conversions, prev: p.conversions, format: fmt.int },
       { label: 'Cancellations', m: 'cancels', cur: c.cancels, prev: p.cancels, format: fmt.int, goodIsUp: false },
-      { label: 'Revenue per download', m: 'revenue', cur: div(c.revenue, c.downloads) ?? 0, prev: div(p.revenue, p.downloads) ?? 0, format: fmt.eur },
+      { label: 'Revenue per download', m: 'revenue', cur: div(c.revenue, c.salesDownloads) ?? 0, prev: div(p.revenue, p.salesDownloads) ?? 0, format: fmt.eur },
     ]);
     if (!chartGap($('#rev-chart'), 'revenue')) lineChart($('#rev-chart'), series('revenue', r.start, r.end), series('revenue', r.pStart, r.pEnd), { money: true, label: 'Revenue', markers: onChart(periodMarkers(r.start, r.end)) });
     const prods = [...agg('byProduct', r.start, r.end, (row, i) => `${row[i.app]}\u0001${row[i.product]}`).entries()].map(([k, v]) => { const [a, n] = k.split('\u0001'); return { name: n, app: appName(a), appId: a, ...v }; });
@@ -2778,8 +2782,8 @@
     drawAppPicker(); drawRangePicker(r); drawOsBar();
     $('#pick-range').classList.toggle('muted', state.view in NO_PERIOD);
     $('#view-title').textContent = title;
-    const pending = r.salesGap && !android() ? `. Sales, trials and revenue up to ${longDay(F.latestSalesDate)}: Apple hasn't published the next day yet` : '';
-    $('#st-range').textContent = NO_PERIOD[state.view] || (r.days === 1 ? `${longDay(r.start)}, vs the previous day` : `From ${longDay(r.start)} to ${longDay(r.end)}, ${nf.format(r.days)} days, vs the previous ${nf.format(r.days)} days`) + pending;
+    const salesNote = r.salesGap && !android() ? `. Sales, trials and revenue up to ${longDay(F.latestSalesDate)}: Apple hasn't published the next day yet` : '';
+    $('#st-range').textContent = NO_PERIOD[state.view] || (r.days === 1 ? `${longDay(r.start)}, vs the previous day` : `From ${longDay(r.start)} to ${longDay(r.end)}, ${nf.format(r.days)} days, vs the previous ${nf.format(r.days)} days`) + salesNote;
     document.title = `${unseen ? `(${unseen}) ` : ''}${title} · Upsideboard`;
     $(`#view-${state.view} > .view-error`)?.remove();
     // Data still on its way for this view: one skeleton in its place, then the whole view at once.

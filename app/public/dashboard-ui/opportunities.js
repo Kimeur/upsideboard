@@ -190,6 +190,8 @@
     for (const a of data.apps || []) {
       const c = a.cur || {}, p = a.prev || {};
       const n = (k, o = c) => o[k] || 0;
+      // Downloads of the days that have sales figures (trials come from the sales report, which Apple publishes later).
+      const dlS = 'salesDownloads' in c ? n('salesDownloads') : n('downloads');
       const subs = a.model === 'Subscription', paid = a.model === 'Subscription' || a.model === 'In-app purchase';
       const items = [];
       const add = (lever, impact, title, evidence, action, view, gain = null, tone = null) => {
@@ -199,7 +201,7 @@
       };
 
       // ----- funnel, against the benchmarks -----
-      const tap = div(n('pageViews'), n('impressions')), page = div(n('downloads'), n('pageViews')), trial = div(n('trials'), n('downloads')), paidRate = div(n('conversions'), n('trials'));
+      const tap = div(n('pageViews'), n('impressions')), page = div(n('downloads'), n('pageViews')), trial = div(n('trials'), dlS), paidRate = div(n('conversions'), n('trials'));
       if (data.analytics && n('impressions') >= MIN.impressions && tap < B.tap[0]) {
         const target = n('impressions') * B.tap[0], extra = target - n('pageViews');
         const known = n('pageViews') >= 30 && page != null && page <= 1;
@@ -217,13 +219,13 @@
           { value: Math.round(target - n('downloads')), unit: 'downloads', when: `if the product page reaches ${F.pct(B.page[0], 0)}`,
             how: `${F.nf(n('pageViews'))} product page views × ${F.pct(B.page[0], 0)} = ${F.nf(Math.round(target))} downloads, minus the current ${F.nf(n('downloads'))}.` });
       }
-      if (subs && n('downloads') >= MIN.downloads && trial < B.trial[0]) {
-        const target = n('downloads') * B.trial[0];
+      if (subs && dlS >= MIN.downloads && trial < B.trial[0]) {
+        const target = dlS * B.trial[0];
         add('funnel-trial', trial < B.trial[0] * 0.5 ? 'high' : 'medium', n('trials') ? 'Few trials started' : 'No trials started',
-          `${F.nf(n('downloads'))} downloads, ${n('trials') ? F.nf(n('trials')) : 'no'} ${pl(n('trials'), 'trial', 'trials')}: ${F.pct(trial)}, ${range('trial')}`,
+          `${F.nf(dlS)} downloads, ${n('trials') ? F.nf(n('trials')) : 'no'} ${pl(n('trials'), 'trial', 'trials')}: ${F.pct(trial)}, ${range('trial')}`,
           'Show the offer right after the first useful moment in the app, with the free trial as the main button.', 'revenue',
           { value: Math.round(target - n('trials')), unit: 'trials', when: `if ${F.pct(B.trial[0], 0)} of downloads start a trial`,
-            how: `${F.nf(n('downloads'))} downloads × ${F.pct(B.trial[0], 0)} = ${F.nf(Math.round(target))} trials, minus ${n('trials') ? `the current ${F.nf(n('trials'))}` : 'zero today'}.` });
+            how: `${F.nf(dlS)} downloads × ${F.pct(B.trial[0], 0)} = ${F.nf(Math.round(target))} trials, minus ${n('trials') ? `the current ${F.nf(n('trials'))}` : 'zero today'}.` });
       }
       if (subs && n('trials') >= MIN.trials && paidRate < B.paid[0]) {
         const target = n('trials') * B.paid[0];
