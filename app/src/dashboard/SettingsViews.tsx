@@ -215,11 +215,13 @@ const STATE: Record<string, [string, string]> = {
   broken: ["Key refused", "bad"],
 };
 function Connections() {
-  const { data, isLoading } = useQuery(getConnections);
+  const { data, isLoading, isError } = useQuery(getConnections);
   const list = data?.connections ?? [];
   return (
     <Section id="st-conn" title="Connections" hint="The store keys Upsideboard reads your figures with.">
-      {isLoading ? <p className="hint">Loading…</p> : list.length === 0 ? (
+      {isLoading ? <p className="hint">Loading…</p> : isError ? (
+        <p className="st-line">Could not load your connections. Open the Connections page to see them.</p>
+      ) : list.length === 0 ? (
         <p className="st-line">No store connected yet.</p>
       ) : (
         <ul className="sx-list">
