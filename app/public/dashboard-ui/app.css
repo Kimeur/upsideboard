@@ -1122,6 +1122,7 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .gt-bar.k-test.in .gt-t, .gt-bar.s-bad.in .gt-t { color: var(--color-panel); }
 .gt-bar.out-r .gt-t, .gt-ms .gt-t { left: calc(100% + 6px); color: var(--color-ink-2); overflow: visible; }
 .gt-bar.out-l .gt-t { right: calc(100% + 6px); color: var(--color-ink-2); overflow: visible; }
+.gt-bar.out-r .gt-t, .gt-bar.out-l .gt-t, .gt-ms .gt-t { text-shadow: 0 0 3px var(--color-panel), 0 0 2px var(--color-panel); }
 /* Drafts and items in review: hatched, outlined. Past items: faded. Rejected: red. */
 .gt-bar.s-pend .gt-fill { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--c) 30%, var(--color-panel)) 0 4px, var(--color-panel) 4px 8px); box-shadow: inset 0 0 0 1.5px var(--c); }
 .gt-bar.s-pend.in .gt-t { color: var(--color-ink); }
