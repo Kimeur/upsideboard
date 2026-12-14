@@ -463,7 +463,7 @@
     <article class="panel"><header class="panel-h"><h2>All apps</h2><p class="hint">Click an app to open its page. Live App Store ratings: worldwide (all countries), then United States and France.</p><p class="hint" id="apps-ratings-total"></p></header><div class="scroll"><table class="tbl" id="t-apps"></table></div></article>
   </section>
 
-  <!-- Settings and Users: drawn by React (DashboardPage.tsx renders SettingsViews.tsx into these two roots). -->
+  <!-- Settings (with its Users tab for admins): drawn by React (DashboardPage.tsx renders SettingsViews.tsx here). -->
   <section class="view" id="view-settings" data-view="settings" aria-labelledby="h-settings" hidden>
     <h1 id="h-settings" class="visually-hidden">Settings</h1>
     <div class="view" id="settings-root"></div>
@@ -475,10 +475,6 @@
       <span id="st-stream" aria-live="polite"></span>
       <span id="st-server" hidden></span>
     </div>
-  </section>
-  <section class="view" id="view-users" data-view="users" aria-labelledby="h-users" hidden>
-    <h1 id="h-users" class="visually-hidden">Users</h1>
-    <div class="view" id="users-root"></div>
   </section>
 
   <details class="defs" id="definitions">

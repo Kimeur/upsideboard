@@ -50,7 +50,7 @@
     const [v, q] = location.hash.slice(1).split('?');
     state.view = v === 'alerts' ? 'opportunities' : VIEWS.includes(v) ? v : 'overview'; // old #alerts links land on Opportunities
     if (OFF.has(state.view)) state.view = 'overview';
-    if (state.view === 'users' && document.getElementById('nav-users')?.hidden) state.view = 'settings'; // admins only
+    if (state.view === 'users') state.view = 'settings'; // Users is a tab of Settings now (SettingsViews.tsx)
     const p = new URLSearchParams(q || '');
     state.app = p.get('app') || '';
     state.os = ['ios', 'android'].includes(p.get('os')) ? p.get('os') : '';
