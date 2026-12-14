@@ -2,6 +2,7 @@
 /* Hallmark · critique: one coral signal per screen; the board and the prompt carry the page, not decoration; figures are either the owner's own (rounded, dated) or labelled made up */
 /* Hallmark · waive 24b · the live upsideboard.com stylesheet spaces on 6/10/14/18/22/26px and the new sections reuse those steps · old and new sections line up on one rhythm */
 /* Hallmark · waive 29 · the header turns to frosted glass only once the page scrolls, over the graphite field · it keeps the board readable under the sticky bar */
+@font-face{font-family:"Plus Jakarta Sans";src:url(/fonts/plus-jakarta-sans-latin-wght-normal.woff2) format("woff2");font-weight:200 800;font-display:swap}
 @font-face{font-family:"Inter";src:url(/fonts/inter-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:"Space Grotesk";src:url(/fonts/space-grotesk-latin-wght-normal.woff2) format("woff2");font-weight:300 700;font-display:swap}
 
@@ -11,7 +12,7 @@
   --acc:#F0735A;--acc2:#A8371F;--or:#E0552F;--acc-line:#F5CFC4;--wash:rgba(240,115,90,.10);--mark:rgba(240,115,90,.32);
   --ok:#1F6B3D;--bad:#A8371F;--warn:#8A5A00;
   --glass:rgba(255,255,255,.82);--hi:rgba(16,17,20,.03);--edge:rgba(16,17,20,.08);--shadow:rgba(16,17,20,.18);--glow:#F2F3F5;--scanline:rgba(16,17,20,.45);
-  --display:"Space Grotesk",system-ui,sans-serif;--body:"Inter",system-ui,sans-serif;--mono:ui-monospace,Menlo,monospace;
+  --display:"Space Grotesk",system-ui,sans-serif;--body:"Plus Jakarta Sans",system-ui,sans-serif;--mono:ui-monospace,Menlo,monospace;
   --ease:cubic-bezier(.16,1,.3,1);
   color-scheme:light;
 }
@@ -330,7 +331,9 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .auth-pn [class*="socialButton"]{flex:1;display:flex!important;align-items:center;justify-content:center;gap:10px;min-height:50px;padding:0 18px!important;border-radius:12px!important;border:1px solid var(--rule2)!important;background:var(--deep)!important;color:var(--ink)!important;box-shadow:none!important;font:600 14px var(--body,inherit)}
 .auth-pn [class*="socialButton"]:hover{border-color:var(--mu)!important;background:var(--p2)!important}
 .auth-pn [class*="socialButton"]::after{content:"Continue with Google"}
-.auth-pn [class*="socialButton"] svg{width:18px;height:18px;fill:currentColor;stroke:none}
+.auth-pn [class*="socialButton"] svg{display:none}
+.auth-pn [class*="socialButton"]::before{content:"";width:18px;height:18px;flex:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%23FFC107' d='M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z'/%3E%3Cpath fill='%23FF3D00' d='m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z'/%3E%3Cpath fill='%234CAF50' d='M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z'/%3E%3Cpath fill='%231976D2' d='M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z'/%3E%3C/svg%3E") center/contain no-repeat}
+.auth-pn [class*="socialButton"],.auth-pn [class*="socialButton"]:hover,.auth-pn [class*="socialButton"] *{text-decoration:none!important}
 .auth-pn [class*="orContinueWith_"]{position:relative;display:flex;align-items:center;gap:14px;height:auto}
 .auth-pn [class*="orContinueWithLineContainer"]{display:none!important}
 .auth-pn [class*="orContinueWithTextContainer"]{position:static!important;display:flex;align-items:center;gap:14px;width:100%;justify-content:center}

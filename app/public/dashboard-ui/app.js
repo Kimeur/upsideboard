@@ -2966,7 +2966,7 @@
     if (!window.ubTour || typeof HTMLDialogElement !== 'function') return;
     const k = `ub.syncNote.${id}`;
     try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; }
-    const d = el('dialog', { class: 'sync-note', 'aria-labelledby': 'sync-note-t' },
+    const d = el('dialog', { class: 'sync-note', 'aria-labelledby': 'sync-note-t', tabindex: '-1', autofocus: '' },
       el('p', { class: 'sync-note-t', id: 'sync-note-t', text: 'Your App Store data is on its way' }),
       el('p', { text: 'Upsideboard is reading up to six months of reports from Apple. The first sync takes 5 to 15 minutes, and this page fills in by itself: you can leave it open.' }),
       el('p', { text: 'Meanwhile, a one-minute tour of what you will find here.' }),

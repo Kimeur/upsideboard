@@ -463,6 +463,7 @@ const ACCENTS = [
   ["graphite", "Graphite", "#33363B"],
 ] as const;
 const FONTS = [
+  ["jakarta", "Plus Jakarta Sans", '"Plus Jakarta Sans", sans-serif'],
   ["inter", "Inter", '"Inter", sans-serif'],
   ["grotesk", "Space Grotesk", '"Space Grotesk", sans-serif'],
   ["system", "System", "ui-sans-serif, system-ui, -apple-system, sans-serif"],
@@ -488,7 +489,7 @@ function Appearance() {
     window.dispatchEvent(new Event("ub:prefs"));
   };
   const pickTheme = (t: string) => { ubTheme?.set?.(t); setTheme(t); };
-  const accent = prefs.accent ?? "orange", font = prefs.font ?? "inter", currency = prefs.currency ?? "EUR";
+  const accent = prefs.accent ?? "orange", font = prefs.font ?? "jakarta", currency = prefs.currency ?? "EUR";
   const codes = Object.keys(rates).sort((a, b) => (a === "EUR" ? -1 : b === "EUR" ? 1 : a.localeCompare(b)));
   return (
     <Section id="st-look" title="Appearance" hint="How the dashboard looks in this browser.">

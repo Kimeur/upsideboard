@@ -66,7 +66,7 @@
     let p = {};
     try { p = JSON.parse(localStorage.getItem(PREFS) || '{}') || {}; } catch {}
     if (p.accent && p.accent !== 'orange') root.dataset.accent = p.accent; else delete root.dataset.accent;
-    if (p.font && p.font !== 'inter') root.dataset.font = p.font; else delete root.dataset.font;
+    if (p.font && p.font !== 'jakarta') root.dataset.font = p.font; else delete root.dataset.font;
   }
   prefs();
   addEventListener('ub:prefs', prefs);
