@@ -99,6 +99,14 @@ export function DashboardMount({ markup, bridge, loading }: { markup: string; br
     }
   }, []);
 
+  // Leaving through the router (browser back or forward, a navigate() call) keeps this page load, and with it the
+  // dashboard's stylesheet and scripts, which would restyle the page shown next (its body font and background). Reload
+  // that page instead, like a link out. A cleanup on the same path (StrictMode's second run in development) is no exit.
+  useEffect(() => {
+    const at = window.location.pathname;
+    return () => { setTimeout(() => { if (window.location.pathname !== at) window.location.reload(); }); };
+  }, []);
+
   return (
     <>
       {!ready && <MagicLoader text={loading} />}
