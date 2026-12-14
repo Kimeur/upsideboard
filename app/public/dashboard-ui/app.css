@@ -46,7 +46,7 @@
  * Space Grotesk for titles and big numbers, a graphite dark theme with one coral accent, 14px panels. */
 :root {
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-figure: var(--font-body);
   --radius-card: 14px; --radius-input: 10px;
   --tracking-display: -0.01em;
@@ -259,7 +259,7 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .side .tabs { display: grid; gap: 2px; overflow: visible; flex: none; }
 .nav-h { margin: var(--space-sm) 0 var(--space-3xs); padding-inline: var(--space-xs); font-family: var(--font-body); font-size: var(--text-xs); font-weight: 600; letter-spacing: 0; text-transform: none; font-variant: normal; color: var(--color-muted); }
 .nav-h:first-child { margin-top: 0; }
-.side .tabs a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; }
+.side .tabs a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; font-size: 12px; font-weight: 500; }
 .side .tabs a .ic { color: var(--color-muted); transition: color var(--dur-micro) var(--ease-out); }
 .side .tabs a:hover .ic { color: var(--color-ink); }
 .side .tabs a[aria-current="page"] { background: var(--color-paper-3); box-shadow: none; font-weight: 600; }
@@ -755,7 +755,8 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .empty .btn { display: inline-flex; align-items: center; text-decoration: none; }
 
 /* The note shown once when the first sync starts. */
-.sync-note { max-width: min(440px, calc(100vw - 32px)); padding: var(--space-lg); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-panel); color: var(--color-ink); box-shadow: var(--shadow-pop); line-height: 1.5; }
+.sync-note { position: fixed; inset: 0; margin: auto; height: fit-content; max-width: min(440px, calc(100vw - 32px)); padding: var(--space-lg); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-panel); color: var(--color-ink); box-shadow: var(--shadow-pop); line-height: 1.5; }
+.sync-note:focus, .sync-note:focus-visible { outline: none; }
 .sync-note::backdrop { background: oklch(15% 0.01 40 / 0.45); }
 .sync-note p { margin: 0 0 var(--space-sm); color: var(--color-muted); }
 .sync-note .sync-note-t { color: var(--color-ink); font-weight: 600; font-size: var(--text-lg); }
@@ -1059,6 +1060,7 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 :root[data-theme="dark"][data-accent="pink"] { --color-accent: #F07BA5; --color-accent-2: #F07BA5; --color-series: #F07BA5; --color-focus: #F5A6C3; }
 :root[data-accent="graphite"] { --color-accent: #33363B; --color-accent-2: #33363B; --color-series: #33363B; --color-focus: #33363B; }
 :root[data-theme="dark"][data-accent="graphite"] { --color-accent: #D4D6DA; --color-accent-2: #D4D6DA; --color-series: #D4D6DA; --color-focus: #E6E8EB; }
+:root[data-font="inter"] { --font-body: "Inter", ui-sans-serif, system-ui, sans-serif; }
 :root[data-font="grotesk"] { --font-body: "Space Grotesk", ui-sans-serif, system-ui, sans-serif; }
 :root[data-font="system"] { --font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --font-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 :root[data-font="mono"] { --font-body: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --font-figure: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
