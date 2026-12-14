@@ -4,6 +4,7 @@ import {
   createMcpKey,
   deleteMcpKey,
   getMcpKey,
+  getConnections,
   getPaginatedUsers,
   setAlertEmails,
   updateIsUserAdminById,
@@ -38,18 +39,32 @@ function Avatar({ user, big }: { user: User; big?: boolean }) {
   return <span className={big ? "um-av big" : "um-av"} aria-hidden="true">{nameOf(user).slice(0, 1).toUpperCase()}</span>;
 }
 
-// One row of the Settings page: what it is on the left, the setting itself on the right.
-function Section({ id, title, hint, children }: { id: string; title: string; hint?: ReactNode; children: ReactNode }) {
+// One card of the Settings page: a title and a line on what it is for, then the settings.
+function Section({ id, title, hint, children, danger }: { id: string; title: string; hint?: ReactNode; children: ReactNode; danger?: boolean }) {
   return (
-    <section className="st-sec" id={id} aria-labelledby={`${id}-h`}>
-      <div className="st-sec-l">
+    <section className={danger ? "sx-card danger" : "sx-card"} id={id} aria-labelledby={`${id}-h`}>
+      <header className="sx-card-h">
         <h2 id={`${id}-h`}>{title}</h2>
         {hint && <p className="hint">{hint}</p>}
-      </div>
-      <div className="st-sec-r">{children}</div>
+      </header>
+      <div className="sx-body">{children}</div>
     </section>
   );
 }
+
+// The Settings tabs. The account menu's Notifications item opens its tab through this event.
+const TABS = [
+  { id: "profile", label: "Profile", d: "M10 10a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4ZM3.8 16.8c.6-3 3.1-4.8 6.2-4.8s5.6 1.8 6.2 4.8" },
+  { id: "notifications", label: "Notifications", d: "M5 14V9a5 5 0 0 1 10 0v5l1.5 1.5h-13zM8.5 17.5h3" },
+  { id: "connections", label: "Connections", d: "M8.2 11.8 11.8 8.2M7 9.4 5.3 11.1a2.6 2.6 0 0 0 3.6 3.6l1.7-1.7M13 10.6l1.7-1.7a2.6 2.6 0 0 0-3.6-3.6L9.4 7" },
+  { id: "data", label: "Data freshness", d: "M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM10 6.5V10l2.5 1.5" },
+  { id: "ai", label: "AI assistants", d: "M10 2.8l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6zM15.5 13.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" },
+  { id: "danger", label: "Delete account", d: "M4.5 6h11M8 6V4.5h4V6M6 6l.7 10h6.6L14 6" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+const TAB_EVENT = "ub:settings-tab";
+let lastTab: Tab = "profile";
+export const openSettingsTab = (tab: Tab) => { lastTab = tab; window.dispatchEvent(new CustomEvent(TAB_EVENT, { detail: tab })); };
 
 // The account menu at the foot of the sidebar: avatar and name, opening upward on Settings, Connections, the plan and
 // Log out. Settings and Users are views of the dashboard (hash links); Connections is its own page.
@@ -78,9 +93,9 @@ export function UserMenu({ user }: { user: User }) {
             <span className="um-id"><strong>{nameOf(user)}</strong>{user.email && <span>{user.email}</span>}</span>
           </div>
           <div className="um-group">
-            <a role="menuitem" href="#settings" onClick={go}><Icon d="M10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2ZM16.2 11.3l1.3 1-1.6 2.8-1.6-.6a6 6 0 0 1-1.6.9l-.2 1.7H9.3l-.3-1.7a6 6 0 0 1-1.6-.9l-1.6.6-1.6-2.8 1.3-1a6 6 0 0 1 0-1.8l-1.3-1L5.8 5.7l1.6.6a6 6 0 0 1 1.6-.9l.3-1.7h3.2l.3 1.7a6 6 0 0 1 1.6.9l1.6-.6 1.6 2.8-1.3 1a6 6 0 0 1 0 1.8Z" />Settings</a>
+            <a role="menuitem" href="#settings" onClick={() => { go(); openSettingsTab("profile"); }}><Icon d="M10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2ZM16.2 11.3l1.3 1-1.6 2.8-1.6-.6a6 6 0 0 1-1.6.9l-.2 1.7H9.3l-.3-1.7a6 6 0 0 1-1.6-.9l-1.6.6-1.6-2.8 1.3-1a6 6 0 0 1 0-1.8l-1.3-1L5.8 5.7l1.6.6a6 6 0 0 1 1.6-.9l.3-1.7h3.2l.3 1.7a6 6 0 0 1 1.6.9l1.6-.6 1.6 2.8-1.3 1a6 6 0 0 1 0 1.8Z" />Settings</a>
             <a role="menuitem" href="/connections"><Icon d="M8.2 11.8 11.8 8.2M7 9.4 5.3 11.1a2.6 2.6 0 0 0 3.6 3.6l1.7-1.7M13 10.6l1.7-1.7a2.6 2.6 0 0 0-3.6-3.6L9.4 7" />Connections</a>
-            <a role="menuitem" href="#settings" onClick={() => { go(); setTimeout(() => document.getElementById("st-notif")?.scrollIntoView({ block: "start" }), 60); }}><Icon d="M5 14V9a5 5 0 0 1 10 0v5l1.5 1.5h-13zM8.5 17.5h3" />Notifications</a>
+            <a role="menuitem" href="#settings" onClick={() => { go(); openSettingsTab("notifications"); }}><Icon d="M5 14V9a5 5 0 0 1 10 0v5l1.5 1.5h-13zM8.5 17.5h3" />Notifications</a>
             {user.isAdmin && <a role="menuitem" href="#users" onClick={go}><Icon d="M7.5 9.5a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6ZM2.5 16.5c.4-2.6 2.4-4.2 5-4.2s4.6 1.6 5 4.2M13 4.2a2.8 2.8 0 0 1 0 5.2M14.6 12.6c1.6.5 2.6 1.8 2.9 3.9" />Users</a>}
             <button role="menuitem" type="button" onClick={tour}><Icon d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM8 7.8a2.1 2.1 0 1 1 2.6 2c-.4.2-.6.6-.6 1V11.5M10 14h.01" />Take the tour</button>
           </div>
@@ -114,46 +129,122 @@ function Freshness() {
 }
 
 export function SettingsView({ user }: { user: User }) {
+  const [tab, setTab] = useState<Tab>(lastTab);
+  useEffect(() => {
+    const on = (e: Event) => setTab((e as CustomEvent<Tab>).detail);
+    window.addEventListener(TAB_EVENT, on);
+    return () => window.removeEventListener(TAB_EVENT, on);
+  }, []);
+  const pick = (t: Tab) => { lastTab = t; setTab(t); };
   return (
-    <div className="st-page">
-      <header className="st-top">
-        <Avatar user={user} big />
-        <div className="st-top-id">
-          <p className="st-top-name">{nameOf(user)}</p>
-          {user.email && <p className="hint">{user.email}</p>}
-        </div>
-        <span className="st-chip">{PLAN}</span>
+    <div className="sx">
+      <header className="sx-top">
+        <h2 className="sx-title">Settings</h2>
+        <p className="hint">Your account, alerts, store keys and AI access, in one place.</p>
       </header>
-      <div className="st-card">
-        <Section id="st-acct" title="Account" hint="Your log-in and plan.">
-          <dl className="st-facts">
-            {user.email && (<><dt>Email</dt><dd>{user.email}</dd></>)}
-            <dt>Member since</dt>
-            <dd>{day(user.createdAt)}</dd>
-            <dt>Plan</dt>
-            <dd>{SELF_HOSTED ? "Self-hosted install." : "Early access. Nothing is billed before Upsideboard opens."}</dd>
-          </dl>
-          <div className="st-acts"><button type="button" className="btn" onClick={() => logout()}>Log out</button></div>
-        </Section>
-        <Section id="st-conn" title="Connections" hint="App Store Connect, Google Play and RevenueCat keys, and when each last synced.">
-          <div className="st-acts"><a className="btn" href="/connections">Open Connections</a></div>
-        </Section>
-        {user.email && <AlertEmails initial={user.alertEmails} />}
-        <Section id="st-data" title="Data freshness" hint="Up to which day each source has reported, and when Upsideboard last checked.">
-          <Freshness />
-        </Section>
-        <McpKey />
-        <Section id="st-del" title="Delete the account" hint="Your account and everything attached to it.">
-          <p className="st-line">
-            {SELF_HOSTED ? (
-              "Ask this install's admin."
-            ) : (
-              <>Write to <a href="mailto:hello@upsideboard.com">hello@upsideboard.com</a>.</>
+      <div className="sx-grid">
+        <nav className="sx-nav" aria-label="Settings">
+          {TABS.map((t) => (
+            <button key={t.id} type="button" className={t.id === "danger" ? "sx-tab danger" : "sx-tab"} aria-current={tab === t.id ? "page" : undefined} onClick={() => pick(t.id)}>
+              <Icon d={t.d} />{t.label}
+            </button>
+          ))}
+        </nav>
+        <div className="sx-main">
+          <div hidden={tab !== "profile"}>
+            <Section id="st-acct" title="Profile" hint="Your log-in and plan.">
+              <div className="sx-id">
+                <Avatar user={user} big />
+                <div className="sx-id-t">
+                  <strong>{nameOf(user)}</strong>
+                  {user.email && <span>{user.email}</span>}
+                </div>
+                <span className="st-chip">{PLAN}</span>
+              </div>
+              <div className="sx-fields">
+                {user.email && <Field label="Email" value={user.email} />}
+                <Field label="Member since" value={day(user.createdAt)} />
+                <Field label="Plan" value={SELF_HOSTED ? "Self-hosted install" : "Early access, nothing billed before Upsideboard opens"} wide />
+              </div>
+              <div className="sx-foot"><button type="button" className="btn" onClick={() => logout()}>Log out</button></div>
+            </Section>
+          </div>
+          <div hidden={tab !== "notifications"}>
+            {user.email ? <AlertEmails initial={user.alertEmails} /> : (
+              <Section id="st-notif" title="Notifications"><p className="st-line">Email alerts need an account with an email address.</p></Section>
             )}
-          </p>
-        </Section>
+          </div>
+          <div hidden={tab !== "connections"}><Connections /></div>
+          <div hidden={tab !== "data"}>
+            <Section id="st-data" title="Data freshness" hint="Up to which day each source has reported, and when Upsideboard last checked.">
+              <Freshness />
+            </Section>
+          </div>
+          <div hidden={tab !== "ai"}><McpKey /></div>
+          <div hidden={tab !== "danger"}>
+            <Section id="st-del" title="Delete the account" hint="Your account, your store keys and every figure collected for you." danger>
+              <p className="st-line">
+                {SELF_HOSTED ? (
+                  "Ask this install's admin to delete it."
+                ) : (
+                  <>Write to <a href="mailto:hello@upsideboard.com">hello@upsideboard.com</a> from the address you log in with, and it is deleted within a few days.</>
+                )}
+              </p>
+            </Section>
+          </div>
+        </div>
       </div>
     </div>
+  );
+}
+
+function Field({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
+  return (
+    <div className={wide ? "sx-field sx-wide" : "sx-field"}>
+      <span className="sx-label">{label}</span>
+      <span className="sx-value">{value}</span>
+    </div>
+  );
+}
+
+// The store keys, as on the Connections page, read-only here: each with its state and last sync.
+const STATE: Record<string, [string, string]> = {
+  ok: ["Synced", "ok"],
+  syncing: ["Syncing", "wait"],
+  error: ["Retrying", "warn"],
+  broken: ["Key refused", "bad"],
+};
+function Connections() {
+  const { data, isLoading, isError } = useQuery(getConnections);
+  const list = data?.connections ?? [];
+  return (
+    <Section id="st-conn" title="Connections" hint="The store keys Upsideboard reads your figures with.">
+      {isLoading ? <p className="hint">Loading…</p> : isError ? (
+        <p className="st-line">Could not load your connections. Open the Connections page to see them.</p>
+      ) : list.length === 0 ? (
+        <p className="st-line">No store connected yet.</p>
+      ) : (
+        <ul className="sx-list">
+          {list.map((c) => {
+            const [txt, cls] = STATE[c.status] ?? [c.status, "wait"];
+            return (
+              <li key={c.id}>
+                <span className="sx-src" aria-hidden="true">A</span>
+                <span className="sx-li-t">
+                  <strong>{c.label || "App Store Connect"}</strong>
+                  <span>
+                    App Store Connect{c.playBucket ? " · Google Play" : ""}{c.adsAccount ? " · Apple Ads" : ""}
+                    {c.lastSyncAt ? `, last synced ${when(c.lastSyncAt)}` : ""}
+                  </span>
+                </span>
+                <span className={`sx-pill ${cls}`}>{txt}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="sx-foot"><a className="btn" href="/connections">{list.length ? "Manage connections" : "Connect a store"}</a></div>
+    </Section>
   );
 }
 
@@ -176,7 +267,7 @@ function AlertEmails({ initial }: { initial: boolean }) {
   return (
     <Section id="st-notif" title="Notifications" hint="By email, to the address you log in with.">
       <label className="st-switch">
-        <span>Alerts after each sync, and a summary of each week</span>
+        <span className="sx-row-t"><strong>Email alerts</strong><span>Alerts after each sync, and a summary of each week.</span></span>
         <input type="checkbox" role="switch" checked={on} disabled={busy} onChange={(e) => change(e.target.checked)} />
       </label>
       {error && <p role="alert" className="hint st-err">{error}</p>}
