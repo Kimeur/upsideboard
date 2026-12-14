@@ -211,7 +211,7 @@ test("first-sync email: one link to the dashboard, escaped label, app count", as
 
 test("email layout: wordmark, escaped title, bulletproof button with Outlook fallback, footer", async () => {
   const { makeLayout, esc } = await import("../src/server/emailLayout.ts");
-  const html = makeLayout({ line: "© 2026 Marouane Gazouzi", contact: "hello@aveniaconsulting.com" })({
+  const html = makeLayout({ line: "© 2026 Marouane Gazouzi", contact: "hello@aveniaconsulting.com" }, "https://x.test/email/marble-hero.jpg")({
     title: "A <b> title", paragraphs: ["x < y"], facts: [{ label: "Revenue", value: "$1 & more" }],
     rows: [{ title: "Rating dropped", text: "4.1 <now>", tone: "high" }],
     cta: { label: "Go", href: "https://x.test/a?b=1&c=2" }, ctaFallback: true, links: [{ label: "Stop these emails", href: "https://x.test/account" }],
@@ -221,7 +221,9 @@ test("email layout: wordmark, escaped title, bulletproof button with Outlook fal
   assert.ok(html.includes("A &lt;b&gt; title") && !html.includes("<b>"));
   assert.ok(html.includes("x &lt; y") && html.includes("$1 &amp; more") && html.includes("4.1 &lt;now&gt;"));
   assert.equal(html.match(/href="https:\/\/x\.test\/a\?b=1&amp;c=2"/g).length, 3); // button, Outlook button, fallback link
-  assert.match(html, /<v:roundrect[^>]*fillcolor="#f0735a"/);
+  assert.match(html, /<v:rect[^>]*fillcolor="#f0735a"/);
+  assert.match(html, /<img src="https:\/\/x\.test\/email\/marble-hero\.jpg" width="560" height="240" alt=""/);
+  assert.ok(!makeLayout({ line: "x" })({ title: "t" }).includes("<img")); // no picture address: a coral band
   assert.ok(html.includes("Stop these emails") && html.includes("© 2026 Marouane Gazouzi") && html.includes("mailto:hello@aveniaconsulting.com"));
   assert.match(html, /prefers-color-scheme: dark/);
   assert.equal(esc(`<"'&>`), "&lt;&quot;&#39;&amp;&gt;");

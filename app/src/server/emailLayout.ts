@@ -1,4 +1,5 @@
-// The one layout every Upsideboard email uses: wordmark, one title, a short body, one button, a footer.
+// The one layout every Upsideboard email uses: a marbled coral header (the sign-in page's painting, the same as the
+// waitlist welcome email), the wordmark, one title, a short body, one square button, and the footer in the card.
 // Pure (no Wasp, no imports) so the senders can be tested and previewed: src/auth/email-and-pass/emails.ts binds the
 // footer and hands the result to the first-sync, alert and weekly emails.
 // Email-client rules followed here: tables for layout, inline styles, a bulletproof button (a bgcolor cell around a
@@ -30,11 +31,13 @@ export type EmailContent = {
   // Links in the footer, e.g. "Stop these emails".
   links?: EmailLink[];
 };
+export type EmailFooter = { line: string; contact?: string };
 export type EmailLayout = (content: EmailContent) => string;
 
+const MONO = "ui-monospace,'SF Mono',Menlo,Consolas,monospace";
 const FONT = "'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const C = {
-  page: "#eef0f3",
+  page: "#e9ebee",
   card: "#ffffff",
   line: "#e3e5e9",
   ink: "#141517",
@@ -42,7 +45,7 @@ const C = {
   muted: "#6b6f76",
   accent: "#f0735a",
   accentInk: "#1d1614",
-  link: "#bb3d31",
+  link: "#a8371f",
   panel: "#f6f7f9",
 };
 
@@ -57,7 +60,7 @@ export const rows = (items: { title: string; text?: string; tone?: string }[]) =
   items
     .map(
       (r) =>
-        `<tr><td width="4" style="width:4px;background:${TONE[r.tone ?? "info"] ?? TONE.info};border-radius:2px" bgcolor="${TONE[r.tone ?? "info"] ?? TONE.info}"></td>` +
+        `<tr><td width="4" style="width:4px;background:${TONE[r.tone ?? "info"] ?? TONE.info}" bgcolor="${TONE[r.tone ?? "info"] ?? TONE.info}"></td>` +
         `<td style="padding:10px 0 10px 14px;border-bottom:1px solid ${C.line}" class="ub-line">` +
         `<div style="font-size:15px;line-height:1.45;font-weight:700;color:${C.ink}" class="ub-ink">${esc(r.title)}</div>` +
         (r.text ? `<div style="font-size:15px;line-height:1.5;color:${C.body};padding-top:2px" class="ub-body">${esc(r.text)}</div>` : "") +
@@ -67,7 +70,7 @@ export const rows = (items: { title: string; text?: string; tone?: string }[]) =
   `</table>`;
 
 export const facts = (items: { label: string; value: string }[]) =>
-  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;background:${C.panel};border-radius:10px" bgcolor="${C.panel}" class="ub-panel">` +
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;background:${C.panel}" bgcolor="${C.panel}" class="ub-panel">` +
   items
     .map(
       (r, i) =>
@@ -96,26 +99,31 @@ function button(cta: EmailLink) {
   const href = esc(cta.href);
   const label = esc(cta.label);
   return (
-    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px"><tr><td>` +
-    `<!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${href}" style="height:48px;v-text-anchor:middle;width:260px" arcsize="20%" stroke="f" fillcolor="${C.accent}"><w:anchorlock/><center style="color:${C.accentInk};font-family:Arial,sans-serif;font-size:16px;font-weight:bold">${label}</center></v:roundrect><![endif]-->` +
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 32px"><tr><td>` +
+    `<!--[if mso]><v:rect xmlns:v="urn:schemas-microsoft-com:vml" href="${href}" style="height:50px;v-text-anchor:middle;width:280px" stroke="f" fillcolor="${C.accent}"><center style="color:${C.accentInk};font-family:Consolas,monospace;font-size:14px;font-weight:bold;letter-spacing:1px">${label.toUpperCase()}</center></v:rect><![endif]-->` +
     `<!--[if !mso]><!-->` +
-    `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="${C.accent}" style="border-radius:10px;background:${C.accent}">` +
-    `<a href="${href}" target="_blank" style="display:inline-block;padding:14px 28px;font-family:${FONT};font-size:16px;line-height:20px;font-weight:700;color:${C.accentInk};text-decoration:none;border-radius:10px">${label}&nbsp;&rarr;</a>` +
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="${C.accent}" style="background:${C.accent}">` +
+    `<a href="${href}" target="_blank" style="display:inline-block;padding:16px 26px;font-family:${MONO};font-size:14px;line-height:18px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${C.accentInk};text-decoration:none">${label}</a>` +
     `</td></tr></table>` +
     `<!--<![endif]-->` +
     `</td></tr></table>`
   );
 }
 
-// The layout, with the footer line(s) fixed by the caller (emails.ts: cloud or self-hosted).
-export function makeLayout(footer: { line: string; contact?: string }): EmailLayout {
+// The layout, with the footer line(s) fixed by the caller (emails.ts: cloud or self-hosted) and the address of the
+// header picture (app/public/email/marble-hero.jpg on the site the email links to; 1120x480, shown at 560x240).
+// Without a picture address the header is a plain coral band.
+export function makeLayout(footer: EmailFooter, hero?: string): EmailLayout {
   return (m) => {
     const links = (m.links ?? [])
       .map((l) => `<a href="${esc(l.href)}" target="_blank" style="color:${C.muted};text-decoration:underline" class="ub-muted">${esc(l.label)}</a>`)
-      .join(`<span style="color:${C.line}" class="ub-sep">&nbsp;&nbsp;·&nbsp;&nbsp;</span>`);
+      .join(`<span style="color:${C.muted}" class="ub-muted">&nbsp;&middot;&nbsp;</span>`);
     const contact = footer.contact
-      ? `<br><a href="mailto:${esc(footer.contact)}" style="color:${C.muted};text-decoration:underline" class="ub-muted">${esc(footer.contact)}</a>`
+      ? ` &middot; <a href="mailto:${esc(footer.contact)}" style="color:${C.muted};text-decoration:underline" class="ub-muted">${esc(footer.contact)}</a>`
       : "";
+    const header = hero
+      ? `<img src="${esc(hero)}" width="560" height="240" alt="" style="display:block;width:100%;max-width:560px;height:auto;border:0;background:${C.accent}">`
+      : `<div style="height:12px;line-height:12px;font-size:0;background:${C.accent}">&nbsp;</div>`;
     return `<!DOCTYPE html>
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
@@ -130,10 +138,10 @@ export function makeLayout(footer: { line: string; contact?: string }): EmailLay
   :root { color-scheme: light dark; supported-color-schemes: light dark; }
   body { margin:0; padding:0; -webkit-text-size-adjust:100%; }
   a { color:${C.link}; }
-  @media (max-width:600px) { .ub-pad { padding-left:22px !important; padding-right:22px !important; } .ub-title { font-size:22px !important; } }
+  @media (max-width:600px) { .ub-pad { padding-left:24px !important; padding-right:24px !important; } .ub-title { font-size:28px !important; } }
   @media (prefers-color-scheme: dark) {
     .ub-page { background:#0e0f11 !important; }
-    .ub-card { background:#1a1b1f !important; border-color:#2b2d33 !important; }
+    .ub-card { background:#18191d !important; }
     .ub-ink { color:#f1f2f4 !important; }
     .ub-body { color:#c9ccd2 !important; }
     .ub-muted { color:#9298a1 !important; }
@@ -147,22 +155,23 @@ export function makeLayout(footer: { line: string; contact?: string }): EmailLay
 <body style="margin:0;padding:0;background:${C.page}" class="ub-page">
 ${m.preheader ? `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${C.page};opacity:0">${esc(m.preheader)}${"&#8203;&nbsp;".repeat(40)}</div>` : ""}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.page}" style="background:${C.page};font-family:${FONT}" class="ub-page">
-<tr><td align="center" style="padding:32px 12px">
+<tr><td align="center" style="padding:40px 12px">
 <!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px">
-<tr><td style="padding:0 4px 18px">
-${mark}<span style="font-family:${FONT};font-size:20px;line-height:24px;font-weight:800;letter-spacing:-0.3px;color:${C.ink};vertical-align:middle;padding-left:9px" class="ub-ink"><span style="color:${C.accent}">upside</span>board</span>
-</td></tr>
-<tr><td bgcolor="${C.card}" style="background:${C.card};border:1px solid ${C.line};border-radius:14px;padding:36px 40px 20px" class="ub-card ub-pad">
-${m.eyebrow ? `<div style="font-size:13px;line-height:18px;font-weight:700;letter-spacing:0.4px;text-transform:uppercase;color:${C.link};margin:0 0 10px" class="ub-link">${esc(m.eyebrow)}</div>` : ""}
-<h1 style="margin:0 0 16px;font-family:${FONT};font-size:24px;line-height:1.3;font-weight:800;letter-spacing:-0.4px;color:${C.ink}" class="ub-ink ub-title">${esc(m.title)}</h1>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.card}" style="max-width:560px;background:${C.card}" class="ub-card">
+<tr><td style="padding:0;line-height:0;font-size:0">${header}</td></tr>
+<tr><td style="padding:44px 56px 0" class="ub-pad">
+${mark}<span style="font-family:${FONT};font-size:19px;line-height:24px;font-weight:800;letter-spacing:-0.3px;color:${C.ink};vertical-align:middle;padding-left:9px" class="ub-ink"><span style="color:${C.accent}">upside</span>board</span>
+${m.eyebrow ? `<div style="margin:40px 0 10px;font-family:${MONO};font-size:13px;line-height:18px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:${C.link}" class="ub-link">${esc(m.eyebrow)}</div>` : `<div style="height:40px;line-height:40px;font-size:0">&nbsp;</div>`}
+<h1 style="margin:0 0 24px;font-family:${FONT};font-size:32px;line-height:1.15;font-weight:800;letter-spacing:-1px;color:${C.ink}" class="ub-ink ub-title">${esc(m.title)}</h1>
 ${m.body ?? ""}${(m.paragraphs ?? []).map((t) => p(esc(t))).join("")}${m.facts?.length ? facts(m.facts) : ""}${m.rows?.length ? rows(m.rows) : ""}${(m.notes ?? []).map((t) => p(esc(t))).join("")}
 ${m.cta ? button(m.cta) : ""}
-${m.cta && m.ctaFallback ? `<p style="margin:-8px 0 20px;font-size:13px;line-height:1.5;color:${C.muted};word-break:break-all" class="ub-muted">Button not working? Paste this link into your browser:<br><a href="${esc(m.cta.href)}" target="_blank" style="color:${C.link}" class="ub-link">${esc(m.cta.href)}</a></p>` : ""}
-${m.after ? `<div style="font-size:14px;line-height:1.55;color:${C.muted}" class="ub-muted">${m.after}</div>` : ""}
+${m.cta && m.ctaFallback ? `<p style="margin:-12px 0 24px;font-size:13px;line-height:1.5;color:${C.muted};word-break:break-all" class="ub-muted">Button not working? Paste this link into your browser:<br><a href="${esc(m.cta.href)}" target="_blank" style="color:${C.link}" class="ub-link">${esc(m.cta.href)}</a></p>` : ""}
+${m.after ? `<div style="font-size:14px;line-height:1.6;color:${C.muted}" class="ub-muted">${m.after}</div>` : ""}
 </td></tr>
-<tr><td style="padding:20px 4px 0;font-size:13px;line-height:1.6;color:${C.muted}" class="ub-muted">
+<tr><td style="padding:36px 56px 44px" class="ub-pad">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid ${C.line};padding-top:24px;font-size:13px;line-height:1.7;color:${C.muted}" class="ub-muted ub-line">
 ${links ? `${links}<br>` : ""}${esc(footer.line)}${contact}
+</td></tr></table>
 </td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
@@ -174,4 +183,4 @@ ${links ? `${links}<br>` : ""}${esc(footer.line)}${contact}
 }
 
 // Plain-text footer lines, for the text part of each email.
-export const textFooter = (footer: { line: string; contact?: string }) => `\n\n--\n${footer.line}${footer.contact ? `\n${footer.contact}` : ""}`;
+export const textFooter = (footer: EmailFooter) => `\n\n--\n${footer.line}${footer.contact ? `\n${footer.contact}` : ""}`;

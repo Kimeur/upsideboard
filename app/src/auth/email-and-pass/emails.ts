@@ -2,6 +2,7 @@ import {
   type GetPasswordResetEmailContentFn,
   type GetVerificationEmailContentFn,
 } from "wasp/server/auth";
+import { config } from "wasp/server";
 import { CLOUD } from "../../cloud/edition";
 import { makeLayout, p, textFooter } from "../../server/emailLayout";
 
@@ -11,7 +12,9 @@ export const emailFooter = CLOUD
   : { line: "Sent by a self-hosted Upsideboard." };
 
 // The house email layout (src/server/emailLayout.ts), also used by the first-sync, alert and weekly emails.
-export const layout = makeLayout(emailFooter);
+// The header picture is served by this install's own site (app/public/email/marble-hero.jpg).
+const site = String(config.frontendUrl || "").replace(/\/+$/, "");
+export const layout = makeLayout(emailFooter, /^https?:\/\//.test(site) ? `${site}/email/marble-hero.jpg` : undefined);
 export const footerText = textFooter(emailFooter);
 
 export const getVerificationEmailContent: GetVerificationEmailContentFn = ({
