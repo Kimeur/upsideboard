@@ -419,27 +419,48 @@ function AdsAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?: 
     );
   }
   const missing = [
-    own && !privateKey.trim() && ["private key", 1],
-    !own && !c.adsPublicKey && ["key pair", 1],
-    !clientId.trim() && ["Client ID", 2],
-    !teamId.trim() && ["Team ID", 2],
-    !keyId.trim() && ["Key ID", 2],
+    own && !privateKey.trim() && ["private key", 3],
+    !own && !c.adsPublicKey && ["key pair", 3],
+    !clientId.trim() && ["Client ID", 4],
+    !teamId.trim() && ["Team ID", 4],
+    !keyId.trim() && ["Key ID", 4],
   ].filter(Boolean) as [string, number][];
   const steps: SetupStep[] = [
+    // The API tab only appears for a user with an API role, and the account's admin can't give one to itself: the key is
+    // made by a second Apple ID invited into the same account.
     {
-      title: "Invite an API Read Only user",
+      title: "Open Settings with your main account",
       body: (
         <>
-          <p>In Apple Ads, Account settings, User management, invite a user with the <strong>API Read Only</strong> role (an email address you can open), and accept the invitation.</p>
+          <p>Sign in to Apple Ads with the account that owns your campaigns. Open the account menu at the top right (your account name and ID), then click <strong>Settings</strong> (Paramètres) next to the account.</p>
           <a className="cx-ext" href={ADS_URL} target="_blank" rel="noreferrer">Open Apple Ads</a>
         </>
       ),
     },
     {
-      title: "Paste the public key in Apple Ads",
+      title: "Invite a second Apple ID with an API role",
       body: (
         <>
-          <p>Signed in as that user, in Account settings, API, paste this public key and save. Apple then shows a client ID, a team ID and a key ID.</p>
+          <p>In <strong>User settings</strong>, click <strong>Manage users</strong>, then <strong>Add users</strong>. In Invite the user, enter a first name, a name and the email of a <strong>second Apple ID</strong>, not the one you are signed in with.</p>
+          <p>Under User access and role, choose <strong>Read-only API account</strong> (read-only access to all campaign groups for API management). That is all Upsideboard needs. API Account Manager also works, but it can change campaigns.</p>
+          <p className="msg">Why a second Apple ID: the API tab only appears for a user with an API role, and the account's admin can't give one to itself.</p>
+        </>
+      ),
+    },
+    {
+      title: "Sign in with the second Apple ID",
+      body: (
+        <>
+          <p>Open the invitation sent to the second email and accept it. Then sign out of Apple Ads and sign in with that second Apple ID: you see the same account, now as the invited user.</p>
+          <a className="cx-ext" href={ADS_URL} target="_blank" rel="noreferrer">Open Apple Ads</a>
+        </>
+      ),
+    },
+    {
+      title: "Paste the public key",
+      body: (
+        <>
+          <p>Still signed in with the second Apple ID, open the account menu, <strong>Settings</strong>, tab <strong>API</strong> (Paramètres du compte, API). Under Client credentials (Identifiants du client), paste this key in <strong>Public key</strong> (Clé publique), then click <strong>Save</strong> (Enregistrer).</p>
           {!own &&
             (c.adsPublicKey ? (
               <div className="fld">
@@ -470,10 +491,10 @@ function AdsAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?: 
       ),
     },
     {
-      title: "Enter the three ids",
+      title: "Copy the three ids",
       body: (
         <>
-          <p>Copy the ids Apple shows under the public key.</p>
+          <p>Once saved, Apple shows a client ID, a team ID and a key ID under the public key. The client ID and the team ID both start with SEARCHADS. Copy all three here, then test the key.</p>
           <div className="form conn-form cx-fields">
             <label className="fld cx-full">
               Client ID
