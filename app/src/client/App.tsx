@@ -9,8 +9,9 @@ import "../cloud/cloud.css";
 import { SiteFooter } from "../site/SiteFooter";
 import { SiteHeader } from "../site/SiteHeader";
 
-// The sign-in pages are one card on their own: no site header or footer around them (the card carries the logo).
-const AUTH = new Set(["/login", "/signup", "/request-password-reset", "/password-reset", "/email-verification"]);
+// The sign-in pages and Connections stand on their own: no site header or footer around them (each carries the logo,
+// the theme switch and its way on).
+const AUTH = new Set(["/login", "/signup", "/request-password-reset", "/password-reset", "/email-verification", "/connections"]);
 
 export function App() {
   const { pathname, hash } = useLocation();

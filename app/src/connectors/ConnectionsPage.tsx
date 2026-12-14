@@ -24,6 +24,8 @@ import type { PublicConnection } from "./operations";
 // App Store Connect screens for the key steps, with the account's own names and ids blurred out.
 import ascKeysList from "./guide/asc-keys-list.webp";
 import { SourceIcon } from "./SourceIcon";
+import { Logo } from "../site/Logo";
+import { ThemeToggle } from "../site/ThemeToggle";
 import ascKeyGenerate from "./guide/asc-key-generate.webp";
 import ascKeyRole from "./guide/asc-key-role.webp";
 import ascKeyIds from "./guide/asc-key-ids.webp";
@@ -606,6 +608,14 @@ function Connections(_: { user: User }) {
   return (
     <main id="main" className="page wide guide-page">
       <Seo title="Connections | Upsideboard" description="Connect your App Store Connect account." path="/connections" noindex />
+      {/* No site header here (App.tsx): the logo leads home, the dashboard link is always there. */}
+      <div className="cx-top">
+        <Logo />
+        <div className="cx-top-r">
+          <a className="cx-back" href="/dashboard">Open the dashboard</a>
+          <ThemeToggle />
+        </div>
+      </div>
       <div className="guide">
         <div className="guide-nav">
           <h1 className="hd">Connections</h1>
@@ -630,7 +640,6 @@ function Connections(_: { user: User }) {
             ))}
           </div>
           {/* A plain link: the dashboard boots its own scripts on a full page load. */}
-          {ready && list.length > 0 && <p className="msg"><a href="/dashboard">Open the dashboard</a></p>}
           <p className="msg"><a href="/dashboard#settings">Settings</a></p>
         </div>
 
