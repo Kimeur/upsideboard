@@ -2692,7 +2692,8 @@
   let gateSeq = 0;
   function pending(view = state.view, app = state.app) {
     const w = [];
-    const need = (busy, done, start) => { if (busy) w.push(busy); else if (!done) w.push(start()); };
+    // A refresh of data already on screen (background reloads) never holds the view.
+    const need = (busy, done, start) => { if (!done) w.push(busy || start()); };
     const live = () => need(INF.live, liveKnown, loadLive);
     const alerts = () => need(INF.alerts, AL != null, loadAlerts);
     const ranks = () => need(INF.ranks, rkTried, loadRanks);
@@ -2833,7 +2834,9 @@
       // First draw: the loading screen stays up until the view on screen has everything it shows, the live strip and
       // the alerts (sidebar count) included. Background reloads redraw at once.
       if ($('#main').classList.contains('booting')) {
-        await Promise.race([Promise.allSettled([...pending(), loadLive(), loadAlerts()]), sleep(GATE_MAX)]);
+        let settled = false;
+        await Promise.race([Promise.allSettled([...pending(), loadLive(), loadAlerts()]).then(() => { settled = true; }), sleep(GATE_MAX)]);
+        if (!settled) gaveUp.add(`${state.view}|${state.app}`); // past the cap, show what is there, no second wait
         if (next !== F) return; // a newer load drew meanwhile
       }
       $('#main').classList.remove('booting', 'failed');

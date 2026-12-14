@@ -1018,7 +1018,8 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .c-now-l { font-size: 10px; font-weight: 600; }
 .chart .mark line { stroke: var(--color-muted); opacity: .45; }
 /* Legend swatches match the charts. */
-.sw { background: var(--chart); height: 3px; border-radius: 2px; }
+.sw { background: var(--chart); height: 3px; }
+.sw-cur, .sw-prev { border-radius: 2px; }
 .sw-prev { background: repeating-linear-gradient(90deg, var(--chart-prev) 0 4px, transparent 4px 7px); }
 .sw-bar-cur { background: var(--chart); height: 10px; width: 10px; border-radius: 3px; }
 .sw-bar-prev { background: var(--chart-bar2); height: 10px; width: 10px; border-radius: 3px; }
