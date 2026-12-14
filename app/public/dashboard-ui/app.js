@@ -2519,14 +2519,17 @@
     })().finally(() => { INF[k] = null; }));
   }
   // One skeleton in the shape of the listing: shown for the whole panel while a language loads.
-  function spSkeleton() {
+  // `locale`: the language about to show (when known), so a right-to-left listing waits in a right-to-left skeleton,
+  // laid out like the listing it turns into (the figures row stays left to right, as there).
+  function spSkeleton(locale) {
+    const dir = locale && RTL.test(locale) ? 'rtl' : 'ltr';
     const line = (w, h = 12) => el('span', { class: 'skel sp-sk-line', style: `width:${w};height:${h}px` });
-    return el('div', { class: 'sp-card sp-wait', 'aria-hidden': 'true' },
-      el('div', { class: 'sp-head' },
-        el('div', { class: 'sp-top' }, el('span', { class: 'skel sp-icon' }), el('div', { class: 'sp-id' }, line('min(320px, 60vw)', 22), line('min(240px, 50vw)', 14), line('160px'))),
-        el('div', { class: 'sp-meta' }, [0, 1, 2].map(() => el('div', {}, line('56px', 10), line('110px', 14))))),
+    return el('div', { class: 'sp-card sp-wait', 'aria-hidden': 'true', 'data-dir': dir },
+      el('div', { class: 'sp-head', dir },
+        el('div', { class: 'sp-top', dir }, el('span', { class: 'skel sp-icon' }), el('div', { class: 'sp-id' }, line('min(320px, 60vw)', 22), line('min(240px, 50vw)', 14), line('160px'))),
+        el('div', { class: 'sp-meta', dir: 'ltr' }, [0, 1, 2].map(() => el('div', {}, line('56px', 10), line('110px', 14))))),
       el('div', { class: 'ap-shots sp-shots' }, d3.range(7).map(() => el('span', { class: 'skel sp-shot-sk' }))),
-      el('div', { class: 'sp-texts' }, [0, 1].map(() => el('div', { class: 'sp-sec' }, line('120px', 14), line('100%'), line('96%'), line('88%'), line('64%')))));
+      el('div', { class: 'sp-texts', dir }, [0, 1].map(() => el('div', { class: 'sp-sec' }, line('120px', 14), line('100%'), line('96%'), line('88%'), line('64%')))));
   }
   function storePanel(a) {
     $('#ap-store').hidden = OFF.has('store-page');
@@ -2535,10 +2538,11 @@
     const list = SP.lists[id];
     // Waiting: the note, the version switch and the listing turn into one skeleton together, so the panel never shows the
     // new language next to the old storefront's text.
-    const wait = () => {
+    const wait = (locale) => {
       note.replaceChildren(el('span', { class: 'skel sp-sk-line', style: 'width:min(460px, 80%);height:12px' }));
       g.hidden = true; body.setAttribute('aria-busy', 'true');
-      if (!$('.sp-wait', body)) body.replaceChildren(spSkeleton());
+      const dir = locale && RTL.test(locale) ? 'rtl' : 'ltr';
+      if ($('.sp-wait', body)?.dataset.dir !== dir) body.replaceChildren(spSkeleton(locale));
     };
     const fail = (errKey) => {
       note.textContent = ''; g.hidden = true; body.removeAttribute('aria-busy');
@@ -2550,7 +2554,7 @@
     if (!list) {
       sel.replaceChildren(); sel.disabled = true; delete sel.dataset.app;
       if (SP.err[id]) { if (fiches) fiches.hidden = true; fail(id); return; }
-      wait();
+      wait(SP.locale[id]);
       spLoad(id).then(() => { if (state.view === 'app' && String(state.app) === id) storePanel(a); });
       return;
     }
@@ -2581,7 +2585,7 @@
     const page = SP.pages[`${key}|done`];
     if (!page) {
       if (SP.err[key]) { fail(key); return; }
-      wait();
+      wait(pick);
       spLoad(id, pick).then(() => { if (state.view === 'app' && String(state.app) === id && SP.locale[id] === pick) storePanel(a); });
       return;
     }
