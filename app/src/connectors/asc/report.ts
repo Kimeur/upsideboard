@@ -674,11 +674,18 @@ export function buildFacts(raw, log = (_message) => {}) {
   const lastSales = [...new Set(sales.map((r) => r.date))].sort().pop() ?? null;
   const lastAnalytics = Object.values(an).flat().map((r) => r.Date).filter(Boolean).sort().pop() ?? null;
   // Last day every app with Analytics downloads has them: Apple publishes them before the sales report, so the
-  // dashboard can show that day's downloads while its sales are still to come.
+  // dashboard can show that day's downloads while its sales are still to come. An app whose Analytics stopped before
+  // the last sales report and that had no first-time download in that report's last 7 days (removed from sale, a
+  // lapsed request on an idle app) is left out: it would only hold the date back. One still downloaded keeps it back,
+  // so its days past the sales report are never shown as zero.
+  const weekFrom = lastSales ? iso(new Date(Date.parse(lastSales) - 6 * 864e5)) : null;
+  const downloaded = new Set(salesDownloads.filter((x) => x.units > 0 && weekFrom && x.d >= weekFrom).map((x) => String(x.appId)));
   let lastDownloads = null;
-  for (const rows of Object.values(an)) {
+  for (const [appId, rows] of Object.entries(an)) {
     const last = rows.filter((r) => r.report === DOWNLOADS_STD && r.Date).map((r) => r.Date).sort().pop();
-    if (last && (!lastDownloads || last < lastDownloads)) lastDownloads = last;
+    if (!last) continue;
+    if (lastSales && last < lastSales && !downloaded.has(String(appId))) continue;
+    if (!lastDownloads || last < lastDownloads) lastDownloads = last;
   }
   return {
     generatedAt: new Date(raw.now).toISOString(),
