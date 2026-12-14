@@ -250,6 +250,8 @@ test("facts: last day of Analytics downloads, for a dashboard ahead of the sales
   two.download = async (u) => (u.endsWith("/empty") ? "Date\tApp Apple Identifier\tDownload Type\tCounts\tTerritory\tDevice\tSource Type\tPage Type\n2026-03-03\t111\tRedownload\t2\tFR\tiPhone\tApp Store Search\tProduct Page" : dl0(u));
   const covered = buildFacts(await fetchAscRaw(two, { vendor: "123456", days: 3, now: NOW, worldRatings: false }));
   assert.equal(covered.latestDownloadsDate, "2026-03-03");
+  assert.deepEqual(covered.downloadsCoverage, { 111: "2026-03-03" });
+  assert.equal(covered.downloadsOffset, -1);
   const ahead = buildFacts(await fetchAscRaw(fakeIo().io, { vendor: "123456", days: 3, now: Date.parse("2026-03-03T12:00:00Z"), worldRatings: false }));
   assert.equal(ahead.latestSalesDate, "2026-03-02");
   assert.equal(ahead.latestDownloadsDate, "2026-03-02");
