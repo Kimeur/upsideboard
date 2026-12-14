@@ -16,8 +16,7 @@
     { sel: '.tabs a[data-view="keywords"]', title: 'Keywords', text: 'The search terms around your apps and where you rank for them.' },
     { sel: '#f-app-btn', title: 'One app or all', text: 'Every view shows all your apps together. Pick one here to see only its figures.' },
     { sel: '#f-range-btn', title: 'The period', text: 'Last 30 days by default. Each figure is compared with the same length of time just before.' },
-    { sel: '.side-links a[href="/connections"]', title: 'Connections', text: 'Your App Store Connect, Google Play and RevenueCat keys, and when each last synced.' },
-    { sel: '[data-tour="side"]', title: 'That is it', text: 'Open this tour again from here any time.' },
+    { sel: '#side-user', title: 'Your account', text: 'Settings, Connections (your App Store Connect, Google Play and RevenueCat keys), how fresh the figures are, and this tour again.' },
   ];
 
   let steps = STEPS, i = 0, root = null, hole = null, box = null, back = null, next = null, dots = null, bar = null, from = null;

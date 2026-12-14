@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { logout } from "wasp/client/auth";
 import {
   createMcpKey,
@@ -31,36 +31,129 @@ function Copy({ text, label }: { text: string; label: string }) {
   return <button type="button" className="btn" onClick={copy}>{ok ? "Copied" : label}</button>;
 }
 
+const nameOf = (user: User) => user.username || (user.email ? user.email.split("@")[0] : "Your account");
+const PLAN = SELF_HOSTED ? "Self-hosted" : "Early access";
+
+function Avatar({ user, big }: { user: User; big?: boolean }) {
+  return <span className={big ? "um-av big" : "um-av"} aria-hidden="true">{nameOf(user).slice(0, 1).toUpperCase()}</span>;
+}
+
+// One row of the Settings page: what it is on the left, the setting itself on the right.
+function Section({ id, title, hint, children }: { id: string; title: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="st-sec" id={id} aria-labelledby={`${id}-h`}>
+      <div className="st-sec-l">
+        <h2 id={`${id}-h`}>{title}</h2>
+        {hint && <p className="hint">{hint}</p>}
+      </div>
+      <div className="st-sec-r">{children}</div>
+    </section>
+  );
+}
+
+// The account menu at the foot of the sidebar: avatar and name, opening upward on Settings, Connections, the plan and
+// Log out. Settings and Users are views of the dashboard (hash links); Connections is its own page.
+export function UserMenu({ user }: { user: User }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); btn.current?.focus(); } };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    box.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  // The phone menu folds away once a view is picked.
+  const go = () => { setOpen(false); document.body.classList.remove("nav-open"); };
+  const tour = () => { go(); (window as unknown as { ubTour?: { start: () => void } }).ubTour?.start(); };
+  return (
+    <div className="um" ref={box}>
+      {open && (
+        <div className="um-pop" id="um-pop" role="menu" aria-label="Account">
+          <div className="um-head">
+            <Avatar user={user} big />
+            <span className="um-id"><strong>{nameOf(user)}</strong>{user.email && <span>{user.email}</span>}</span>
+          </div>
+          <div className="um-group">
+            <a role="menuitem" href="#settings" onClick={go}><Icon d="M10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2ZM16.2 11.3l1.3 1-1.6 2.8-1.6-.6a6 6 0 0 1-1.6.9l-.2 1.7H9.3l-.3-1.7a6 6 0 0 1-1.6-.9l-1.6.6-1.6-2.8 1.3-1a6 6 0 0 1 0-1.8l-1.3-1L5.8 5.7l1.6.6a6 6 0 0 1 1.6-.9l.3-1.7h3.2l.3 1.7a6 6 0 0 1 1.6.9l1.6-.6 1.6 2.8-1.3 1a6 6 0 0 1 0 1.8Z" />Settings</a>
+            <a role="menuitem" href="/connections"><Icon d="M8.2 11.8 11.8 8.2M7 9.4 5.3 11.1a2.6 2.6 0 0 0 3.6 3.6l1.7-1.7M13 10.6l1.7-1.7a2.6 2.6 0 0 0-3.6-3.6L9.4 7" />Connections</a>
+            <a role="menuitem" href="#settings" onClick={() => { go(); setTimeout(() => document.getElementById("st-notif")?.scrollIntoView({ block: "start" }), 60); }}><Icon d="M5 14V9a5 5 0 0 1 10 0v5l1.5 1.5h-13zM8.5 17.5h3" />Notifications</a>
+            {user.isAdmin && <a role="menuitem" href="#users" onClick={go}><Icon d="M7.5 9.5a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6ZM2.5 16.5c.4-2.6 2.4-4.2 5-4.2s4.6 1.6 5 4.2M13 4.2a2.8 2.8 0 0 1 0 5.2M14.6 12.6c1.6.5 2.6 1.8 2.9 3.9" />Users</a>}
+            <button role="menuitem" type="button" onClick={tour}><Icon d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM8 7.8a2.1 2.1 0 1 1 2.6 2c-.4.2-.6.6-.6 1V11.5M10 14h.01" />Take the tour</button>
+          </div>
+          <div className="um-group um-plan"><span className="um-k">Plan</span><span>{PLAN}</span></div>
+          <div className="um-group">
+            <button role="menuitem" type="button" onClick={() => logout()}><Icon d="M8 4H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3M12 13.5 15.5 10 12 6.5M15.5 10H8" />Log out</button>
+          </div>
+        </div>
+      )}
+      <button type="button" className="um-btn" ref={btn} aria-haspopup="menu" aria-expanded={open} aria-controls="um-pop" onClick={() => setOpen(!open)}>
+        <Avatar user={user} />
+        <span className="um-id"><strong>{nameOf(user)}</strong><span>{PLAN}</span></span>
+        <svg className="um-chev" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 12 4-4 4 4" /></svg>
+      </button>
+    </div>
+  );
+}
+
+function Icon({ d }: { d: string }) {
+  return <svg className="um-ic" viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
+}
+
+// How fresh the figures are. app.js writes those lines into #status (dashboard.html); this section takes that node in.
+function Freshness() {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const status = document.getElementById("status");
+    if (status && host.current) host.current.append(status);
+  }, []);
+  return <div ref={host} />;
+}
+
 export function SettingsView({ user }: { user: User }) {
   return (
-    <>
-      <article className="panel" aria-labelledby="h-st-acct">
-        <header className="panel-h"><h2 id="h-st-acct">Account</h2></header>
-        <dl className="st-facts">
-          {user.email && (<><dt>Email</dt><dd>{user.email}</dd></>)}
-          <dt>Member since</dt>
-          <dd>{day(user.createdAt)}</dd>
-          <dt>Plan</dt>
-          <dd>{SELF_HOSTED ? "Self-hosted install." : "Early access. Nothing is billed before Upsideboard opens."}</dd>
-        </dl>
-        <div className="st-acts">
-          <a className="btn" href="/connections">Connections</a>
-          <button type="button" className="btn" onClick={() => logout()}>Log out</button>
+    <div className="st-page">
+      <header className="st-top">
+        <Avatar user={user} big />
+        <div className="st-top-id">
+          <p className="st-top-name">{nameOf(user)}</p>
+          {user.email && <p className="hint">{user.email}</p>}
         </div>
-      </article>
-      {user.email && <AlertEmails initial={user.alertEmails} />}
-      <McpKey />
-      <article className="panel" aria-labelledby="h-st-del">
-        <header className="panel-h"><h2 id="h-st-del">Delete the account</h2></header>
-        <p className="hint">
-          {SELF_HOSTED ? (
-            "To delete your account and everything attached to it, ask this install's admin."
-          ) : (
-            <>To delete your account and everything attached to it, write to <a href="mailto:hello@upsideboard.com">hello@upsideboard.com</a>.</>
-          )}
-        </p>
-      </article>
-    </>
+        <span className="st-chip">{PLAN}</span>
+      </header>
+      <div className="st-card">
+        <Section id="st-acct" title="Account" hint="Your log-in and plan.">
+          <dl className="st-facts">
+            {user.email && (<><dt>Email</dt><dd>{user.email}</dd></>)}
+            <dt>Member since</dt>
+            <dd>{day(user.createdAt)}</dd>
+            <dt>Plan</dt>
+            <dd>{SELF_HOSTED ? "Self-hosted install." : "Early access. Nothing is billed before Upsideboard opens."}</dd>
+          </dl>
+          <div className="st-acts"><button type="button" className="btn" onClick={() => logout()}>Log out</button></div>
+        </Section>
+        <Section id="st-conn" title="Connections" hint="App Store Connect, Google Play and RevenueCat keys, and when each last synced.">
+          <div className="st-acts"><a className="btn" href="/connections">Open Connections</a></div>
+        </Section>
+        {user.email && <AlertEmails initial={user.alertEmails} />}
+        <Section id="st-data" title="Data freshness" hint="Up to which day each source has reported, and when Upsideboard last checked.">
+          <Freshness />
+        </Section>
+        <McpKey />
+        <Section id="st-del" title="Delete the account" hint="Your account and everything attached to it.">
+          <p className="st-line">
+            {SELF_HOSTED ? (
+              "Ask this install's admin."
+            ) : (
+              <>Write to <a href="mailto:hello@upsideboard.com">hello@upsideboard.com</a>.</>
+            )}
+          </p>
+        </Section>
+      </div>
+    </div>
   );
 }
 
@@ -81,14 +174,13 @@ function AlertEmails({ initial }: { initial: boolean }) {
     }
   };
   return (
-    <article className="panel" aria-labelledby="h-st-mail">
-      <header className="panel-h"><h2 id="h-st-mail">Emails</h2></header>
-      <label className="st-check">
-        <input type="checkbox" checked={on} disabled={busy} onChange={(e) => change(e.target.checked)} />
-        Alerts after each sync, and a summary of each week
+    <Section id="st-notif" title="Notifications" hint="By email, to the address you log in with.">
+      <label className="st-switch">
+        <span>Alerts after each sync, and a summary of each week</span>
+        <input type="checkbox" role="switch" checked={on} disabled={busy} onChange={(e) => change(e.target.checked)} />
       </label>
       {error && <p role="alert" className="hint st-err">{error}</p>}
-    </article>
+    </Section>
   );
 }
 
@@ -126,11 +218,7 @@ function McpKey() {
   };
 
   return (
-    <article className="panel" aria-labelledby="h-st-mcp">
-      <header className="panel-h">
-        <h2 id="h-st-mcp">MCP key</h2>
-        <p className="hint">Lets an AI assistant (Claude Code, Claude Desktop, Cursor, ...) read your apps' figures. Read-only.</p>
-      </header>
+    <Section id="st-mcp" title="MCP key" hint="Lets an AI assistant (Claude Code, Claude Desktop, Cursor, ...) read your apps' figures. Read-only.">
       <p className="st-line">Address <code className="st-code">{endpoint}</code></p>
       {fresh && (
         <div role="status" className="st-fresh">
@@ -157,7 +245,7 @@ function McpKey() {
       <p className="hint">
         Other assistants and the full list of tools: <a href="https://github.com/Kimeur/upsideboard/blob/main/MCP.md">MCP.md</a>.
       </p>
-    </article>
+    </Section>
   );
 }
 
