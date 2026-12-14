@@ -30,7 +30,7 @@ import ascKeyGenerate from "./guide/asc-key-generate.webp";
 import ascKeyRole from "./guide/asc-key-role.webp";
 import ascKeyIds from "./guide/asc-key-ids.webp";
 import ascVendor from "./guide/asc-vendor.webp";
-// Apple Ads screens: personal data replaced, French labels translated, numbered like the step text.
+// Apple Ads screens: personal data replaced, French screens translated, numbered like the step text.
 import adsMainSettings from "./guide/ads-main-settings.webp";
 import adsAddUsers from "./guide/ads-add-users.webp";
 import adsInvite from "./guide/ads-invite.webp";
@@ -439,7 +439,7 @@ function AdsAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?: 
       title: "Open Settings with your main account",
       body: (
         <>
-          <p>Sign in to Apple Ads with the account that owns your campaigns. (1) Open the account menu at the top right, then (2) click <strong>Settings</strong> (Paramètres) next to the account.</p>
+          <p>Sign in to Apple Ads with the account that owns your campaigns. (1) Open the account menu at the top right, then (2) click <strong>Settings</strong> next to the account.</p>
           <a className="cx-ext" href={ADS_URL} target="_blank" rel="noreferrer">Open Apple Ads</a>
           <Shot src={adsMainSettings} w={956} h={480} alt="The Apple Ads account menu: 1, your name at the top right; 2, Settings next to the account." />
         </>
@@ -471,7 +471,7 @@ function AdsAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?: 
       title: "Paste the public key",
       body: (
         <>
-          <p>Still signed in with the second Apple ID, open the account menu, <strong>Settings</strong>, tab <strong>API</strong> (Paramètres du compte, API). Under Client credentials (Identifiants du client), (1) paste this key in <strong>Public key</strong> (Clé publique), then (2) click <strong>Save</strong> (Enregistrer).</p>
+          <p>Still signed in with the second Apple ID, open the account menu, <strong>Settings</strong>, tab <strong>API</strong>. Under Client credentials, (1) paste this key in <strong>Public key</strong>, then (2) click <strong>Save</strong>.</p>
           <Shot src={adsApiKey} w={1600} h={721} alt="The API tab, Client credentials: 1, the Public key field; 2, the Save button." />
           {!own &&
             (c.adsPublicKey ? (
