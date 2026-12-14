@@ -348,11 +348,36 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
   .auth-marble{animation:am-drift 26s ease-in-out infinite alternate}
   }
 @keyframes am-drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-2%,1.5%,0) scale(1.05)}}
+/* Tighter fit (14 Dec): the card fits a laptop screen, Wasp's stacked 24px margins removed, the Google button
+   labelled, the divider drawn again. */
+.auth{max-width:1120px;padding:28px 24px 72px}
+.auth-card{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);min-height:min(660px,calc(100svh - 132px))}
+.auth-pn{justify-content:center;gap:0;max-width:440px;padding:44px 40px}
+.auth-h{font-size:clamp(30px,2.7vw,38px);line-height:1.04;text-align:left;margin:0 0 10px}
+.auth-sub{text-align:left;margin:0 0 28px;font-size:15px}
+.auth-pn [class*="_container_"]{gap:18px!important}
+.auth-pn [class*="_container_"]>*,.auth-pn [class*="socialAuthButtons"],.auth-pn [class*="formItemGroup"]{margin-top:0!important}
+.auth-pn [class*="_container_"]>div:first-child{display:none}
+.auth-pn [class*="socialButton"]{display:flex!important;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 18px!important;font:600 15px var(--body,inherit)}
+.auth-pn [class*="socialButton"]::after{content:"Continue with Google"}
+.auth-pn [class*="socialButton"] svg{width:18px;height:18px}
+.auth-pn [class*="orContinueWith_"]{position:relative;display:flex;align-items:center;gap:14px;height:auto}
+.auth-pn [class*="orContinueWithLineContainer"]{display:none!important}
+.auth-pn [class*="orContinueWithTextContainer"]{position:static!important;display:flex;align-items:center;gap:14px;width:100%;justify-content:center}
+.auth-pn [class*="orContinueWithTextContainer"]::before,.auth-pn [class*="orContinueWithTextContainer"]::after{content:"";flex:1;height:1px;background:var(--rule)}
+.auth-pn [class*="orContinueWithText_"]{padding:0!important;background:none!important;font-size:12px!important;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)!important}
+.auth-pn form{gap:14px!important}
+.auth-pn label{margin:0 0 7px 4px!important;letter-spacing:0!important}
+.auth-pn input{min-height:48px}
+.auth-pn button[class*="submitButton"]{margin-top:4px}
+.auth-alt{text-align:left;margin:18px 0 0}
+.auth-note{text-align:left;margin:20px 0 0;padding-top:16px;font-size:12.5px}
 @media (max-width:880px){
   .auth{padding:20px 16px 64px}
   .auth-card{grid-template-columns:minmax(0,1fr);min-height:0}
   .auth-art{order:-1;height:150px}
-    .auth-pn{padding:36px 22px 32px}
+    .auth-pn{padding:30px 22px 28px;max-width:none}
+  .auth-h{font-size:30px}
 }
 
 /* tools */
