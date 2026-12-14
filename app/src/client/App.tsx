@@ -30,7 +30,7 @@ export function App() {
   }, [hash, isBare]);
 
   return (
-    <div id="top">
+    <div id="top" className={isBare ? "app-face" : undefined}>
       {(!isBare || pathname.startsWith("/connections")) && <a className="skip" href="#main">Skip to content</a>}
       {signingIn && <OAuthWait />}
       {isBare ? (
