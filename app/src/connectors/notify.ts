@@ -3,6 +3,7 @@
 import { config } from "wasp/server";
 import { emailSender } from "wasp/server/email";
 import * as alertsModule from "./alerts";
+import { layout } from "../auth/email-and-pass/emails";
 
 const { mailsFor } = alertsModule as any;
 
@@ -11,7 +12,7 @@ export async function notify(
   log: (m: string) => void,
 ): Promise<string[]> {
   const sent: string[] = [];
-  for (const { kind, ...mail } of mailsFor({ ...args, base: config.frontendUrl })) {
+  for (const { kind, ...mail } of mailsFor({ ...args, base: config.frontendUrl, layout })) {
     try {
       await emailSender.send(mail);
       sent.push(kind);

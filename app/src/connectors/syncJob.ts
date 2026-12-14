@@ -5,7 +5,7 @@ import { notify } from "./notify";
 import { config } from "wasp/server";
 import { emailSender } from "wasp/server/email";
 import { firstSyncMail } from "./firstSyncMail";
-import { wrap } from "../auth/email-and-pass/emails";
+import { footerText, layout } from "../auth/email-and-pass/emails";
 import { ascHasNew, buildFacts, fetchAscRaw } from "./asc/report";
 import { BACKFILL_DAYS, clientFor, PROVIDER_ASC, reportDates } from "./ascService";
 import { decrypt, playSecretContext, serverKeys } from "./crypto";
@@ -196,7 +196,7 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
         const user = await User.findUnique({ where: { id: c.userId }, select: { email: true } });
         if (user?.email) {
           await emailSender.send(
-            firstSyncMail({ to: user.email, label: c.label, keyId: c.keyId, apps: facts.apps?.length ?? 0, base: config.frontendUrl, wrap }),
+            firstSyncMail({ to: user.email, label: c.label, keyId: c.keyId, apps: facts.apps?.length ?? 0, base: config.frontendUrl, layout, footerText }),
           );
           io.log("emailed: first sync done");
         }
