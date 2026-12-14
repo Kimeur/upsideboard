@@ -87,6 +87,9 @@
   }
 
   // ---------- data ----------
+  // Loads in flight, by name (live, alerts, ranks, targets, world, store:<app>): one request at a time for each, and
+  // the gate below (pending) waits on them before a view is drawn.
+  const INF = {};
   let F = null;
   const T = {};
   function unpack(t) {
@@ -889,7 +892,8 @@
   const CCN = Object.fromEntries('533:AW,4:AF,24:AO,660:AI,248:AX,8:AL,20:AD,784:AE,32:AR,51:AM,16:AS,10:AQ,260:TF,28:AG,36:AU,40:AT,31:AZ,108:BI,56:BE,204:BJ,854:BF,50:BD,100:BG,48:BH,44:BS,70:BA,652:BL,654:SH,112:BY,84:BZ,60:BM,68:BO,535:BQ,76:BR,52:BB,96:BN,64:BT,74:BV,72:BW,140:CF,124:CA,166:CC,756:CH,152:CL,156:CN,384:CI,120:CM,180:CD,178:CG,184:CK,170:CO,174:KM,132:CV,188:CR,192:CU,531:CW,162:CX,136:KY,196:CY,203:CZ,276:DE,262:DJ,212:DM,208:DK,214:DO,12:DZ,218:EC,818:EG,232:ER,732:EH,724:ES,233:EE,231:ET,246:FI,242:FJ,238:FK,250:FR,234:FO,583:FM,266:GA,826:GB,268:GE,831:GG,288:GH,292:GI,324:GN,312:GP,270:GM,624:GW,226:GQ,300:GR,308:GD,304:GL,320:GT,254:GF,316:GU,328:GY,344:HK,334:HM,340:HN,191:HR,332:HT,348:HU,360:ID,833:IM,356:IN,86:IO,372:IE,364:IR,368:IQ,352:IS,376:IL,380:IT,388:JM,832:JE,400:JO,392:JP,398:KZ,404:KE,417:KG,116:KH,296:KI,659:KN,410:KR,414:KW,418:LA,422:LB,430:LR,434:LY,662:LC,438:LI,144:LK,426:LS,440:LT,442:LU,428:LV,446:MO,663:MF,504:MA,492:MC,498:MD,450:MG,462:MV,484:MX,584:MH,807:MK,466:ML,470:MT,104:MM,499:ME,496:MN,580:MP,508:MZ,478:MR,500:MS,474:MQ,480:MU,454:MW,458:MY,175:YT,516:NA,540:NC,562:NE,574:NF,566:NG,558:NI,570:NU,528:NL,578:NO,524:NP,520:NR,554:NZ,512:OM,586:PK,591:PA,612:PN,604:PE,608:PH,585:PW,598:PG,616:PL,630:PR,408:KP,620:PT,600:PY,275:PS,258:PF,634:QA,638:RE,642:RO,643:RU,646:RW,682:SA,729:SD,686:SN,702:SG,239:GS,744:SJ,90:SB,694:SL,222:SV,674:SM,706:SO,666:PM,688:RS,728:SS,678:ST,740:SR,703:SK,705:SI,752:SE,748:SZ,534:SX,690:SC,760:SY,796:TC,148:TD,768:TG,764:TH,762:TJ,772:TK,795:TM,626:TL,776:TO,780:TT,788:TN,792:TR,798:TV,158:TW,834:TZ,800:UG,804:UA,581:UM,858:UY,840:US,860:UZ,336:VA,670:VC,862:VE,92:VG,850:VI,704:VN,548:VU,876:WF,882:WS,887:YE,710:ZA,894:ZM,716:ZW'.split(',').map((x) => x.split(':')));
   const G = { features: null, rot: [-10, -25, 0], sel: null, metric: 'downloads' };
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  async function loadWorld() {
+  function loadWorld() { return G.features ? Promise.resolve() : (INF.world ??= loadWorldNow().finally(() => { INF.world = null; G.worldTried = true; })); }
+  async function loadWorldNow() {
     if (G.features) return;
     const t = await (await fetch(`${UB.base}vendor/countries-110m.json`)).json();
     G.features = topojson.feature(t, t.objects.countries).features.map((f) => Object.assign(f, { cc: CCN[String(+f.id)] }));
@@ -1130,7 +1134,8 @@
     el('span', { class: 'lf-eur', text: x.eur ? eur.format(x.eur) : '' }));
   const FEED_EMPTY = 'No events received yet. The first purchase or trial will show up here within 20 seconds.';
 
-  async function loadLive() {
+  function loadLive() { return (INF.live ??= loadLiveNow().finally(() => { INF.live = null; })); }
+  async function loadLiveNow() {
     try {
       if (OFF.has('live') || !UB.live) throw new Error('off');
       // The app's server keeps the events its RevenueCat webhook received (getLiveFeed); null when none is set up.
@@ -1310,7 +1315,8 @@
   // The view answers three questions in order: where do I stand (summary strip), what should I do (short list),
   // then three tabs: tracked positions, terms to aim for, live explorer. The tab lives in the URL (state.tab).
   let KW = null, kwTried = false, kwVerdict = 'top';
-  async function loadKeywords() {
+  function loadKeywords() { return (INF.targets ??= loadKeywordsNow().finally(() => { INF.targets = null; })); }
+  async function loadKeywordsNow() {
     kwTried = true;
     if (OFF.has('keywords')) { KW = null; return; }
     // Terms to aim for: computed once a day for the connections that have an Apple Ads key (null: none yet).
@@ -1338,7 +1344,8 @@
 
   // ---------- tracked positions: where each app ranks for its terms, day after day ----------
   let RK = null, rkTried = false, rkSel = null, rkFilter = 'all';
-  async function loadRanks() {
+  function loadRanks() { return (INF.ranks ??= loadRanksNow().finally(() => { INF.ranks = null; })); }
+  async function loadRanksNow() {
     rkTried = true;
     if (OFF.has('keywords')) { RK = null; return; }
     try { RK = UB.ranks ? await UB.ranks() : null; } catch { RK = null; }
@@ -1918,7 +1925,8 @@
   // ---------- alerts and the weekly summary ----------
   let AL = null, WK = null, alLevel = '', wkSel = 0;
   const AL_LABEL = { high: 'Urgent', medium: 'To watch', good: 'Good news', info: 'Info' };
-  async function loadAlerts() {
+  function loadAlerts() { return (INF.alerts ??= loadAlertsNow().finally(() => { INF.alerts = null; })); }
+  async function loadAlertsNow() {
     // The app's server keeps both lists next to the facts (getDashboardAlerts); a failed call leaves them empty.
     let r = null;
     if (!OFF.has('opportunities') && UB.alerts) { try { r = await UB.alerts(); } catch { r = null; } }
@@ -2103,6 +2111,7 @@
     const droid = state.os === 'android';
     // The version people get now: the one App Store Connect marks ready for distribution, else the store lookup.
     const liveV = versionsOf(a.id).find((v) => v.state === 'READY_FOR_DISTRIBUTION');
+    const lst = SP.lists[String(a.id)], WAIT = {};
     const iosVersion = liveV ? liveV.version : any?.version ? `${any.version}${any.released ? `, ${shortDate(any.released)}` : ''}` : null;
     const facts = droid ? [
       ['Model', a.model], ['Platform', 'Android'], ['Package', pkg || null],
@@ -2115,8 +2124,11 @@
       ['Size', info.size ? `${nf.format(Math.round(info.size / 1e6))} MB` : null],
       // What the App Store calls "Languages": the languages of the app itself (its binary), not the store listings.
       ['Languages', info.languages ? nf.format(info.languages) : null],
-      ['Listings', null], ['Age rating', info.age],
-    ].filter(([l, v]) => v || l === 'Listings');
+      // Store listings come with the product page panel (loaded before the page shows); a skeleton holds their place
+      // only if that answer is still on its way.
+      ['Listings', lst ? (lst.locales.length ? listingsText(lst) : null) : !OFF.has('store-page') && !SP.err[String(a.id)] ? WAIT : null],
+      ['Age rating', info.age],
+    ].filter(([, v]) => v);
     $('#ap-head').replaceChildren(
       back,
       el('div', { class: 'ap-id' },
@@ -2129,7 +2141,7 @@
           : info.url
             ? el('a', { class: 'btn ap-store', href: info.url, target: '_blank', rel: 'noopener noreferrer', text: 'See on the App Store' })
             : el('span', { class: 'chip', text: 'Not on the App Store yet' }))),
-      el('dl', { class: 'ap-facts' }, facts.map(([l, v]) => el('div', l === 'Listings' ? { id: 'ap-fiches', hidden: '' } : {}, el('dt', { text: l }), el('dd', { text: v || '' })))));
+      el('dl', { class: 'ap-facts' }, facts.map(([l, v]) => el('div', l === 'Listings' ? { id: 'ap-fiches' } : {}, el('dt', { text: l }), v === WAIT ? el('dd', {}, el('span', { class: 'skel sp-sk-line', style: 'width:72px;height:14px' })) : el('dd', { text: v })))));
 
     // Figures of the period.
     const c = agg('daily', r.start, r.end), p = agg('daily', r.pStart, r.pEnd);
@@ -2233,41 +2245,95 @@
   // ---------- store listing preview, one language at a time ----------
   // UB.store({ app }) gives the app's localisations (App Store Connect) and UB.store({ app, locale }) the listing:
   // live from the App Store in that storefront and language, and the version being prepared from App Store Connect.
-  const SP = { lists: {}, pages: {}, locale: {}, src: {} };
+  const SP = { lists: {}, pages: {}, locale: {}, src: {}, tried: {}, err: {}, ratio: {} };
   const langName = (() => { try { const dn = new Intl.DisplayNames(['en'], { type: 'language' }); return (l) => { try { const n = dn.of(l); return n ? n[0].toUpperCase() + n.slice(1) : l; } catch { return l; } }; } catch { return (l) => l; } })();
   const RTL = /^(ar|he|fa|ur)\b/;
   const NEXT_STATE = { PREPARE_FOR_SUBMISSION: 'in preparation', WAITING_FOR_REVIEW: 'waiting for review', IN_REVIEW: 'in review', PENDING_DEVELOPER_RELEASE: 'accepted, to release', PENDING_APPLE_RELEASE: 'accepted, release in progress', PROCESSING_FOR_DISTRIBUTION: 'accepted, release in progress', REJECTED: 'rejected', METADATA_REJECTED: 'metadata rejected', DEVELOPER_REJECTED: 'removed from review', READY_FOR_REVIEW: 'ready to submit', ACCEPTED: 'accepted', INVALID_BINARY: 'invalid build' };
   const spGet = (key, params) => (SP.pages[key] ??= UB.store(params).catch((e) => { delete SP.pages[key]; throw e; }));
+  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+  // The language shown first: the one picked before, else US English when live, else the first live one.
+  const spPick = (id, list) => (SP.locale[id] && list.locales.some((l) => l.locale === SP.locale[id]) ? SP.locale[id]
+    : (list.locales.find((l) => l.locale === 'en-US' && l.live) || list.locales.find((l) => l.live) || list.locales[0])?.locale);
+  // Screenshots are decoded before the listing shows (never as thin grey bars filling one by one), and their shape is
+  // kept so the strip can be sized to span the panel. A slow image does not hold the listing more than 5 seconds.
+  const SHOT_RATIO = 1290 / 2796; // iPhone portrait, until the real one is known
+  function spShots(page) {
+    const urls = [...new Set([...(page?.live?.shots || []), ...(page?.next?.shots || [])])].filter((u) => !(u in SP.ratio)).slice(0, 12);
+    const one = (u) => new Promise((res) => {
+      const i = new Image();
+      i.referrerPolicy = 'no-referrer';
+      i.onload = () => { SP.ratio[u] = i.naturalWidth && i.naturalHeight ? i.naturalWidth / i.naturalHeight : SHOT_RATIO; (i.decode ? i.decode().catch(() => {}) : Promise.resolve()).then(res); };
+      i.onerror = () => { SP.ratio[u] = SHOT_RATIO; res(); };
+      i.src = u;
+    });
+    return Promise.race([Promise.allSettled(urls.map(one)), sleep(5000)]);
+  }
+  // The app's languages, then its listing in `pick` (or the first language shown), screenshots included. Never throws:
+  // a failure is kept in SP.err (the panel offers to try again), SP.tried says the first load was asked.
+  function spLoad(id, pick) {
+    const k = `store:${id}|${pick || ''}`;
+    return (INF[k] ??= (async () => {
+      try {
+        if (!SP.lists[id]) {
+          try { SP.lists[id] = await spGet(id, { app: id }); delete SP.err[id]; } catch { SP.err[id] = true; return; }
+        }
+        const loc = pick || spPick(id, SP.lists[id]);
+        const key = `${id}|${loc}`;
+        if (!loc || SP.pages[`${key}|done`]) return;
+        try { const page = await spGet(key, { app: id, locale: loc }); await spShots(page); SP.pages[`${key}|done`] = page; delete SP.err[key]; } catch { SP.err[key] = true; }
+      } finally { if (!pick) SP.tried[id] = true; }
+    })().finally(() => { INF[k] = null; }));
+  }
+  // One skeleton in the shape of the listing: shown for the whole panel while a language loads.
+  function spSkeleton() {
+    const line = (w, h = 12) => el('span', { class: 'skel sp-sk-line', style: `width:${w};height:${h}px` });
+    return el('div', { class: 'sp-card sp-wait', 'aria-hidden': 'true' },
+      el('div', { class: 'sp-head' },
+        el('div', { class: 'sp-top' }, el('span', { class: 'skel sp-icon' }), el('div', { class: 'sp-id' }, line('min(320px, 60vw)', 22), line('min(240px, 50vw)', 14), line('160px'))),
+        el('div', { class: 'sp-meta' }, [0, 1, 2].map(() => el('div', {}, line('56px', 10), line('110px', 14))))),
+      el('div', { class: 'ap-shots sp-shots' }, d3.range(7).map(() => el('span', { class: 'skel sp-shot-sk' }))),
+      el('div', { class: 'sp-texts' }, [0, 1].map(() => el('div', { class: 'sp-sec' }, line('120px', 14), line('100%'), line('96%'), line('88%'), line('64%')))));
+  }
   function storePanel(a) {
     $('#ap-store').hidden = OFF.has('store-page');
     if (OFF.has('store-page')) return;
-    const id = String(a.id), sel = $('#sp-locale'), body = $('#sp-body'), note = $('#sp-note');
+    const id = String(a.id), sel = $('#sp-locale'), body = $('#sp-body'), note = $('#sp-note'), g = $('#sp-src');
     const list = SP.lists[id];
+    // Waiting: the note, the version switch and the listing turn into one skeleton together, so the panel never shows the
+    // new language next to the old storefront's text.
+    const wait = () => {
+      note.replaceChildren(el('span', { class: 'skel sp-sk-line', style: 'width:min(460px, 80%);height:12px' }));
+      g.hidden = true; body.setAttribute('aria-busy', 'true');
+      if (!$('.sp-wait', body)) body.replaceChildren(spSkeleton());
+    };
+    const fail = (errKey) => {
+      note.textContent = ''; g.hidden = true; body.removeAttribute('aria-busy');
+      const b = el('button', { type: 'button', class: 'btn', text: 'Try again' });
+      b.addEventListener('click', () => { delete SP.err[errKey]; storePanel(a); });
+      body.replaceChildren(el('div', { class: 'empty' }, el('strong', { text: 'The product page could not be read' }), el('span', { text: 'Apple did not answer this time.' }), el('span', { class: 'acts' }, b)));
+    };
+    const fiches = $('#ap-fiches');
     if (!list) {
-      sel.replaceChildren(); sel.disabled = true; $('#sp-src').hidden = true;
-      note.textContent = 'Loading the product page languages…';
-      body.replaceChildren(el('div', { class: 'skel', style: 'height:260px' }));
-      spGet(id, { app: id }).then((r) => { SP.lists[id] = r; if (state.view === 'app' && String(state.app) === id) storePanel(a); })
-        .catch(() => { if (String(state.app) === id) { note.textContent = ''; body.replaceChildren(el('p', { class: 'empty', text: 'The product page could not be read. Try again in a moment.' })); } });
+      sel.replaceChildren(); sel.disabled = true; delete sel.dataset.app;
+      if (SP.err[id]) { if (fiches) fiches.hidden = true; fail(id); return; }
+      wait();
+      spLoad(id).then(() => { if (state.view === 'app' && String(state.app) === id) storePanel(a); });
       return;
     }
     // Facts strip: how many store listings the app has, next to the languages of the app itself.
-    const fiches = $('#ap-fiches');
     if (fiches) {
-      const live = list.locales.filter((l) => l.live).length, soon = list.locales.length - live;
       fiches.hidden = !list.locales.length;
-      fiches.querySelector('dd').textContent = `${nf.format(live)}${soon ? ` + ${nf.format(soon)} upcoming` : ''}`;
+      fiches.querySelector('dd').textContent = listingsText(list);
       fiches.title = `App Store listings: ${list.locales.map((l) => l.locale).join(', ')}`;
     }
     const factLang = [...$$('.ap-facts > div')].find((d) => d.querySelector('dt')?.textContent === 'Languages');
     if (factLang && list.appLanguages?.length) factLang.title = `App languages: ${list.appLanguages.join(', ')}`;
     if (!list.locales.length) {
-      sel.replaceChildren(); sel.disabled = true; note.textContent = '';
+      sel.replaceChildren(); sel.disabled = true; note.textContent = ''; g.hidden = true; body.removeAttribute('aria-busy');
       body.replaceChildren(el('p', { class: 'empty', text: list.asc ? 'No product page for this app.' : 'App Store Connect is not answering and the app is not live: no product page to show.' }));
       return;
     }
-    const pick = SP.locale[id] && list.locales.some((l) => l.locale === SP.locale[id]) ? SP.locale[id]
-      : (list.locales.find((l) => l.locale === 'en-US' && l.live) || list.locales.find((l) => l.live) || list.locales[0]).locale;
+    const pick = spPick(id, list);
     SP.locale[id] = pick;
     sel.disabled = false;
     if (sel.dataset.app !== id || sel.options.length !== list.locales.length) {
@@ -2280,17 +2346,16 @@
     const key = `${id}|${pick}`;
     const page = SP.pages[`${key}|done`];
     if (!page) {
-      body.replaceChildren(el('div', { class: 'skel', style: 'height:260px' }));
-      spGet(key, { app: id, locale: pick })
-        .then((r) => { SP.pages[`${key}|done`] = r; if (state.view === 'app' && String(state.app) === id && SP.locale[id] === pick) storePanel(a); })
-        .catch(() => { if (SP.locale[id] === pick) body.replaceChildren(el('p', { class: 'empty', text: 'The product page could not be read. Try again in a moment.' })); });
+      if (SP.err[key]) { fail(key); return; }
+      wait();
+      spLoad(id, pick).then(() => { if (state.view === 'app' && String(state.app) === id && SP.locale[id] === pick) storePanel(a); });
       return;
     }
+    body.removeAttribute('aria-busy');
     // Which version to show: the one on the store, or the one being prepared.
     const srcs = [page.live ? ['live', 'Live'] : null, page.next ? ['next', `Version ${page.next.version}`] : null].filter(Boolean);
     let src = SP.src[id];
     if (!srcs.some(([k]) => k === src)) src = srcs[0]?.[0];
-    const g = $('#sp-src');
     g.hidden = srcs.length < 2;
     g.replaceChildren(...srcs.map(([k, label]) => {
       const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String(k === src), text: label });
@@ -2305,31 +2370,38 @@
       ? `${where}, as it is live (version ${x.version}).${x.fallback ? ' Note: Apple shows another language here than the one of the product page, because the storefront does not offer this language.' : ''}`
       : L.live ? `${where}: ${nextTxt}, from App Store Connect. Not live yet.`
         : `This language exists in App Store Connect but is not live yet: ${nextTxt}. Preview from App Store Connect.`;
-    body.replaceChildren(storeListing(a, x, pick, src));
+    body.replaceChildren(storeListing(a, x, pick, src, body.clientWidth));
   }
-  // The listing itself: an original layout with the store's content, in the order the store shows it.
-  function storeListing(a, x, locale, src) {
+  const listingsText = (list) => { const live = list.locales.filter((l) => l.live).length, soon = list.locales.length - live; return `${nf.format(live)}${soon ? ` + ${nf.format(soon)} upcoming` : ''}`; };
+  // The listing itself: an original layout with the store's content, in the order the store shows it. `W`: the width it
+  // gets, so the screenshots can be sized to span it (between a floor and a ceiling; past the floor the strip scrolls).
+  function storeListing(a, x, locale, src, W) {
     const rtl = RTL.test(locale);
     const inApp = a.model === 'Subscription' || a.model === 'In-app purchase';
-    const icon = x.icon ? el('img', { class: 'sp-icon', src: x.icon, alt: '', width: 96, height: 96, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }) : appIcon(a.id, 96);
+    const icon = x.icon ? el('img', { class: 'sp-icon', src: x.icon, alt: '', width: 96, height: 96, decoding: 'async', referrerpolicy: 'no-referrer' }) : appIcon(a.id, 96);
     const price = [x.price || (src === 'next' ? null : '—'), inApp ? 'In-app purchases' : null].filter(Boolean).join(' · ');
     const stars = x.count ? `${nf1.format(x.rating)} ★ · ${nf.format(x.count)} ratings` : src === 'live' ? 'No rating yet in this storefront' : null;
     const shots = x.shots || [];
+    const ratio = (u) => SP.ratio[u] || SHOT_RATIO;
+    const narrow = (W || 0) < 640, gap = 12;
+    const fit = shots.length && W ? (W - gap * (shots.length - 1)) / shots.reduce((t, u) => t + ratio(u), 0) : 0;
+    const shotH = Math.round(Math.max(narrow ? 240 : 320, Math.min(narrow ? 360 : 560, fit || 420)));
     const block = (title, text, max, sub) => (text ? el('section', { class: 'sp-sec' }, el('h3', { class: 'ap-h3' }, title, sub ? el('span', { class: 'sp-sub', text: sub }) : null), longText(text, max)) : null);
     return el('div', { class: 'sp-card' },
-      el('div', { class: 'sp-top', lang: locale, dir: rtl ? 'rtl' : 'ltr' },
-        icon,
-        el('div', { class: 'sp-id' },
-          el('p', { class: 'sp-name', text: x.name || a.storeName || a.name }),
-          x.subtitle ? el('p', { class: 'sp-subtitle', text: x.subtitle }) : null,
-          el('p', { class: 'sp-seller', text: [x.seller, x.genre].filter(Boolean).join(' · ') }))),
-      el('dl', { class: 'sp-meta' },
-        stars ? el('div', {}, el('dt', { text: 'Rating' }), el('dd', { text: stars })) : null,
-        price ? el('div', {}, el('dt', { text: 'Price' }), el('dd', { text: price })) : null,
-        x.age ? el('div', {}, el('dt', { text: 'Age rating' }), el('dd', { text: x.age })) : null),
+      el('div', { class: 'sp-head' },
+        el('div', { class: 'sp-top', lang: locale, dir: rtl ? 'rtl' : 'ltr' },
+          icon,
+          el('div', { class: 'sp-id' },
+            el('p', { class: 'sp-name', text: x.name || a.storeName || a.name }),
+            x.subtitle ? el('p', { class: 'sp-subtitle', text: x.subtitle }) : null,
+            el('p', { class: 'sp-seller', text: [x.seller, x.genre].filter(Boolean).join(' · ') }))),
+        el('dl', { class: 'sp-meta' },
+          stars ? el('div', {}, el('dt', { text: 'Rating' }), el('dd', { text: stars })) : null,
+          price ? el('div', {}, el('dt', { text: 'Price' }), el('dd', { text: price })) : null,
+          x.age ? el('div', {}, el('dt', { text: 'Age rating' }), el('dd', { text: x.age })) : null)),
       x.promo ? el('p', { class: 'sp-promo', lang: locale, dir: rtl ? 'rtl' : 'ltr', text: x.promo }) : null,
       shots.length
-        ? el('div', { class: 'ap-shots sp-shots', tabindex: '0', role: 'group', 'aria-label': 'iPhone screenshots of the product page' }, shots.map((u, j) => el('img', { src: u, alt: `Screenshot ${j + 1} of ${shots.length}`, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' })))
+        ? el('div', { class: 'ap-shots sp-shots', tabindex: '0', role: 'group', 'aria-label': 'iPhone screenshots of the product page', style: `--shot-h:${shotH}px` }, shots.map((u, j) => el('img', { src: u, alt: `Screenshot ${j + 1} of ${shots.length}`, width: Math.round(shotH * ratio(u)), height: shotH, style: `aspect-ratio:${ratio(u)}`, loading: j < 8 ? 'eager' : 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' })))
         : el('p', { class: 'empty', text: src === 'next' ? 'No iPhone screenshots specific to this language: the product page uses those of the primary language.' : 'No iPhone screenshots on this product page.' }),
       el('div', { class: 'sp-texts', lang: locale, dir: rtl ? 'rtl' : 'ltr' },
         block('Description', x.description, 360),
@@ -2387,7 +2459,42 @@
       : '';
     note.hidden = !text; note.textContent = text;
   }
+  // ---------- what a view waits for before it is drawn ----------
+  // The figures (F) come in one file; the rest comes from other calls (live feed, alerts, rankings, keyword targets, the
+  // store listing, the map). A view is drawn once what it shows is in, or failed, or GATE_MAX passed: until then one
+  // skeleton stands in place of the view, never panels that fill in one by one. Returns the loads still to wait for.
+  const GATE_MAX = 12_000;
+  const gaveUp = new Set();
+  let gateSeq = 0;
+  function pending(view = state.view, app = state.app) {
+    const w = [];
+    const need = (busy, done, start) => { if (busy) w.push(busy); else if (!done) w.push(start()); };
+    const live = () => need(INF.live, liveKnown, loadLive);
+    const alerts = () => need(INF.alerts, AL != null, loadAlerts);
+    const ranks = () => need(INF.ranks, rkTried, loadRanks);
+    const targets = () => need(INF.targets, kwTried, loadKeywords);
+    if (view === 'overview' || view === 'live') live();
+    if (view === 'opportunities') { alerts(); ranks(); targets(); }
+    if (view === 'keywords') { ranks(); targets(); }
+    if (view === 'explore' && !OFF.has('explore')) ranks();
+    if (view === 'countries') need(INF.world, G.features || G.worldTried, () => loadWorld().catch(() => {}));
+    if (view === 'app' && app) {
+      live(); alerts(); ranks();
+      const id = String(app);
+      if (!OFF.has('store-page') && state.os !== 'android') need(INF[`store:${id}|`], SP.tried[id], () => spLoad(id));
+    }
+    return w;
+  }
+  // Waits for `wait` (at most GATE_MAX), then `then()`. Only the latest call of a view runs its `then`.
+  function gate(key, wait, then) {
+    const seq = ++gateSeq;
+    let settled = false;
+    const all = Promise.allSettled(wait).then(() => { settled = true; });
+    Promise.race([all, sleep(GATE_MAX)]).then(() => { if (!settled) gaveUp.add(key); if (seq === gateSeq) then(); });
+  }
   function render() {
+    // A view still waiting from an earlier call is dropped: this call decides what shows.
+    gateSeq++; $('#main').classList.remove('waiting'); $('#main').removeAttribute('aria-busy');
     // Settings and Users: only the frame here (title, nav, which section shows); React fills the sections.
     $('#main').classList.toggle('self', state.view in SELF);
     $('.controls').hidden = state.view in SELF;
@@ -2416,6 +2523,15 @@
     $('#st-range').textContent = NO_PERIOD[state.view] || (r.days === 1 ? `${longDay(r.start)}, vs the previous day` : `From ${longDay(r.start)} to ${longDay(r.end)}, ${nf.format(r.days)} days, vs the previous ${nf.format(r.days)} days`);
     document.title = `${unseen ? `(${unseen}) ` : ''}${title} · Upsideboard`;
     $(`#view-${state.view} > .view-error`)?.remove();
+    // Data still on its way for this view: one skeleton in its place, then the whole view at once.
+    const main = $('#main'), gateKey = `${state.view}|${state.app}`;
+    const wait = gaveUp.has(gateKey) ? [] : pending();
+    if (wait.length) {
+      main.classList.add('waiting'); main.setAttribute('aria-busy', 'true');
+      $('#boot-live').hidden = state.view !== 'overview' || (liveKnown && !L);
+      gate(gateKey, wait, render);
+      return;
+    }
     // App Store-only views ignore the platform filter: they draw their App Store figures under a note.
     const keepOs = state.os;
     if (state.view in NO_OS) state.os = '';
@@ -2488,9 +2604,15 @@
       if (!F.play) state.os = '';
       if (state.app && !appById(state.app)) state.app = '';
       drawStatus();
-      $('#main').classList.remove('booting', 'failed');
       $('#load-error')?.remove();
       $('#no-data')?.remove();
+      // First draw: the loading screen stays up until the view on screen has everything it shows, the live strip and
+      // the alerts (sidebar count) included. Background reloads redraw at once.
+      if ($('#main').classList.contains('booting')) {
+        await Promise.race([Promise.allSettled([...pending(), loadLive(), loadAlerts()]), sleep(GATE_MAX)]);
+        if (next !== F) return; // a newer load drew meanwhile
+      }
+      $('#main').classList.remove('booting', 'failed');
       render();
       // First connection: the tour starts by itself once, when this page load first shows figures (not when a
       // background reload brings them in while the person is already looking at the page).

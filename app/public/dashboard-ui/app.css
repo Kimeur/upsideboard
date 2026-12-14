@@ -922,3 +922,27 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 :is(.shell, .tour, .sync-note) .btn.primary:hover { background: var(--color-ink-2); color: var(--color-paper); border-color: transparent; }
 :is(.shell, .tour, .sync-note) .btn:active { transform: none; }
 :is(.shell, .tour, .sync-note) .btn[disabled] { background: var(--color-panel); color: var(--color-muted); opacity: .6; cursor: not-allowed; }
+
+/* ---------- Loading: one skeleton in place of a view while its data comes in (14 Dec 2026) ---------- */
+.wrap.waiting .boot { display: grid; }
+.wrap.waiting .view, .wrap.waiting .os-note { display: none; }
+
+/* App Store page by language: the card spans the panel. Identity on the left, rating, price and age on the right; the
+ * screenshots are sized (in app.js) so the strip fills the width; description and What's New share the row below. */
+.sp-card { max-width: none; }
+.sp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-md) var(--space-xl); min-width: 0; }
+.sp-head .sp-top { flex: 1 1 360px; }
+.sp-head .sp-meta { flex: 0 1 auto; border-block: 0; padding: 0; gap: var(--space-xs) var(--space-xl); }
+.sp-head .sp-meta > div { display: grid; gap: 2px; padding-left: var(--space-md); border-left: 1px solid var(--color-rule); }
+.sp-shots img { height: var(--shot-h, 420px); width: auto; max-width: none; }
+.sp-texts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--space-md) var(--space-2xl); }
+.sp-texts .ap-text, .sp-promo { max-width: 86ch; }
+/* Its skeleton: the same shapes, filled once the language is in. */
+.sp-wait .sp-sk-line, .sp-note .sp-sk-line, .ap-facts .sp-sk-line { display: block; max-width: 100%; }
+.sp-wait .sp-id, .sp-wait .sp-sec, .sp-wait .sp-meta > div { display: grid; gap: 8px; }
+.sp-wait .sp-icon { display: block; border-radius: 22%; box-shadow: none; }
+.sp-wait .sp-shots { overflow: hidden; }
+.sp-shot-sk { flex: none; height: 420px; aspect-ratio: 1290 / 2796; border-radius: 14px; }
+.sp-note:has(.sp-sk-line) { min-height: 1.5em; display: flex; align-items: center; }
+@media (max-width: 60rem) { .sp-head .sp-meta > div:first-child { padding-left: 0; border-left: 0; } }
+@media (max-width: 40rem) { .sp-shot-sk { height: 300px; } .sp-head .sp-meta { gap: var(--space-xs) var(--space-md); } .sp-head .sp-meta > div { padding-left: var(--space-sm); } }
