@@ -2336,7 +2336,8 @@
   const RATE_ROWS = [
     ['tap', 'Impression → product page view', 'pageViews', 'impressions', true],
     ['page', 'Product page view → download', 'downloads', 'pageViews', true],
-    ['trial', 'Download → trial', 'trials', 'downloads', false],
+    // Trials over the downloads of the days that have sales figures (see agg).
+    ['trial', 'Download → trial', 'trials', 'salesDownloads', false],
     ['paid', 'Trial → paid', 'conversions', 'trials', false],
   ];
   const AP_MORE = [['acquisition', 'Acquisition'], ['store', 'App Store page and events'], ['engagement', 'Engagement'], ['retention', 'Retention'], ['crashes', 'Quality'], ['revenue', 'Monetization'], ['countries', 'Countries'], ['keywords', 'Keywords'], ['opportunities', 'Opportunities']];
