@@ -685,22 +685,7 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .chip-s.ok { background: color-mix(in oklab, var(--color-good) 16%, transparent); color: var(--color-good); }
 .chip-s.info { background: color-mix(in oklab, var(--color-series-2) 18%, transparent); color: var(--color-series-2); }
 .chip-s.bad { background: color-mix(in oklab, var(--color-bad) 18%, transparent); color: var(--color-bad); }
-.cal { min-width: 860px; display: grid; gap: 6px; }
-.cal-axis, .cal-lane { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: var(--space-sm); align-items: center; }
-.cal-ticks { display: flex; justify-content: space-between; color: var(--color-muted); font-size: var(--text-xs); }
-.cal-lane { min-height: 42px; border-top: 1px solid var(--color-rule); }
-.cal-track { position: relative; height: 28px; }
-.cal-bar { position: absolute; top: 0; height: 28px; border-radius: 6px; background: var(--color-accent); overflow: hidden; }
-.cal-bar span { display: block; padding: 0 8px; line-height: 28px; font-size: var(--text-xs); font-weight: 500; color: #141517; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cal-bar.draft { background: transparent; box-shadow: inset 0 0 0 1.5px var(--color-warn); }
-.cal-bar.draft span { color: var(--color-warn); }
-.cal-pin { position: absolute; top: 6px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--color-series-2); box-shadow: 0 0 0 3px var(--color-panel); }
-.cal-today { position: absolute; top: -6px; bottom: -6px; width: 2px; background: var(--color-ink); }
-.legend .sw-ev { background: var(--color-accent); }
-.legend .sw-draft { background: transparent; box-shadow: inset 0 0 0 1.5px var(--color-warn); }
-.legend .sw-pin { background: var(--color-series-2); border-radius: 50%; }
 @media (max-width: 640px) { .todo li { grid-template-columns: 1fr; gap: 4px; padding: var(--space-xs) 0; } }
-.legend .sw-ev, .legend .sw-draft, .legend .sw-pin { height: 10px; width: 14px; }
 
 /* Platform filter: why Android figures are missing, and measures that do not exist under the filter. */
 .os-note { margin: 0 0 var(--space-md); padding: 14px 20px; color: var(--color-ink-2); }
@@ -731,22 +716,14 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .tbl th, .tbl td { padding-inline: 10px; }
 .tbl td.nw { white-space: nowrap; }
 .sw-bar-cur { background: var(--color-series); height: 8px; width: 8px; }
-/* Calendar: bars stack on rows, today's line under them, due pins on the top edge so they never cover a label. */
-.cal-track { height: 28px; }
-.cal-lane { padding: 7px 0; }
-.cal-bar { z-index: 1; }
-.cal-today { z-index: 0; opacity: .7; }
-.cal-pin { top: -5px; width: 10px; height: 10px; margin-left: -5px; z-index: 2; box-shadow: 0 0 0 2px var(--color-panel); }
 /* Actions: one column width for the priority chip, so every text starts at the same place. */
 .actions li { grid-template-columns: 4.75rem minmax(0, 1fr); }
 .actions .prio { justify-self: start; }
 .live-feed li.empty { grid-template-columns: minmax(0, 1fr); }
-.cal-bar.draft { background: var(--color-panel); }
 @media (max-width: 640px) {
   .todo li { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .todo .who { justify-self: start; }
   .t-text { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
-  .cal-axis, .cal-lane { grid-template-columns: 120px minmax(0, 1fr); }
 }
 
 /* No figures yet: the buttons on their own line under the text. */
@@ -1078,3 +1055,92 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .ap-row > span { font-size: var(--text-sm); color: var(--color-muted); margin-top: -6px; }
 .ap-font { font-size: 14px; }
 .ap-sel { min-height: 40px; max-width: 320px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--color-rule-2); background: var(--color-panel); color: var(--color-ink); font: inherit; font-size: var(--text-sm); }
+
+/* Store calendar: a Gantt of each app's events, tests and releases (app.js, calendar()). Sizes in px come from app.js:
+ * --day (one day), --label (the app column, sticky while the days scroll sideways), --track, --past (days before today).
+ * One colour per type, from the tokens; a pattern on top says the state, so the type still reads without the colour. */
+.gantt-panel { --gt-event: var(--color-accent); --gt-test: var(--color-good); --gt-ver: oklch(56% 0.12 245); --gt-pin: var(--color-ink-2); --gt-note: var(--color-muted); --gt-we: color-mix(in oklab, var(--color-paper-2) 70%, transparent); }
+:root[data-theme="dark"] .gantt-panel { --gt-ver: var(--color-series-2); --gt-we: color-mix(in oklab, var(--color-paper) 55%, transparent); }
+.gantt-h { align-items: center; }
+.gantt-title { display: grid; gap: 2px; min-width: 0; }
+.gantt-title .hint { margin: 0; }
+.gantt-nav { display: inline-flex; align-items: center; gap: 6px; }
+.gantt-nav .btn { height: 32px; padding: 0 12px; font-size: var(--text-xs); }
+.gantt-nav .gantt-step { width: 32px; padding: 0; display: inline-grid; place-items: center; }
+.gantt-nav .btn:disabled { opacity: .45; cursor: default; }
+.gantt-legend { list-style: none; margin: var(--space-sm) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--color-muted); font-size: var(--text-xs); }
+.gantt-legend li { display: inline-flex; align-items: center; gap: 7px; }
+.gl { display: inline-block; width: 18px; height: 10px; border-radius: 3px; }
+.gl-ev { background: var(--gt-event); }
+.gl-lead { background: color-mix(in oklab, var(--gt-event) 30%, var(--color-panel)); }
+.gl-test { background: var(--gt-test); }
+.gl-pend { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--color-muted) 30%, transparent) 0 3px, transparent 3px 6px); box-shadow: inset 0 0 0 1.5px var(--color-muted); }
+.gl-ver { width: 9px; height: 9px; margin: 0 4px; border-radius: 2px; transform: rotate(45deg); background: var(--gt-ver); }
+.gl-pin { width: 3px; height: 13px; margin: 0 7px; border-radius: 2px; background: var(--gt-pin); }
+.gantt-denied { margin: var(--space-sm) 0 0; padding: 8px 12px; border-radius: var(--radius-input); background: color-mix(in oklab, var(--color-warn) 12%, transparent); color: var(--color-ink-2); }
+.gantt-scroll { margin-top: var(--space-md); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; border-top: 1px solid var(--color-rule); }
+.gantt { position: relative; width: calc(var(--label) + var(--track)); font-size: var(--text-xs); }
+.gt-head, .gt-group { display: grid; grid-template-columns: var(--label) var(--track); }
+.gt-corner, .gt-label { position: sticky; left: 0; z-index: 3; background: var(--color-panel); box-shadow: 1px 0 0 var(--color-rule); }
+.gt-corner { display: flex; align-items: flex-end; padding: 0 12px 7px 0; color: var(--color-muted); font-weight: 500; }
+.gt-scale { position: relative; height: 50px; }
+.gt-months { position: relative; height: 24px; }
+.gt-month { position: absolute; top: 0; height: 24px; display: flex; align-items: center; padding-left: 6px; border-left: 1px solid var(--color-rule); overflow: clip; white-space: nowrap; }
+.gt-month:first-child { border-left: 0; }
+.gt-month b { position: sticky; left: calc(var(--label) + 6px); font-family: var(--font-display); font-weight: 600; font-size: var(--text-sm); color: var(--color-ink); }
+.gt-days { display: grid; grid-template-columns: repeat(56, var(--day)); height: 26px; }
+.gt-day { display: grid; place-items: center; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.gt-day b { font-weight: 500; font-size: 10.5px; }
+.gt-day.we { background: var(--gt-we); }
+.gt-day.mon b { color: var(--color-ink-2); font-weight: 600; }
+.gt-day.today b { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--color-ink); color: var(--color-panel); font-weight: 600; }
+.gt-group { border-top: 1px solid var(--color-rule); }
+.gt-label { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 5px; padding: 8px 12px 8px 0; min-width: 0; }
+.gt-label .app-link { max-width: 100%; }
+.gt-label .chip-s { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* The grid under the bars: a faint line per day, a stronger one each Monday, weekends shaded, past days dimmed. */
+.gt-track { position: relative; background:
+  linear-gradient(90deg, color-mix(in oklab, var(--color-paper-2) 55%, transparent) 0 var(--past), transparent var(--past)),
+  repeating-linear-gradient(90deg, var(--color-rule) 0 1px, transparent 1px calc(var(--day) * 7)),
+  repeating-linear-gradient(90deg, transparent 0 calc(var(--day) * 5), var(--gt-we) calc(var(--day) * 5) calc(var(--day) * 7)),
+  repeating-linear-gradient(90deg, var(--color-grid) 0 1px, transparent 1px var(--day)); }
+.gt-now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--color-ink); opacity: .55; pointer-events: none; z-index: 0; }
+.gt-item { all: unset; box-sizing: border-box; position: absolute; height: 24px; z-index: 1; cursor: default; --c: var(--gt-event); }
+.gt-item.k-test { --c: var(--gt-test); }
+.gt-item.k-ver { --c: var(--gt-ver); }
+.gt-item.k-pin { --c: var(--gt-pin); }
+.gt-item.k-note { --c: var(--gt-note); }
+.gt-item.s-bad { --c: var(--color-bad); }
+.gt-item:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 6px; z-index: 2; }
+.gt-fill { position: absolute; inset: 0; border-radius: 6px; overflow: hidden; background: var(--c); transition: filter var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out); }
+.gt-item:hover .gt-fill { filter: brightness(1.06) saturate(1.05); box-shadow: 0 2px 8px oklch(20% 0.01 40 / 0.18); }
+.gt-lead { position: absolute; inset: 0 auto 0 0; width: var(--lead); background: color-mix(in oklab, var(--c) 30%, var(--color-panel)); border-right: 1.5px solid var(--color-panel); }
+.gt-bar .gt-t { position: absolute; top: 0; line-height: 24px; font-weight: 600; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.gt-bar.in .gt-t { left: calc(var(--lead, 0px) + 8px); right: 8px; color: var(--color-accent-ink); }
+.gt-bar.in.clip-l:not([style*="--lead"]) .gt-t { left: 16px; }
+.gt-bar.in.clip-r .gt-t, .gt-bar.in.open .gt-t { right: 18px; }
+.gt-bar.k-test.in .gt-t, .gt-bar.s-bad.in .gt-t { color: var(--color-panel); }
+.gt-bar.out-r .gt-t, .gt-ms .gt-t { left: calc(100% + 6px); color: var(--color-ink-2); overflow: visible; }
+.gt-bar.out-l .gt-t { right: calc(100% + 6px); color: var(--color-ink-2); overflow: visible; }
+.gt-bar.out-r .gt-t, .gt-bar.out-l .gt-t, .gt-ms .gt-t { text-shadow: 0 0 3px var(--color-panel), 0 0 2px var(--color-panel); }
+/* Drafts and items in review: hatched, outlined. Past items: faded. Rejected: red. */
+.gt-bar.s-pend .gt-fill { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--c) 30%, var(--color-panel)) 0 4px, var(--color-panel) 4px 8px); box-shadow: inset 0 0 0 1.5px var(--c); }
+.gt-bar.s-pend.in .gt-t { color: var(--color-ink); }
+.gt-bar.s-pend .gt-lead { background: transparent; border-right-style: dashed; border-right-color: var(--c); }
+.gt-bar.s-past { opacity: .5; }
+.gt-bar.s-past:hover, .gt-bar.s-past:focus-visible { opacity: .85; }
+/* Cut by the edge of the window: square and fading on that side. Open: running with no end set. */
+.gt-bar.clip-l .gt-fill { border-top-left-radius: 0; border-bottom-left-radius: 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px); mask-image: linear-gradient(90deg, transparent, #000 14px); }
+.gt-bar.clip-r .gt-fill, .gt-bar.open .gt-fill { border-top-right-radius: 0; border-bottom-right-radius: 0; -webkit-mask-image: linear-gradient(270deg, transparent, #000 18px); mask-image: linear-gradient(270deg, transparent, #000 18px); }
+.gt-bar.clip-l.clip-r .gt-fill { -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 18px), transparent); }
+/* Milestones: a diamond for releases and notes, a flag post for deadlines. */
+.gt-ms .gt-fill { inset: 5px 0; width: 14px; height: 14px; border-radius: 3px; transform: rotate(45deg); box-shadow: 0 0 0 2px var(--color-panel); }
+.gt-ms.k-pin .gt-fill { inset: 2px 5px; width: 4px; height: 20px; transform: none; border-radius: 2px; }
+.gt-ms .gt-t { position: absolute; top: 0; line-height: 24px; font-weight: 500; font-size: 11px; white-space: nowrap; pointer-events: none; }
+.gantt.is-empty .gt-head { border-bottom: 1px solid var(--color-rule); }
+.gt-empty { position: sticky; left: 0; box-sizing: border-box; padding: var(--space-xl) var(--space-md); text-align: center; display: grid; gap: 4px; justify-items: center; }
+.gt-empty-t { margin: 0; font-weight: 600; color: var(--color-ink); font-size: var(--text-sm); }
+.gt-empty .hint { margin: 0; max-width: 52ch; }
+.tip-sw.none { display: none; }
+@media (max-width: 640px) { .gantt-legend { gap: 6px 12px; } .gt-label .chip-s { display: none; } }
+@media (prefers-reduced-motion: reduce) { .gt-fill { transition: none; } }

@@ -651,7 +651,7 @@
   const PAGE_FR = { 'Developer page': 'Developer page', 'App version history': 'Version history', 'App privacy': 'App privacy', 'Media view': 'Media view', 'App Store browse': 'App Store browse', 'App Store search': 'App Store search', 'Ratings and reviews': 'Ratings and reviews', 'In-app event': 'In-app event', 'Product page': 'Product page' };
   function todoList(host, items, empty) {
     host.replaceChildren(...(items.length ? items.map((x) => el('li', {},
-      el('span', { class: `who ${x.who}`, text: x.date ? shortDate(x.date) : WHO[x.who] || x.who }),
+      el('span', { class: `who ${x.who}`, text: x.date ? dayFmtY(x.date) : WHO[x.who] || x.who }),
       el('span', { class: 't-text' }, x.app ? appLink(x.app) : el('strong', { text: 'Google Play' }), ' ', el('span', { text: x.text })),
       x.date ? el('span', { class: `who ${x.who}`, text: WHO[x.who] || x.who }) : null)) : [el('li', { class: 'empty-row' }, el('span', { class: 'hint', text: empty }))]));
   }
@@ -664,46 +664,184 @@
       for (const e of F.store?.[a.id]?.events || []) {
         if (!e.publishStart || ['ARCHIVED', 'PAST'].includes(e.state)) continue;
         const draft = ['DRAFT', 'READY_FOR_REVIEW', 'REJECTED'].includes(e.state);
-        out.push({ app: a.id, date: e.publishStart.slice(0, 10), who: draft ? 'toi' : 'apple', text: draft ? `Event "${e.name}" shows on the store: submit it before.` : `Event "${e.name}" shows on the store.` });
+        out.push({ app: a.id, date: dayOf(e.publishStart), who: draft ? 'toi' : 'apple', text: draft ? `Event "${e.name}" shows on the store: submit it before.` : `Event "${e.name}" shows on the store.` });
       }
-      for (const t of F.store?.[a.id]?.tests || []) if (t.end && ['ACCEPTED', 'APPROVED'].includes(t.state)) out.push({ app: a.id, date: t.end.slice(0, 10), who: 'toi', text: `Product page test "${t.name}" ends: pick the winner.` });
+      for (const t of F.store?.[a.id]?.tests || []) if (t.end && ['ACCEPTED', 'APPROVED'].includes(t.state)) out.push({ app: a.id, date: dayOf(t.end), who: 'toi', text: `Product page test "${t.name}" ends: pick the winner.` });
     }
     return out;
   }
   // Store metadata Apple refused for the connected key (its role is too narrow): said in the views instead of an empty list.
   const denied = (part) => (F.storeDenied || []).includes(part);
   const DENIED_TEXT = 'Apple refused this to the connected App Store Connect key: its role is too narrow (a Sales and Reports key can\'t read in-app events, custom product pages or product page tests). On Connections, add a key with the App Manager or Admin role.';
-  function calendar() {
-    const today = localDay(Date.now()), start = addDays(today, -1), days = 42, end = addDays(start, days - 1);
-    const dated = [...(F.calendar || []), ...storeDeadlines()];
-    const x = (d) => Math.max(0, Math.min(100, (Date.parse(`${d}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / (days * 864e5) * 100));
-    const lanes = [];
-    for (const a of F.apps) {
-      const bars = (F.store?.[a.id]?.events || []).filter((e) => e.start && e.end && !['ARCHIVED', 'REJECTED'].includes(e.state) && (e.end || '').slice(0, 10) >= start && (e.start || '').slice(0, 10) <= end)
-        .map((e) => ({ from: e.start.slice(0, 10), to: e.end.slice(0, 10), label: e.name, draft: e.state === 'DRAFT' }));
-      const pins = dated.filter((c) => String(c.app) === String(a.id) && c.date >= start && c.date <= end);
-      if (bars.length || pins.length) lanes.push({ a, bars, pins });
+  // ---------- the store calendar: a Gantt of what each app has on the App Store ----------
+  // Eight weeks from the Monday two weeks back, moved four weeks at a time. One group of rows per app, with, by type:
+  // in-app events (the days they show on the store before they start are the lighter lead-in), product page tests (an
+  // open edge while they run with no end set), dated releases and notes (F.markers) and hand-kept deadlines
+  // (F.calendar). Every date is a local day, like "today". Featuring is not in Apple's API, so it has no row.
+  const GT = { shift: 0, scrolled: '', bound: false, info: new WeakMap() };
+  const GT_DAYS = 56, GT_STEP = 28, GT_ROW = 34;
+  const dayOf = (s) => (!s ? null : /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : localDay(Date.parse(s)));
+  const dayN = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5);
+  const mondayOf = (d) => addDays(d, -((new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7));
+  const dayFmtY = (s, year, d = dayOf(s)) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: year || d.slice(0, 4) !== localDay(Date.now()).slice(0, 4) ? 'numeric' : undefined, timeZone: 'UTC' });
+  const words = (s) => { const t = String(s || '').toLowerCase().replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const EV_STATE = { DRAFT: ['Draft', 'pend'], READY_FOR_REVIEW: ['Ready for review', 'pend'], WAITING_FOR_REVIEW: ['Waiting for review', 'pend'], IN_REVIEW: ['In review', 'pend'], REJECTED: ['Rejected', 'bad'], ACCEPTED: ['Approved', 'ok'], APPROVED: ['Approved', 'ok'], PUBLISHED: ['Published', 'ok'], PAST: ['Ended', 'past'] };
+  const TEST_STATE = { PREPARE_FOR_SUBMISSION: ['In preparation', 'pend'], READY_FOR_REVIEW: ['Ready for review', 'pend'], WAITING_FOR_REVIEW: ['Waiting for review', 'pend'], IN_REVIEW: ['In review', 'pend'], REJECTED: ['Rejected', 'bad'], ACCEPTED: ['Running', 'ok'], APPROVED: ['Running', 'ok'], COMPLETED: ['Ended', 'past'], STOPPED: ['Stopped', 'past'] };
+  function gtItems(a, today) {
+    const S = F.store?.[a.id] || {}, out = [];
+    for (const e of S.events || []) {
+      if (e.state === 'ARCHIVED' || !e.start) continue;
+      const start = dayOf(e.start), to = dayOf(e.end) || start, pub = dayOf(e.publishStart);
+      let [status, st] = EV_STATE[e.state] || [words(e.state), 'ok'];
+      if (st === 'ok' && to < today) [status, st] = ['Ended', 'past'];
+      else if (st === 'ok' && start <= today) status = 'Running';
+      out.push({ kind: 'event', type: 'In-app event', name: e.name || 'In-app event', from: pub && pub < start ? pub : start, start, to, status, st, badge: e.badge });
     }
-    const ticks = el('div', { class: 'cal-axis' }, el('span'), el('div', { class: 'cal-ticks' }, ...[0, 7, 14, 21, 28, 35, 41].map((n) => el('span', { text: dayFmt(addDays(start, n)) }))));
-    const rows = lanes.map(({ a, bars, pins }) => {
-      const track = el('div', { class: 'cal-track' });
-      const ends = []; // last day taken on each row
-      for (const b of [...bars].sort((p, q) => (p.from < q.from ? -1 : 1))) {
-        let row = ends.findIndex((e) => e < b.from);
-        if (row < 0) { row = ends.length; ends.push(b.to); } else ends[row] = b.to;
-        const n = el('div', { class: `cal-bar${b.draft ? ' draft' : ''}`, title: `${b.label}, ${dayFmt(b.from)} – ${dayFmt(b.to)}` }, el('span', { text: b.label }));
-        n.style.left = `${x(b.from)}%`; n.style.width = `calc(${Math.max(1.5, x(addDays(b.to, 1)) - x(b.from))}% - 3px)`;
-        n.style.top = `${row * 32}px`;
+    for (const t of S.tests || []) {
+      if (!t.start) continue;
+      const start = dayOf(t.start);
+      let [status, st] = TEST_STATE[t.state] || [words(t.state), 'ok'], to = dayOf(t.end), open = false;
+      if (!to) { if (st === 'ok' && start <= today) { to = today; open = true; } else to = start; }
+      else if (st === 'ok' && to < today) [status, st] = ['Ended', 'past'];
+      out.push({ kind: 'test', type: 'Product page test', name: t.name || 'Product page test', from: start, start, to, open, status, st, traffic: t.traffic, treatments: t.treatments });
+    }
+    for (const m of F.markers || []) if (String(m.app) === String(a.id) && m.kind !== 'event' && m.date)
+      out.push({ kind: ['version', 'launch', 'rename'].includes(m.kind) ? 'ver' : 'note', ms: true, type: MK[m.kind] || 'Note', name: m.label, from: m.date, start: m.date, to: m.date, st: 'ok' });
+    for (const c of F.calendar || []) if (String(c.app) === String(a.id) && c.date)
+      out.push({ kind: 'pin', ms: true, type: 'Deadline', name: c.text, from: c.date, start: c.date, to: c.date, st: 'ok', who: c.who });
+    return out;
+  }
+  // What the card under the pointer (or the focus) says about an item.
+  function gtTip(ev, n) {
+    const x = GT.info.get(n);
+    if (!x) return;
+    const rows = [{ label: 'App', value: appName(x.app) }, { label: 'Type', value: x.type }];
+    if (!x.ms) rows.push({ label: 'Status', value: x.status });
+    if (x.ms) rows.push({ label: 'Date', value: dayFmtY(x.start, true) });
+    else {
+      rows.push({ label: x.kind === 'event' ? 'Runs' : 'Dates', value: x.open ? `From ${dayFmtY(x.start)}` : x.start === x.to ? dayFmtY(x.start) : `${dayFmtY(x.start)} – ${dayFmtY(x.to)}` });
+      if (!x.open) { const n = dayN(x.start, x.to) + 1; rows.push({ label: 'Length', value: `${nf.format(n)} day${n > 1 ? 's' : ''}` }); }
+    }
+    if (x.from < x.start) rows.push({ label: 'On the store from', value: dayFmtY(x.from) });
+    if (x.badge) rows.push({ label: 'Badge', value: words(x.badge) });
+    if (x.traffic != null) rows.push({ label: 'Traffic', value: `${nf.format(x.traffic)}%` });
+    rows.forEach((r) => { r.sw = 'none'; });
+    const notes = [];
+    if (x.open) notes.push('Still running: Apple has no end date for it.');
+    if (x.kind === 'event' && x.st === 'pend' && x.from >= localDay(Date.now())) notes.push(`Submit it before ${dayFmtY(x.from)}, the day it shows on the store.`);
+    if (x.st === 'bad') notes.push('Apple rejected it: fix and submit again in App Store Connect.');
+    if (x.treatments?.length) notes.push(`Variants: ${x.treatments.join(', ')}`);
+    if (x.who && WHO[x.who]) notes.push(`${WHO[x.who]} handles it.`);
+    tipShow(ev, x.name, rows, notes);
+  }
+  function gtBind(host) {
+    if (GT.bound) return;
+    GT.bound = true;
+    const move = (by) => { GT.shift = by == null ? 0 : GT.shift + by; if (by == null) GT.scrolled = ''; calendar(); };
+    $('#gt-prev').addEventListener('click', () => move(-1));
+    $('#gt-next').addEventListener('click', () => move(1));
+    $('#gt-today').addEventListener('click', () => move(null));
+    const item = (ev) => ev.target.closest?.('.gt-item');
+    host.addEventListener('pointerover', (ev) => { const n = item(ev); if (n) gtTip(ev, n); });
+    host.addEventListener('pointermove', (ev) => { const n = item(ev); if (n && ev.pointerType !== 'touch') gtTip(ev, n); });
+    host.addEventListener('pointerout', (ev) => { const n = item(ev); if (n && !n.contains(ev.relatedTarget)) tipHide(); });
+    host.addEventListener('focusin', (ev) => { const n = item(ev); if (!n) return; const r = n.getBoundingClientRect(); gtTip({ clientX: r.left + Math.min(r.width / 2, 48), clientY: r.top, pointerType: 'focus' }, n); });
+    host.addEventListener('focusout', () => tipHide());
+  }
+  let gtCtx = null;
+  function calendar() {
+    const today = localDay(Date.now());
+    const start = addDays(mondayOf(today), -14 + GT.shift * GT_STEP), end = addDays(start, GT_DAYS - 1);
+    const host = $('#cal-lanes');
+    gtBind(host);
+    $('#gt-range').textContent = `${dayFmtY(start, start.slice(0, 4) !== end.slice(0, 4))} – ${dayFmtY(end, true)}`;
+    $('#gt-today').disabled = GT.shift === 0;
+    const deniedNow = denied('events') || denied('tests');
+    $('#gt-denied').hidden = !deniedNow; $('#gt-denied').textContent = deniedNow ? DENIED_TEXT : '';
+
+    // Sizes: the days share the width; below a readable day they scroll sideways, under the app names that stay put.
+    const avail = host.clientWidth || Math.max(320, $('#main').clientWidth - 48);
+    const narrow = avail < 640, labelW = narrow ? 128 : 184;
+    const dayW = Math.max(narrow ? 28 : 15, Math.floor(((avail - labelW) / GT_DAYS) * 100) / 100), trackW = dayW * GT_DAYS;
+    const ti = dayN(start, today), todayIn = ti >= 0 && ti < GT_DAYS;
+    gtCtx ??= document.createElement('canvas').getContext('2d');
+    gtCtx.font = `600 11px ${getComputedStyle(host).fontFamily}`;
+    const textW = (t) => Math.ceil(gtCtx.measureText(t).width);
+
+    // The scale: months over day numbers (every day when there is room, else Mondays), weekends shaded, today marked.
+    const months = [], days = [];
+    for (let i = 0; i < GT_DAYS;) {
+      const d = addDays(start, i), m = d.slice(0, 7);
+      let n = 0;
+      while (i + n < GT_DAYS && addDays(start, i + n).slice(0, 7) === m) n++;
+      const span = el('span', { class: 'gt-month' }, n * dayW < 44 ? null : el('b', { text: new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: n * dayW < 90 ? 'short' : 'long', year: i === 0 || m.endsWith('-01') ? 'numeric' : undefined, timeZone: 'UTC' }) }));
+      span.style.cssText = `left:${i * dayW}px;width:${n * dayW}px`;
+      months.push(span); i += n;
+    }
+    for (let i = 0; i < GT_DAYS; i++) {
+      const d = addDays(start, i), dow = i % 7; // the window starts on a Monday
+      const show = dayW >= 21 || dow === 0 || d === today;
+      days.push(el('span', { class: `gt-day${dow >= 5 ? ' we' : ''}${dow === 0 ? ' mon' : ''}${d === today ? ' today' : ''}`, title: d === today ? 'Today' : null }, show ? el('b', { text: String(+d.slice(8)) }) : null));
+    }
+    const head = el('div', { class: 'gt-head' },
+      el('div', { class: 'gt-corner' }, el('span', { text: 'App' })),
+      el('div', { class: 'gt-scale', 'aria-hidden': 'true' }, el('div', { class: 'gt-months' }, months), el('div', { class: 'gt-days' }, days)));
+
+    // One group per app: bars and milestones packed on as few rows as they fit, labels inside or beside.
+    const groups = [];
+    for (const a of scopedApps()) {
+      const items = gtItems(a, today).filter((x) => x.to >= start && x.from <= end);
+      const nextV = versionsOf(a.id).find((v) => v.tone === 'info' || v.tone === 'bad');
+      if (!items.length && !nextV) continue;
+      const placed = items.map((x) => {
+        const i0 = Math.max(0, dayN(start, x.from)), i1 = Math.min(GT_DAYS - 1, dayN(start, x.to)), tw = textW(x.name);
+        if (x.ms) { const left = i0 * dayW + dayW / 2 - 7; return { x, left, w: 14, side: 'out-r', occ: [left, left + 14 + 6 + tw] }; }
+        const left = i0 * dayW + 2, w = Math.max(6, (i1 - i0 + 1) * dayW - 4);
+        const lead = x.from < x.start ? Math.max(0, Math.min(GT_DAYS, dayN(start, x.start)) - i0) * dayW : 0;
+        const room = w - lead - 16;
+        let side = 'in', occ = [left, left + w];
+        if (tw > room && room < 56) {
+          if (left + w + 6 + tw <= trackW) { side = 'out-r'; occ = [left, left + w + 6 + tw]; }
+          else if (left - 6 - tw >= 0) { side = 'out-l'; occ = [left - 6 - tw, left + w]; }
+        }
+        return { x, left, w, lead: Math.min(lead, w), side, occ, clipL: dayN(start, x.from) < 0, clipR: dayN(start, x.to) > GT_DAYS - 1 };
+      }).sort((p, q) => p.occ[0] - q.occ[0]);
+      const ends = [];
+      const track = el('div', { class: 'gt-track' });
+      for (const p of placed) {
+        let row = ends.findIndex((e) => e + 6 <= p.occ[0]);
+        if (row < 0) { row = ends.length; ends.push(p.occ[1]); } else ends[row] = p.occ[1];
+        const { x } = p, top = 6 + row * GT_ROW;
+        const when = x.ms ? dayFmtY(x.start, true) : x.open ? `from ${dayFmtY(x.start, true)}, still running` : `${dayFmtY(x.start, true)} to ${dayFmtY(x.to, true)}`;
+        const n = el('button', {
+          type: 'button', class: `gt-item ${x.ms ? 'gt-ms' : 'gt-bar'} k-${x.kind} s-${x.st} ${p.side}${p.clipL ? ' clip-l' : ''}${p.clipR ? ' clip-r' : ''}${x.open ? ' open' : ''}`,
+          'aria-label': `${x.type}: ${x.name}, ${appName(a.id)}, ${when}${x.ms ? '' : `, ${x.status.toLowerCase()}`}`,
+        });
+        n.style.cssText = `left:${p.left}px;width:${p.w}px;top:${top}px${p.lead ? `;--lead:${p.lead}px` : ''}`;
+        n.append(el('i', { class: 'gt-fill', 'aria-hidden': 'true' }, p.lead ? el('i', { class: 'gt-lead' }) : null), el('span', { class: 'gt-t', 'aria-hidden': 'true', text: x.name }));
+        GT.info.set(n, { ...x, app: a.id });
         track.append(n);
       }
-      track.style.height = `${Math.max(1, ends.length) * 32 - 4}px`;
-      for (const p of pins) { const n = el('span', { class: 'cal-pin', title: `${dayFmt(p.date)}: ${p.text}` }); n.style.left = `${x(p.date)}%`; track.append(n); }
-      const t = el('span', { class: 'cal-today' }); t.style.left = `${x(today)}%`; track.append(t);
-      return el('div', { class: 'cal-lane' }, appLink(a.id), track);
-    });
-    $('#cal-lanes').replaceChildren(ticks, ...(rows.length ? rows : [el('p', { class: 'hint', text: denied('events') || denied('tests') ? DENIED_TEXT : 'Nothing planned in these six weeks.' })]));
-    const due = dated.filter((c) => c.date >= today).sort((p, q) => (p.date < q.date ? -1 : 1)).map((c) => ({ ...c, who: WHO[c.who] ? c.who : 'moi' }));
-    todoList($('#cal-due'), [...todoItems().filter((t) => t.who === 'toi'), ...due], 'No deadlines.');
+      const h = Math.max(1, ends.length) * GT_ROW + 8;
+      track.style.height = `${h}px`;
+      if (todayIn) { const t = el('i', { class: 'gt-now', 'aria-hidden': 'true' }); t.style.left = `${ti * dayW + dayW / 2}px`; track.append(t); }
+      const chip = nextV ? el('span', { class: `chip-s ${nextV.tone}`, title: `Version ${nextV.version}: ${nextV.label}`, text: `${nextV.version} ${nextV.label}` }) : null;
+      groups.push(el('div', { class: 'gt-group', role: 'group', 'aria-label': appName(a.id) }, el('div', { class: 'gt-label' }, appLink(a.id), chip), track));
+    }
+
+    const g = el('div', { class: 'gantt' }, head, ...groups);
+    g.style.cssText = `--day:${dayW}px;--label:${labelW}px;--track:${trackW}px;--past:${Math.max(0, Math.min(GT_DAYS, ti)) * dayW}px`;
+    const empty = groups.length ? null : el('div', { class: 'gt-empty' },
+      el('p', { class: 'gt-empty-t', text: `Nothing on the store calendar from ${dayFmtY(start)} to ${dayFmtY(end)}.` }),
+      el('p', { class: 'hint', text: deniedNow ? 'The connected key cannot read events or tests, see above.' : 'In-app events, product page tests and releases show here as soon as App Store Connect has them.' }));
+    if (empty) { empty.style.width = `${avail}px`; g.classList.add('is-empty'); }
+    host.replaceChildren(g, empty || '');
+    // When the days scroll sideways, start with today in view (once per window, so a redraw keeps where the person scrolled).
+    if (GT.scrolled !== start) { GT.scrolled = start; host.scrollLeft = todayIn && labelW + (ti + 4) * dayW > host.clientWidth ? Math.max(0, (ti - 3) * dayW) : 0; }
+
+    const due = [...(F.calendar || []), ...storeDeadlines()].filter((c) => c.date >= today && (!state.app || String(c.app) === String(state.app)))
+      .sort((p, q) => (p.date < q.date ? -1 : 1)).map((c) => ({ ...c, date: dayOf(c.date), who: WHO[c.who] ? c.who : 'moi' }));
+    todoList($('#cal-due'), [...todoItems().filter((t) => t.who === 'toi' && (!state.app || String(t.app) === String(state.app))), ...due], 'No deadlines.');
   }
 
   function retention(r) {
@@ -2701,7 +2839,7 @@
   }
   const TITLES = { overview: 'Overview', live: 'Live', opportunities: 'Opportunities', acquisition: 'Acquisition', store: 'App Store page and events', engagement: 'Engagement', retention: 'Retention', crashes: 'Quality', calendar: 'Store calendar', revenue: 'Monetization', countries: 'Countries', keywords: 'Keywords', explore: 'Explorer', apps: 'Apps', app: 'App' };
   // Views where the period picker does not apply get their own line under the title.
-  const NO_PERIOD = { live: 'Purchases and subscriptions as RevenueCat reports them', keywords: 'Tracked rankings, terms to target and live search at Apple', explore: 'Any keyword, no app, compared across several countries' };
+  const NO_PERIOD = { calendar: 'Eight weeks of in-app events, product page tests and releases, by app', live: 'Purchases and subscriptions as RevenueCat reports them', keywords: 'Tracked rankings, terms to target and live search at Apple', explore: 'Any keyword, no app, compared across several countries' };
   const RENDER = { overview, live: liveView, acquisition, store, engagement, retention, crashes, calendar, revenue, countries, keywords: () => { kwsSync(); keywords(); }, explore: exploreView, opportunities: opportunitiesView, alerts: () => { state.view = 'opportunities'; histReplace = true; render(); }, apps: (r) => appsTable($('#t-apps'), r, false), app: appPage };
   // Views that only hold App Store data (store listing, keywords, calendar, opportunities): the platform switch is hidden there.
   const NO_OS = { store: 1, keywords: 1, explore: 1, calendar: 1, opportunities: 1, alerts: 1 };
