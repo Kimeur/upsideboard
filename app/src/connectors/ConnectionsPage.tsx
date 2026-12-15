@@ -37,6 +37,15 @@ import adsInvite from "./guide/ads-invite.webp";
 import adsSecondId from "./guide/ads-second-id.webp";
 import adsApiKey from "./guide/ads-api-key.webp";
 import adsApiIds from "./guide/ads-api-ids.webp";
+// Google Play and Google Cloud screens: names and ids replaced, numbered like the step text.
+import playGcpKey from "./guide/play-gcp-key.webp";
+import playGcpJson from "./guide/play-gcp-json.webp";
+import playGcpApi from "./guide/play-gcp-api.webp";
+import playUsers from "./guide/play-users.webp";
+import playInvite from "./guide/play-invite.webp";
+import playAccess from "./guide/play-access.webp";
+import playPerms from "./guide/play-perms.webp";
+import playUri from "./guide/play-uri.webp";
 
 const ASC_KEYS_URL = "https://appstoreconnect.apple.com/access/integrations/api";
 const ASC_VENDOR_URL = "https://appstoreconnect.apple.com/itc/payments_and_financial_reports";
@@ -303,7 +312,12 @@ function PlayAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?:
       title: "Create a service account and its key",
       body: (
         <>
-          <p>In Google Cloud, Service accounts, create a service account (no role needed), then Keys, Add key, JSON. In the same project, enable the Google Play Developer Reporting API and the Google Play Android Developer API.</p>
+          <p>In Google Cloud, Service accounts, create a service account (no role needed) and open it. (1) Open the <strong>Keys</strong> tab, then <strong>Add key</strong> and (2) <strong>Create new key</strong>.</p>
+          <Shot src={playGcpKey} w={1352} h={536} alt="A service account in Google Cloud: 1, the Keys tab; 2, Add key, Create new key." />
+          <p>(1) Keep <strong>JSON</strong> and (2) click <strong>Create</strong>: the key file downloads.</p>
+          <Shot src={playGcpJson} w={560} h={339} alt="Create private key: 1, JSON; 2, Create." />
+          <p>In the same project, (1) <strong>Enable</strong> the Google Play Developer Reporting API, and the Google Play Android Developer API the same way.</p>
+          <Shot src={playGcpApi} w={984} h={244} alt="The Google Play Developer Reporting API page: 1, Enable." />
           <p className="cx-exts">
             <a className="cx-ext" href={GCP_SA_URL} target="_blank" rel="noreferrer">Open Service accounts</a>
             <a className="cx-ext" href={GCP_API_URL} target="_blank" rel="noreferrer">Open the Reporting API</a>
@@ -322,9 +336,14 @@ function PlayAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?:
       title: "Give it read access in Play Console",
       body: (
         <>
-          <p>In Play Console, Users and permissions, invite the service account's email with <strong>View app information and download bulk reports</strong> and <strong>View financial data</strong>. Both only read.</p>
-          <p className="msg">The email is in the key file (client_email), and in Google Cloud next to the service account.</p>
+          <p>In Play Console, Users and permissions, click (1) <strong>Invite new users</strong>.</p>
           <a className="cx-ext" href={PLAY_CONSOLE_URL} target="_blank" rel="noreferrer">Open Play Console</a>
+          <Shot src={playUsers} w={1352} h={350} alt="Users and permissions in Play Console: 1, Invite new users." />
+          <p>(1) Enter the service account's email. It is in the key file (client_email), and in Google Cloud next to the service account.</p>
+          <Shot src={playInvite} w={1352} h={450} alt="Invite user: 1, the email address." />
+          <p>Under Give account-wide permissions, (2) click <strong>Give access</strong> next to Play apps, (3) tick <strong>View app information and download bulk reports</strong> and <strong>View financial data</strong>, then Apply. Both only read. Last, (4) click <strong>Invite user</strong>.</p>
+          <Shot src={playAccess} w={1368} h={513} alt="Give account-wide permissions: 2, Give access next to Play apps; 4, Invite user." />
+          <Shot src={playPerms} w={1440} h={526} alt="The account-wide permissions: 3, View app information and download bulk reports, and View financial data, then Apply." />
         </>
       ),
     },
@@ -332,7 +351,8 @@ function PlayAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?:
       title: "Copy the reports address",
       body: (
         <>
-          <p>In Play Console, Download reports, Statistics, click <strong>Copy Cloud Storage URI</strong> and paste it here.</p>
+          <p>In Play Console, Download reports, Statistics, pick an app that has reports, (1) click <strong>Copy Cloud Storage URI</strong> and paste it here.</p>
+          <Shot src={playUri} w={1352} h={350} alt="Download statistics reports: 1, Copy Cloud Storage URI." />
           <div className="form conn-form cx-fields">
             <label className="fld cx-full">
               Cloud Storage URI
