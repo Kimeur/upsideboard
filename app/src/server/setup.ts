@@ -9,7 +9,20 @@ import { warmFactsCache } from "../connectors/operations";
 // container finish shutting down first (Coolify starts the new one before stopping the old).
 const AFTER_BOOT_MS = 2 * 60_000;
 
+// A promise rejected with no handler stops Node, and with it every request and the job running at that moment (the
+// container restarts the server 10 s later; nginx answers 502 meanwhile). Log it instead: one bad path must not take
+// the whole server down.
+let guarded = false;
+function guardRejections() {
+  if (guarded) return;
+  guarded = true;
+  process.on("unhandledRejection", (e) => {
+    console.error(`unhandled rejection: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+  });
+}
+
 export const setupServer: ServerSetupFn = async () => {
+  guardRejections();
   const bootedAt = new Date(Date.now() - process.uptime() * 1000);
   // The database is far from this server: the first queries after a deploy also open its connections (seconds each).
   // Do that now, and read the dashboards' figures into memory, instead of on the first visitor's request.
