@@ -5,11 +5,12 @@ import { clientFor, PROVIDER_ASC } from "../connectors/ascService";
 import { adsSecretContext, decrypt, serverKeys } from "../connectors/crypto";
 import { AdsClient, type AdsCreds } from "./ads";
 import * as lookupModule from "./lookup";
+import { pruneItunesSearches } from "./itunesStore";
 import * as popularityModule from "./popularity";
 import * as ranksModule from "./ranks";
 
 // The ported modules are untyped JavaScript (// @ts-nocheck): TypeScript would type their parameters from the defaults.
-const { Busy, competition, EXPLORE_COUNTRIES, explore, hints, noteTop, topHistory } = lookupModule as any;
+const { Busy, competition, EXPLORE_COUNTRIES, explore, hints, itunesStats, noteTop, topHistory } = lookupModule as any;
 
 // A page lookup waits at most 15 s for its turn in the shared iTunes queue, and an account has at most 4 lookups
 // waiting at once, so one account cannot hold up everyone else (or the daily job) with a long line.
@@ -283,6 +284,10 @@ type JobArgs = { connectionId?: string };
 export const trackRankings: TrackRankings<JobArgs, void> = async (args, context) => {
   const { StoreConnection, RawReport } = context.entities;
   if (!args?.connectionId) {
+    // Once an hour: how iTunes answers were served in this process, and old shared answers removed.
+    const s = itunesStats();
+    const pruned = await pruneItunesSearches().catch(() => 0);
+    console.log(`itunes last hour: ${s.fetched} fetched from Apple, ${s.shared} from the shared store, ${s.memory} from memory; ${pruned} old answers removed`);
     const all = await StoreConnection.findMany({ where: { provider: PROVIDER_ASC, status: { not: "broken" } }, select: { id: true } });
     // One pass per connection at a time: while one is queued or running, the next hour's submit is folded into it
     // (pg-boss refuses a second job with the same singletonKey), so slow passes never stack up.

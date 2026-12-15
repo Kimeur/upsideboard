@@ -8,6 +8,7 @@
 // stopped: the list of terms is fixed for the day and each term is checked once a day.
 import { brandOf, DEPTH, nameTerms, search, storefrontOf } from "./lookup";
 
+export const SAME_DAY = 20 * 3600e3;
 export const MAX_TERMS = 300; // per account: 300 × 3 s = 15 min of iTunes calls a day at most
 const KEEP_DAYS = 400, TOP_DAYS = 90;
 const isLive = (info) => /READY_FOR_(DISTRIBUTION|SALE)/.test(info.attributes.state || info.attributes.appStoreState || "");
@@ -105,7 +106,8 @@ export async function runRanks({ history, io, save, log = (_m) => {}, force = fa
     s.source = t.source; s.app = t.app || s.app; s.tracked = true;
     if (s.ranks[day] !== undefined && !force) continue;
     try {
-      const results = await search(t.term, t.country, gap ? { gap } : {});
+      // An answer fetched in the last 20 hours (by any account) is as good as a new one for a daily position.
+      const results = await search(t.term, t.country, { maxAge: SAME_DAY, ...(gap ? { gap } : {}) });
       const i = results.findIndex((r) => r.id === String(t.appId));
       s.ranks[day] = i < 0 ? 0 : i + 1;
       // The first ten apps for the term that day, whoever they are: the term history shows who entered and who left.

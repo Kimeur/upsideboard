@@ -20,7 +20,7 @@ export const squash = (x) => String(x || "").toLowerCase().normalize("NFKD").rep
 let lastCall = 0;
 let fetchImpl = (url, init) => fetch(url, init);
 let pauseMs = 60_000; // how long everyone waits after Apple says "slow down"
-export function _setFetch(f, pause = 60_000) { fetchImpl = f; lastCall = 0; blockedUntil = 0; pauseMs = pause; cache.clear(); }
+export function _setFetch(f, pause = 60_000) { fetchImpl = f; lastCall = 0; blockedUntil = 0; pauseMs = pause; cache.clear(); store = memStore; }
 const cache = new Map(); // key → { at, value }
 function remember(key, value) {
   cache.set(key, { at: Date.now(), value });
@@ -29,38 +29,75 @@ function remember(key, value) {
 }
 let blockedUntil = 0; // set when Apple says "slow down": nobody calls before then
 export class Busy extends Error {}
+
+// Where search answers and the pace live. memStore: this process only (tests, a lone script). The server installs a
+// database store at start (setItunesStore), so every process and every account share one pace and one set of answers.
+//   get(country, term, maxAge) → { value, at } | null     put(country, term, value)
+//   take(gap, maxWait) → ms to wait before calling, or null when that is longer than maxWait
+//   block(ms): Apple said "slow down"      blockedFor() → ms left in that pause
+const memStore = {
+  async get() { return null; }, // the in-memory cache in search() already is this store's cache
+  async put() {},
+  async take(gap, maxWait) {
+    const start = Math.max(Date.now(), lastCall + gap, blockedUntil);
+    if (start - Date.now() > maxWait) return null;
+    lastCall = start;
+    return start - Date.now();
+  },
+  async block(ms) { blockedUntil = Date.now() + ms; lastCall = Math.max(lastCall, blockedUntil); },
+  async blockedFor() { return Math.max(0, blockedUntil - Date.now()); },
+};
+let store = memStore;
+export function setItunesStore(s) { store = s || memStore; }
+// The pace through the store; if the store does not answer (database away), this process keeps the pace alone.
+const pace = {
+  take: (gap, maxWait) => store.take(gap, maxWait).catch(() => memStore.take(gap, maxWait)),
+  block: (ms) => store.block(ms).catch(() => memStore.block(ms)),
+  blockedFor: () => store.blockedFor().catch(() => memStore.blockedFor()),
+};
+
+// Where answers came from since the last read: fetched from Apple, from the shared store, or from this process.
+const stats = { fetched: 0, shared: 0, memory: 0 };
+export function itunesStats() { const s = { ...stats }; stats.fetched = stats.shared = stats.memory = 0; return s; }
+
 // Every caller waits its turn: the daily ranks job and people's searches share the same budget.
 // maxWait: a page lookup gives up at once (Busy) rather than queue behind a long line; the daily job waits.
 async function turn(gap, maxWait) {
-  const start = Math.max(Date.now(), lastCall + gap, blockedUntil);
-  if (start - Date.now() > maxWait) throw new Busy("busy");
-  lastCall = start;
-  await sleep(start - Date.now());
+  const wait = await pace.take(gap, maxWait);
+  if (wait == null) throw new Busy("busy");
+  await sleep(wait);
   // Apple may have said "slow down" while this caller was waiting: wait for the end of that pause, then take a
   // fresh turn, so the callers who were in line do not all reach Apple in the same instant.
-  while (Date.now() < blockedUntil) {
-    await sleep(blockedUntil - Date.now());
-    const next = Math.max(Date.now(), lastCall + gap);
-    lastCall = next;
-    await sleep(next - Date.now());
+  let left;
+  while ((left = await pace.blockedFor()) > 0) {
+    await sleep(left);
+    await sleep((await pace.take(gap, Infinity)) ?? 0);
   }
 }
 
-// The first DEPTH results for a term, trimmed to the fields the dashboard reads. Cached an hour per country and term,
-// for everyone: the answer does not depend on who asks.
+// The first DEPTH results for a term, trimmed to the fields the dashboard reads. Shared by everyone: the answer does
+// not depend on who asks. maxAge: how old an answer the caller accepts (an hour for a page; the daily jobs take one
+// from earlier the same day).
 export async function search(term, country, opts) {
   const gap = opts?.gap ?? ITUNES_GAP_MS;
   const maxWait = opts?.maxWait ?? Infinity;
+  const maxAge = opts?.maxAge ?? HOUR;
   const key = `s|${country}|${term}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < HOUR) return hit.value;
+  if (hit && Date.now() - hit.at < Math.min(maxAge, HOUR)) { stats.memory++; return hit.value; }
+  // The shared store may not answer (database away): then Apple is asked, as without it.
+  const shared = await store.get(country, term, maxAge).catch(() => null);
+  if (shared) {
+    stats.shared++;
+    cache.set(key, { at: shared.at, value: shared.value });
+    return shared.value;
+  }
   await turn(gap, maxWait);
   const url = `https://itunes.apple.com/search?${new URLSearchParams({ term, country, entity: "software", limit: String(DEPTH) })}`;
   let res = await fetchImpl(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
   if (res.status === 429 || res.status === 403) {
     // Apple asks us to slow down: everyone waits a minute (callers already in line too), then one more try.
-    blockedUntil = Date.now() + pauseMs;
-    lastCall = Math.max(lastCall, blockedUntil);
+    await pace.block(pauseMs);
     // The retry takes a turn too: first in line after the pause, then the others, spaced.
     await turn(gap, Infinity);
     res = await fetchImpl(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
@@ -73,6 +110,8 @@ export async function search(term, country, opts) {
     updated: typeof r.currentVersionReleaseDate === "string" ? r.currentVersionReleaseDate.slice(0, 10) : null,
   }));
   remember(key, value);
+  stats.fetched++;
+  await store.put(country, term, value).catch((e) => console.error(`itunes store: ${e instanceof Error ? e.message : String(e)}`));
   return value;
 }
 
