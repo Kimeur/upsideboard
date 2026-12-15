@@ -30,8 +30,17 @@
     const { $, el, nf, flag, regionName, appTag, appById, table } = ctx;
     const S = { ready: false, key: '', seq: 0, cache: new Map(), rows: new Map(), detail: null, picked: DEFAULT.slice() };
 
+    // At most 3 countries asked at once: the server takes 4 searches per account at a time (and the iTunes queue is
+    // shared), so a 6- or 10-country search sent all at once had its last countries refused.
+    let running = 0;
+    const waiting = [];
+    async function slot(fn) {
+      if (running >= 3) await new Promise((r) => waiting.push(r));
+      running++;
+      try { return await fn(); } finally { running--; waiting.shift()?.(); }
+    }
     async function fetchOne(term, country) {
-      try { return await window.__ub.explore({ q: term, country }); }
+      try { return await slot(() => window.__ub.explore({ q: term, country })); }
       catch (e) { throw new Error(e?.statusCode === 429 ? 'Too many searches at once. Try again in a moment.' : e?.statusCode === 503 ? 'Many searches are waiting for Apple right now. Try again in a moment.' : 'Apple did not respond for this country. Try again.'); }
     }
     // One request per term and country for the life of the page; a failed one is forgotten so the next try asks again.

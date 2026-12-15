@@ -253,10 +253,13 @@ export const exploreKeyword: ExploreKeyword<{ q?: string; country?: string }, an
   if (!allowed(context.user!.id)) throw new HttpError(429, "rate");
   const ids = await ourApps(context);
   const a = await userAds(context);
+  // Popularity is read as seen from one of the account's live apps (Apple Ads suggestions need an app). Read before
+  // the two calls start: an await between them left a refused queued() (429, busy) rejecting with no handler yet,
+  // which stopped the whole server.
+  const ref = a ? await refApp(context) : null;
   const [r, pop]: any[] = await Promise.all([
     queued(context.user!.id, () => explore(t, country, { ourIds: ids, maxWait: MAX_WAIT_MS })),
-    // Popularity is read as seen from one of the account's live apps (Apple Ads suggestions need an app).
-    a ? explorePopularity(a.ads, a.account, t, country, await refApp(context)).catch(() => null) : Promise.resolve(null),
+    a ? explorePopularity(a.ads, a.account, t, country, ref).catch(() => null) : Promise.resolve(null),
   ]);
   if (a) {
     r.popularity = pop ? { value: pop.value, source: pop.source, unavailable: false } : { value: null, source: null, error: true };
