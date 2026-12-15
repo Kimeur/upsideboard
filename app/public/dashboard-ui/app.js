@@ -1587,13 +1587,14 @@
   // ---------- keywords (Apple Ads popularity + iTunes competition) ----------
   // The view answers three questions in order: where do I stand (summary strip), what should I do (short list),
   // then three tabs: tracked positions, terms to aim for, live explorer. The tab lives in the URL (state.tab).
-  let KW = null, kwTried = false, kwVerdict = 'top';
+  let KW = null, kwTried = false, kwPending = false, kwVerdict = 'top';
   function loadKeywords() { return (INF.targets ??= loadKeywordsNow().finally(() => { INF.targets = null; })); }
   async function loadKeywordsNow() {
     kwTried = true;
     if (OFF.has('keywords')) { KW = null; return; }
     // Terms to aim for: computed once a day for the connections that have an Apple Ads key (null: none yet).
-    try { KW = await UB.targets(); } catch { KW = null; }
+    // pending: Apple Ads is connected and the first list is still being computed.
+    try { const t = await UB.targets(); kwPending = !!t?.pending; KW = kwPending ? null : t; } catch { KW = null; kwPending = false; }
   }
   const KW_CLS = { Target: 'rate ok', Possible: 'rate warn', Hard: 'rate bad', Brand: 'kw-brand', 'To check': 'kw-brand', Free: 'rate ok' };
   const KW_TABS = ['positions', 'viser', 'explorer'];
@@ -1839,7 +1840,8 @@
       tools.hidden = legend.hidden = true;
       if (!kwTried) { skelTable(host, 'keywords'); return; }
       tableReset(host, 'keywords'); host.replaceChildren(); const td = el('td');
-      emptyState(td, 'Terms to aim for need Apple Ads', 'They are picked from the most frequent App Store searches, which only Apple Ads gives. Add an Apple Ads key to a connection (Connections page): the list is ready within the hour. Positions and the explorer work without it.');
+      if (kwPending) emptyState(td, 'Computing your terms to aim for', 'Apple Ads is connected. The list is built in the background from the most frequent App Store searches in each app\'s categories and countries; the first one can take a few hours. Positions and the explorer already work.');
+      else emptyState(td, 'Terms to aim for need Apple Ads', 'They are picked from the most frequent App Store searches, which only Apple Ads gives. Add an Apple Ads key to a connection (Connections page): the list is ready within the hour. Positions and the explorer work without it.');
       host.append(el('tbody', {}, el('tr', {}, td))); return;
     }
     tools.hidden = legend.hidden = false;

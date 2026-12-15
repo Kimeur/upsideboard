@@ -100,8 +100,8 @@ async function connectionsOf(context: Ctx) {
   return context.entities.StoreConnection.findMany({
     where: { userId: user.id, provider: PROVIDER_ASC },
     orderBy: { createdAt: "asc" },
-    select: { id: true },
-  }) as Promise<{ id: string }[]>;
+    select: { id: true, adsAccount: true },
+  }) as Promise<{ id: string; adsAccount: string | null }[]>;
 }
 async function readJson(context: Ctx, connectionId: string, key: string): Promise<any> {
   const r = await context.entities.RawReport.findUnique({
@@ -178,15 +178,18 @@ async function refApp(context: Ctx): Promise<string | null> {
   return (await ourApps(context))[0] ?? null;
 }
 
-// The terms to aim for (stats' keywords.json), merged over the account's connections. null: none computed yet.
+// The terms to aim for (stats' keywords.json), merged over the account's connections. null: none computed yet and no
+// Apple Ads key; { pending: true, rows: [] }: a connection has a key and its first list is still being computed.
 export const getKeywordTargets: GetKeywordTargets<void, any> = async (_args, context) => {
   let out: any = null;
-  for (const c of await connectionsOf(context)) {
+  const conns = await connectionsOf(context);
+  for (const c of conns) {
     const kw = await readJson(context, c.id, TARGETS);
     if (!kw?.rows?.length) continue;
     if (!out) out = { ...kw, rows: [...kw.rows] };
     else out.rows.push(...kw.rows);
   }
+  if (!out && conns.some((c) => c.adsAccount)) return { pending: true, rows: [] };
   return out;
 };
 
@@ -280,7 +283,9 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
   const { StoreConnection, RawReport } = context.entities;
   if (!args?.connectionId) {
     const all = await StoreConnection.findMany({ where: { provider: PROVIDER_ASC, status: { not: "broken" } }, select: { id: true } });
-    for (const c of all) await rankJob.submit({ connectionId: c.id });
+    // One pass per connection at a time: while one is queued or running, the next hour's submit is folded into it
+    // (pg-boss refuses a second job with the same singletonKey), so slow passes never stack up.
+    for (const c of all) await rankJob.submit({ connectionId: c.id }, { singletonKey: `ranks:${c.id}` });
     return;
   }
   const c = await StoreConnection.findFirst({ where: { id: args.connectionId, provider: PROVIDER_ASC } });
@@ -315,11 +320,18 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
 
   // Terms to aim for: once a day (Apple's popularity is weekly), when the connection has Apple Ads.
   const creds = adsCredsOf(c);
-  if (!creds) return;
+  if (!creds) {
+    if (c.adsSecret) log("keyword targets: Apple Ads key unreadable (server keys missing or changed), skipped");
+    return;
+  }
   // A list from a pass with errors is not fresh: the next hour tries again.
   const fresh = before && before.kw?.rules === RULES && !before.kw?.errors && Date.now() - before.at.getTime() < 20 * 3600e3;
   if (fresh) return;
-  if (before?.kw?.rows?.length && Date.now() - (targetTries.get(c.id) ?? 0) < 6 * 3600e3) return;
+  if (before?.kw?.rows?.length && Date.now() - (targetTries.get(c.id) ?? 0) < 6 * 3600e3) {
+    log("keyword targets: tried less than 6 h ago, last list kept");
+    return;
+  }
+  log(`keyword targets: starting (${before ? "list is stale" : "no list yet"})`);
   targetTries.set(c.id, Date.now());
   let h = r.history;
   // A day whose ranks list was built before this version has no apps yet: read them now.
@@ -333,7 +345,11 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
     }
   }
   const apps = (h.apps || []).filter((a: any) => a.live).map((a: any) => ({ ...a, listing: h.listings?.[a.id] || [] }));
-  if (!apps.length) return;
+  if (!apps.length) {
+    log("keyword targets: no live app, skipped");
+    return;
+  }
+  const t0 = Date.now();
   const kw = await keywordTargets({ ads: new AdsClient(creds), account: String(creds.accountId), apps, log });
   // Any error (Apple Ads or iTunes) keeps the last list: a partial pass is worse than yesterday's whole one.
   if (kw.errors && before?.kw?.rows?.length) {
@@ -348,5 +364,5 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
   }
   const text = JSON.stringify(kw);
   await RawReport.upsert({ where: targetsWhere, create: { connectionId: c.id, kind: KIND, key: TARGETS, text }, update: { text, fetchedAt: new Date() } });
-  log(`keyword targets: ${kw.rows.length} rows, ${kw.errors} errors`);
+  log(`keyword targets: ${kw.rows.length} rows, ${kw.errors} errors, ${apps.length} apps, ${Math.round((Date.now() - t0) / 60000)} min`);
 };
