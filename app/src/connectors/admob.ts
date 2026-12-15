@@ -256,11 +256,12 @@ export async function admobFacts({ apps, from, toEUR, client, refreshToken, publ
       const key = a.slice(0, 7);
       let entry = null;
       try { entry = JSON.parse((await cache.get('admob', key)) || 'null'); } catch {}
-      if (!entry || !entry.closed || entry.from > a) {
+      // An entry of another AdMob account (a sync of the account connected before) is never used.
+      if (!entry || !entry.closed || entry.from > a || entry.pub !== publisherId) {
         const { rows, truncated } = await fetchRange(tok, publisherId, a, b);
         if (truncated) log(`admob: ${key} truncated at ${rows.length} rows`);
         // A month is closed once its last day is older than the days AdMob may still revise.
-        entry = { closed: b < openSince && b.slice(0, 7) === key && !truncated, from: a, rows };
+        entry = { pub: publisherId, closed: b < openSince && b.slice(0, 7) === key && !truncated, from: a, rows };
         await cache.put('admob', key, JSON.stringify(entry));
         fetched++;
       } else cached++;

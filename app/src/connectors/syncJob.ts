@@ -145,10 +145,12 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
     const oauth = admobClient();
     if (c.admobSecret && oauth) {
       let admob: any = null;
+      let lastPub: string | null = null;
       try {
         const keys = serverKeys();
         if (!keys) throw new Error("no ENCRYPTION_KEY");
         const { refreshToken, publisherId } = JSON.parse(decrypt(c.admobSecret, keys.all, admobSecretContext(c.id, c.userId)));
+        lastPub = publisherId;
         admob = await admobFacts({ apps: facts.apps, from: facts.windowStart, toEUR, client: oauth, refreshToken, publisherId, cache: io.cache, log: io.log });
         admobProblem = admobFailure(admob);
       } catch (e) {
@@ -160,7 +162,8 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
       }
       const broken = (a: any) => !a || ["apps", "report"].some((k) => String(a.status?.[k] || "").startsWith("error"));
       const last: any = (prev?.data as any)?.admob ?? null;
-      if (broken(admob) && last && !broken(last)) {
+      // Only figures of the same AdMob account (after a reconnect to another one, the old figures aren't shown).
+      if (broken(admob) && last && !broken(last) && (!lastPub || last.publisherId === lastPub)) {
         io.log("admob: kept the last good figures");
         admob = { ...last, stale: true, staleSince: last.staleSince || prev?.generatedAt?.toISOString() || null };
       }

@@ -224,10 +224,11 @@ export const deleteConnection: DeleteConnection<{ id: string }, void> = async (r
   const user = requireUser(context);
   const { id } = ensureArgsSchemaOrThrowHttpError(idSchema, rawArgs);
   const c = await context.entities.StoreConnection.findFirst({ where: { id, userId: user.id }, select: { id: true, admobSecret: true } });
+  if (!c) throw new HttpError(404, "No such connection.");
+  // The AdMob access given to this connection is withdrawn at Google too (best effort, see revokeAdmob).
+  if (c.admobSecret) await revokeAdmob(c.admobSecret, c.id, user.id);
   const { count } = await context.entities.StoreConnection.deleteMany({ where: { id, userId: user.id } });
   if (!count) throw new HttpError(404, "No such connection.");
-  // The AdMob access given to this connection is withdrawn at Google too (best effort).
-  if (c?.admobSecret) void revokeAdmob(c.admobSecret, c.id, user.id);
 };
 
 // Google Play on an App Store connection: the service account JSON and the bulk reports bucket. Checked with Google
@@ -438,8 +439,18 @@ function admobOrThrow() {
   return client;
 }
 
+// Google's revoke withdraws the whole grant (this Google user, this OAuth client), so every token given for it stops
+// working. Skipped while another key of the same user still reads the same AdMob account (it shares that grant).
 async function revokeAdmob(secret: string, connectionId: string, userId: string) {
   try {
+    const self = await prisma.storeConnection.findUnique({ where: { id: connectionId }, select: { admobAccount: true } });
+    const pub = String(self?.admobAccount ?? "").split(" ")[0];
+    if (pub) {
+      const shared = await prisma.storeConnection.count({
+        where: { userId, id: { not: connectionId }, admobSecret: { not: null }, OR: [{ admobAccount: pub }, { admobAccount: { startsWith: `${pub} ` } }] },
+      });
+      if (shared) return;
+    }
     const keys = serverKeys();
     if (!keys) return;
     const { refreshToken } = JSON.parse(decrypt(secret, keys.all, admobSecretContext(connectionId, userId)));
@@ -497,8 +508,8 @@ export const finishAdmob: FinishAdmob<z.infer<typeof finishAdmobSchema>, { conne
     throw new HttpError(400, "This Google account has no AdMob account. Sign in with the one you use in AdMob.");
   }
   const label = `${account.publisherId}${account.name ? ` · ${account.name.slice(0, 60)}` : ""}`;
-  // Connected again: the old token is withdrawn and the old AdMob figures rebuilt with the new one.
-  if (c.admobSecret) await revokeAdmob(c.admobSecret, c.id, user.id);
+  // Connected again: the old token is not revoked (same Google user and client means same grant: revoking it would
+  // kill the new token too); it is just replaced. The old AdMob figures are rebuilt with the new one.
   await context.entities.RawReport.deleteMany({ where: { connectionId: c.id, kind: "admob" } });
   const connection = await context.entities.StoreConnection.update({
     where: { id: c.id },

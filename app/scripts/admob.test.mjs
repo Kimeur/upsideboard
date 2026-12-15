@@ -147,3 +147,17 @@ test('a sign-in without the AdMob box ticked is refused', async () => {
     await assert.rejects(exchangeCode({ client: { id: 'c', secret: 's' }, code: 'x', redirect: 'r' }), (e) => e.code === 'scope');
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('cached months of another AdMob account are fetched again', async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    const cache = memCache();
+    const today = new Date('2026-12-16T12:00:00Z');
+    fakeGoogle();
+    await admobFacts({ ...base, from: '2026-11-01', cache, today });
+    fakeGoogle();
+    const other = await admobFacts({ ...base, publisherId: 'pub-2', from: '2026-11-01', cache, today });
+    assert.equal(other.status.report, 'ok (2 fetched, 0 kept)');
+    assert.equal(JSON.parse(cache.m.get('admob|2026-11')).pub, 'pub-2');
+  } finally { globalThis.fetch = realFetch; }
+});
