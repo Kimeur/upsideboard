@@ -106,7 +106,7 @@ export async function runRanks({ history, io, save, log = (_m) => {}, force = fa
     s.source = t.source; s.app = t.app || s.app; s.tracked = true;
     if (s.ranks[day] !== undefined && !force) continue;
     try {
-      // An answer fetched earlier today (by any account) is as good as a new one for a daily position.
+      // An answer fetched in the last 20 hours (by any account) is as good as a new one for a daily position.
       const results = await search(t.term, t.country, { maxAge: SAME_DAY, ...(gap ? { gap } : {}) });
       const i = results.findIndex((r) => r.id === String(t.appId));
       s.ranks[day] = i < 0 ? 0 : i + 1;

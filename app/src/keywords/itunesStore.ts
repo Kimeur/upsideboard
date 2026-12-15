@@ -6,6 +6,13 @@ import { prisma } from "wasp/server";
 const NOW = `timezone('UTC', clock_timestamp())`;
 const ms = (n: number) => Math.min(Math.max(0, Math.round(n)), 1e9); // Infinity → about 11 days, enough for "no limit"
 
+// The pace row must exist (its migration creates it): put it back if it was deleted, or every search would be Busy.
+export async function ensureItunesGate(): Promise<void> {
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO "ItunesGate" ("id", "lastCall", "blockedUntil") VALUES (1, '1970-01-01', '1970-01-01') ON CONFLICT ("id") DO NOTHING`,
+  );
+}
+
 export const dbItunesStore = {
   async get(country: string, term: string, maxAge: number) {
     const r = await prisma.itunesSearch.findUnique({ where: { country_term: { country, term } } });
@@ -51,7 +58,7 @@ export const dbItunesStore = {
   },
 };
 
-// Answers older than two days serve no caller (the daily jobs accept same-day answers at most).
+// Answers older than two days serve no caller (the daily jobs accept answers up to 20 hours old).
 export async function pruneItunesSearches(): Promise<number> {
   const r = await prisma.itunesSearch.deleteMany({ where: { fetchedAt: { lt: new Date(Date.now() - 48 * 3600e3) } } });
   return r.count;

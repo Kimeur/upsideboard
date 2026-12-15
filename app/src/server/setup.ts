@@ -2,7 +2,7 @@ import { prisma, type ServerSetupFn } from "wasp/server";
 import { syncAppStoreSales } from "wasp/server/jobs";
 import { warmFactsCache } from "../connectors/operations";
 import { setItunesStore } from "../keywords/lookup";
-import { dbItunesStore } from "../keywords/itunesStore";
+import { dbItunesStore, ensureItunesGate } from "../keywords/itunesStore";
 
 // A redeploy stops the server in the middle of whatever sync is running. pg-boss still has that job as active and only
 // gives up on it when it expires (3 hours for a sync), and "Sync now" is folded into it meanwhile: a first sync cut
@@ -27,6 +27,7 @@ export const setupServer: ServerSetupFn = async () => {
   guardRejections();
   // iTunes Search answers and pace shared through the database: every account and every process uses one budget.
   setItunesStore(dbItunesStore);
+  ensureItunesGate().catch((e) => console.error(`itunes gate: ${e instanceof Error ? e.message : String(e)}`));
   const bootedAt = new Date(Date.now() - process.uptime() * 1000);
   // The database is far from this server: the first queries after a deploy also open its connections (seconds each).
   // Do that now, and read the dashboards' figures into memory, instead of on the first visitor's request.

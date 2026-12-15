@@ -49,6 +49,12 @@ const memStore = {
 };
 let store = memStore;
 export function setItunesStore(s) { store = s || memStore; }
+// The pace through the store; if the store does not answer (database away), this process keeps the pace alone.
+const pace = {
+  take: (gap, maxWait) => store.take(gap, maxWait).catch(() => memStore.take(gap, maxWait)),
+  block: (ms) => store.block(ms).catch(() => memStore.block(ms)),
+  blockedFor: () => store.blockedFor().catch(() => memStore.blockedFor()),
+};
 
 // Where answers came from since the last read: fetched from Apple, from the shared store, or from this process.
 const stats = { fetched: 0, shared: 0, memory: 0 };
@@ -57,15 +63,15 @@ export function itunesStats() { const s = { ...stats }; stats.fetched = stats.sh
 // Every caller waits its turn: the daily ranks job and people's searches share the same budget.
 // maxWait: a page lookup gives up at once (Busy) rather than queue behind a long line; the daily job waits.
 async function turn(gap, maxWait) {
-  const wait = await store.take(gap, maxWait);
+  const wait = await pace.take(gap, maxWait);
   if (wait == null) throw new Busy("busy");
   await sleep(wait);
   // Apple may have said "slow down" while this caller was waiting: wait for the end of that pause, then take a
   // fresh turn, so the callers who were in line do not all reach Apple in the same instant.
   let left;
-  while ((left = await store.blockedFor()) > 0) {
+  while ((left = await pace.blockedFor()) > 0) {
     await sleep(left);
-    await sleep((await store.take(gap, Infinity)) ?? 0);
+    await sleep((await pace.take(gap, Infinity)) ?? 0);
   }
 }
 
@@ -91,7 +97,7 @@ export async function search(term, country, opts) {
   let res = await fetchImpl(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
   if (res.status === 429 || res.status === 403) {
     // Apple asks us to slow down: everyone waits a minute (callers already in line too), then one more try.
-    await store.block(pauseMs);
+    await pace.block(pauseMs);
     // The retry takes a turn too: first in line after the pause, then the others, spaced.
     await turn(gap, Infinity);
     res = await fetchImpl(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
