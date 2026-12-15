@@ -4,15 +4,18 @@ import { ConnectionsPage } from "./ConnectionsPage" with { type: "ref" };
 import {
   addAscConnection,
   deleteConnection,
+  finishAdmob,
   getConnections,
   getDashboardAlerts,
   getDashboardFacts,
   getDownloads,
   getFxRates,
+  removeAdmobAccess,
   removeAdsAccess,
   removePlayAccess,
   setAdsAccess,
   setPlayAccess,
+  startAdmob,
   startAdsKey,
   syncConnection,
   testConnection,
@@ -37,6 +40,10 @@ export const connectorsSpec: Spec = [
   action(startAdsKey, { entities: ["StoreConnection", "RawReport"] }),
   action(setAdsAccess, { entities: ["StoreConnection", "RawReport"] }),
   action(removeAdsAccess, { entities: ["StoreConnection", "RawReport"] }),
+  // AdMob (OAuth): start returns Google's consent address, finish takes the code back for the same user.
+  action(startAdmob, { entities: ["StoreConnection"] }),
+  action(finishAdmob, { entities: ["StoreConnection", "RawReport"] }),
+  action(removeAdmobAccess, { entities: ["StoreConnection", "RawReport"] }),
   // SalesDay too, so the downloads on screen refresh once a key is removed.
   action(deleteConnection, { entities: ["StoreConnection", "SalesDay"] }),
   job(syncAppStoreSales, {

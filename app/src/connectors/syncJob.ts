@@ -8,7 +8,8 @@ import { firstSyncMail } from "./firstSyncMail";
 import { footerText, layout } from "../auth/email-and-pass/emails";
 import { ascHasNew, buildFacts, fetchAscRaw } from "./asc/report";
 import { BACKFILL_DAYS, clientFor, PROVIDER_ASC, reportDates } from "./ascService";
-import { decrypt, playSecretContext, serverKeys } from "./crypto";
+import { admobSecretContext, decrypt, playSecretContext, serverKeys } from "./crypto";
+import { admobClient, admobFacts, admobFailure } from "./admob";
 import { parseServiceAccount, playFacts, playFailure } from "./play";
 import { ranksView } from "../keywords/ranks";
 
@@ -105,17 +106,18 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
     // are. A Google failure never fails the sync: it keeps the last good block, marked stale.
     // A Google Play failure doesn't fail the App Store sync, but the Connections page says so (lastError).
     let playProblem: string | null = null;
+    // Store sales and AdMob earnings are converted with the same rates (EUR per unit of each currency).
+    const rates: Record<string, number> = (raw as any).rates || {};
+    const toEUR = (amount: number, cur: string) => {
+      const a = Number(amount) || 0;
+      return a && rates[cur] ? a / rates[cur] : 0;
+    };
     if (c.playSecret && c.playBucket) {
       let play: any = null;
       try {
         const keys = serverKeys();
         const sa = keys && parseServiceAccount(decrypt(c.playSecret, keys.all, playSecretContext(c.id, c.userId)));
         if (!sa) throw new Error("the saved service account can't be read");
-        const rates: Record<string, number> = (raw as any).rates || {};
-        const toEUR = (amount: number, cur: string) => {
-          const a = Number(amount) || 0;
-          return a && rates[cur] ? a / rates[cur] : 0;
-        };
         play = await playFacts({ apps: facts.apps, from: facts.windowStart, toEUR, sa, bucket: c.playBucket, cache: io.cache, log: io.log });
       } catch (e) {
         io.log(`play: ${e instanceof Error ? e.message : String(e)}`);
@@ -135,6 +137,41 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
       playProblem = null;
       delete facts.play;
       await RawReport.deleteMany({ where: { connectionId: c.id, kind: { in: ["play", "play-reviews"] } } });
+    }
+
+    // AdMob, when this connection has it: facts.admob, read and kept like Google Play (a failure keeps the last good
+    // block, marked stale, and never fails the store sync). Access withdrawn at Google: the page asks to connect again.
+    let admobProblem: string | null = null;
+    const oauth = admobClient();
+    if (c.admobSecret && oauth) {
+      let admob: any = null;
+      try {
+        const keys = serverKeys();
+        if (!keys) throw new Error("no ENCRYPTION_KEY");
+        const { refreshToken, publisherId } = JSON.parse(decrypt(c.admobSecret, keys.all, admobSecretContext(c.id, c.userId)));
+        admob = await admobFacts({ apps: facts.apps, from: facts.windowStart, toEUR, client: oauth, refreshToken, publisherId, cache: io.cache, log: io.log });
+        admobProblem = admobFailure(admob);
+      } catch (e) {
+        const code = (e as { code?: string })?.code;
+        io.log(`admob: ${e instanceof Error ? e.message : String(e)}`);
+        admobProblem = code === "invalid_grant"
+          ? "AdMob access was withdrawn or has expired at Google: connect AdMob again. The App Store figures are up to date."
+          : admobFailure(null);
+      }
+      const broken = (a: any) => !a || ["apps", "report"].some((k) => String(a.status?.[k] || "").startsWith("error"));
+      const last: any = (prev?.data as any)?.admob ?? null;
+      if (broken(admob) && last && !broken(last)) {
+        io.log("admob: kept the last good figures");
+        admob = { ...last, stale: true, staleSince: last.staleSince || prev?.generatedAt?.toISOString() || null };
+      }
+      if (admob) facts.admob = admob;
+    }
+    // AdMob removed (maybe while this sync was reading it): its cached reports go too.
+    const admobNow = c.admobSecret ? await StoreConnection.findFirst({ where: { id: c.id }, select: { admobSecret: true } }) : null;
+    if (!admobNow?.admobSecret || !oauth) {
+      admobProblem = null;
+      delete facts.admob;
+      if (c.admobSecret && !admobNow?.admobSecret) await RawReport.deleteMany({ where: { connectionId: c.id, kind: "admob" } });
     }
 
     // Alerts compare these facts with what was already reported (the first sync only records the baseline).
@@ -187,7 +224,7 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
 
     // Marked synced in one write that only matches a key never synced before: the first-sync email then goes once,
     // even if two runs of the same key overlap, and never on a later sync.
-    const done = { status: "ok", lastError: playProblem, lastSyncAt: new Date() };
+    const done = { status: "ok", lastError: [playProblem, admobProblem].filter(Boolean).join(" ") || null, lastSyncAt: new Date() };
     const first = await StoreConnection.updateMany({ where: { id: c.id, lastSyncAt: null }, data: done });
     if (!first.count) await StoreConnection.updateMany({ where: { id: c.id }, data: done });
     else {
