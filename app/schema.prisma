@@ -157,3 +157,24 @@ model McpKey {
   prefix     String // the first characters, so the Account page can tell which key is in use
   lastUsedAt DateTime?
 }
+
+// iTunes Search answers shared by every account and every server process (country, term): a search is fetched once
+// and reused by the ranks job, the keyword targets and the Explorer while it is fresh enough for the caller.
+// Rows older than two days are deleted by the hourly ranks fan-out.
+model ItunesSearch {
+  country   String
+  term      String
+  results   Json
+  fetchedAt DateTime @default(now())
+
+  @@id([country, term])
+  @@index([fetchedAt])
+}
+
+// The one shared pace for Apple's iTunes Search API (about 20 calls a minute per address): the time the last call
+// was given (lastCall) and the end of a "slow down" pause (blockedUntil). One row, id 1, created by its migration.
+model ItunesGate {
+  id           Int      @id
+  lastCall     DateTime
+  blockedUntil DateTime
+}

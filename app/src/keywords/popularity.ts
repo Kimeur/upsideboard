@@ -226,7 +226,7 @@ export async function keywordTargets({ ads, account, apps, candidates = 8, log =
       const picked = [...found.values()].sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0)).slice(0, candidates);
       for (const p of picked) {
         let c = null;
-        try { c = await competition(p.term, country, [app.id], gap ? { gap } : {}); }
+        try { c = await competition(p.term, country, [app.id], { maxAge: 20 * 3600e3, ...(gap ? { gap } : {}) }); }
         catch (e) { errors++; log(`competition ${country}: ${e.message}`); }
         const unknown = unknownWord(p.term, n.vocab);
         const first = c?.list?.[0];
