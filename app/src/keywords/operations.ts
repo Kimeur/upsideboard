@@ -100,8 +100,8 @@ async function connectionsOf(context: Ctx) {
   return context.entities.StoreConnection.findMany({
     where: { userId: user.id, provider: PROVIDER_ASC },
     orderBy: { createdAt: "asc" },
-    select: { id: true, adsAccount: true },
-  }) as Promise<{ id: string; adsAccount: string | null }[]>;
+    select: { id: true, userId: true, status: true, adsSecret: true, adsAccount: true },
+  }) as Promise<{ id: string; userId: string; status: string; adsSecret: string | null; adsAccount: string | null }[]>;
 }
 async function readJson(context: Ctx, connectionId: string, key: string): Promise<any> {
   const r = await context.entities.RawReport.findUnique({
@@ -189,7 +189,8 @@ export const getKeywordTargets: GetKeywordTargets<void, any> = async (_args, con
     if (!out) out = { ...kw, rows: [...kw.rows] };
     else out.rows.push(...kw.rows);
   }
-  if (!out && conns.some((c) => c.adsAccount)) return { pending: true, rows: [] };
+  // Only a connection the hourly job actually works on (not broken, with a key it can read) can be computing.
+  if (!out && conns.some((c) => c.status !== "broken" && adsCredsOf(c))) return { pending: true, rows: [] };
   return out;
 };
 

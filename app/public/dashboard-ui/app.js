@@ -2430,7 +2430,7 @@
       opPeriod = rangeLabel(r).toLowerCase();
       const full = apps.filter((x) => x.items.length), calm = apps.filter((x) => !x.items.length);
       const strong = items.filter((x) => x.impact === 'high').length;
-      const missing = [analyticsLive() ? '' : 'Apple Analytics reports have not arrived yet: search and the product page are not assessed.', KW ? '' : 'Keyword targets need an Apple Ads key (Connections page).', RK ? '' : 'Rankings not collected yet.'].filter(Boolean).join(' ');
+      const missing = [analyticsLive() ? '' : 'Apple Analytics reports have not arrived yet: search and the product page are not assessed.', KW ? '' : kwPending ? 'Keyword targets are still being computed.' : 'Keyword targets need an Apple Ads key (Connections page).', RK ? '' : 'Rankings not collected yet.'].filter(Boolean).join(' ');
       count.textContent = `${items.length ? `${nf.format(items.length)} opportunit${items.length !== 1 ? 'ies' : 'y'} across ${nf.format(full.length)} app${full.length !== 1 ? 's' : ''}${strong ? `, ${nf.format(strong)} of them high impact` : ''}, ${rangeLabel(r).toLowerCase()}.` : `No opportunities found, ${rangeLabel(r).toLowerCase()}.`}${missing ? ` ${missing}` : ''}`;
       const sub = (x) => `${appById(x.appId)?.model || ''} · ${nf.format(x.downloads)} download${x.downloads !== 1 ? 's' : ''} in the period`;
       host.replaceChildren(
