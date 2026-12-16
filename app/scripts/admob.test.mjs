@@ -72,6 +72,20 @@ test('AdMob apps match iOS by Apple id and Android by package; the others are li
   assert.deepEqual(unlinked, [{ name: 'Draft', platform: 'IOS', linked: false }, { name: 'Other', platform: 'IOS', linked: true }]);
 });
 
+test('AdMob apps not linked to a store are matched by name when one app has it', () => {
+  const apps = [{ id: '111', name: 'Notes: Quick Memo' }, { id: '222', name: 'Timer' }, { id: '333', name: 'Timer - Pro' }, { id: '444', name: 'Café Log' }];
+  const { map, unlinked, byName } = appMap(apps, [
+    { appId: 'A', platform: 'ANDROID', name: 'Notes', storeId: null },
+    { appId: 'B', platform: 'IOS', name: 'timer', storeId: null },
+    { appId: 'C', platform: 'IOS', name: 'Cafe log', storeId: null },
+    { appId: 'D', platform: 'IOS', name: 'Notes', storeId: '999' },
+  ]);
+  assert.deepEqual(map, { A: { app: '111', platform: 'ANDROID' }, C: { app: '444', platform: 'IOS' } });
+  assert.deepEqual(byName.map((x) => x.app), ['111', '444']);
+  // Two apps named Timer: no guess. Linked to an app that isn't here: not guessed either.
+  assert.deepEqual(unlinked.map((x) => x.name), ['timer', 'Notes']);
+});
+
 // A fake Google: token, apps list and one report per call (recorded), through a stubbed fetch.
 function fakeGoogle({ report, tokenError } = {}) {
   const calls = [];

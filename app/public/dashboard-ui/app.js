@@ -1157,6 +1157,8 @@
   function adsPanel(r, c, p) {
     const box = $('#ads-panel');
     box.hidden = !hasAds();
+    // AdMob can be connected here and isn't: one button, straight to Google's screen.
+    $('#ads-offer').hidden = hasAds() || !F.admobOffer;
     if (!hasAds()) return;
     const ecpm = (x) => div((x.adRevenue || 0) * 1000, x.adImpressions) ?? 0;
     const fill = (x) => div(x.adMatched, x.adRequests) ?? 0;
@@ -1182,6 +1184,7 @@
     const un = F.admob?.unlinked || [];
     $('#ads-hint').textContent = [
       F.admob?.until ? `Up to ${longDay(F.admob.until)}.` : 'Waiting for the first AdMob report.',
+      F.admob?.byName?.length ? `Matched by name (not linked to a store in AdMob): ${F.admob.byName.map((x) => `${x.name} (${x.platform === 'ANDROID' ? 'Android' : 'iOS'}) as ${appName(x.app)}`).join(', ')}.` : '',
       un.length ? `Not counted: ${un.map((x) => `${x.name} (${x.platform === 'ANDROID' ? 'Android' : 'iOS'})`).join(', ')}. ${un.some((x) => !x.linked) ? 'Link these apps to their store in AdMob (Apps, App settings) so their earnings show here.' : 'These apps are not in this dashboard.'}` : '',
       F.admob?.stale ? 'AdMob could not be read at the last sync: these are the last figures received.' : '',
     ].filter(Boolean).join(' ');

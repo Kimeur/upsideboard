@@ -176,6 +176,9 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
       delete facts.admob;
       if (c.admobSecret && !admobNow?.admobSecret) await RawReport.deleteMany({ where: { connectionId: c.id, kind: "admob" } });
     }
+    // This install can read AdMob and this key hasn't: the dashboard offers it (Monetization).
+    if (oauth && !admobNow?.admobSecret) facts.admobOffer = true;
+    else delete facts.admobOffer;
 
     // Alerts compare these facts with what was already reported (the first sync only records the baseline).
     // A bug in the alert rules must not cost the sync: the facts are saved and the previous alerts kept.
