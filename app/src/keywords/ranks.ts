@@ -6,7 +6,7 @@
 //   to the App Store's own search order, not identical.
 // The whole state is one JSON object (the "history"), kept by the caller between runs. A run cut short resumes where it
 // stopped: the list of terms is fixed for the day and each term is checked once a day.
-import { brandOf, DEPTH, nameTerms, search, storefrontOf } from "./lookup";
+import { brandOf, Busy, DEPTH, nameTerms, search, storefrontOf } from "./lookup";
 
 export const SAME_DAY = 20 * 3600e3;
 export const MAX_TERMS = 300; // per account: 300 × 3 s = 15 min of iTunes calls a day at most
@@ -68,7 +68,9 @@ const topKey = (t) => `${t.country}|${t.term}`;
 
 // One pass. Returns { history, checked, errors, done }; save(history) is called every 25 terms and at the end.
 // opts.extra: more terms to track ({ appId, app, country, term, source }), after the name terms.
-export async function runRanks({ history, io, save, log = (_m) => {}, force = false, extra = [], maxTerms = MAX_TERMS, gap }) {
+// opts.deadline: stop at that time (ms) with the day still open, so the job can give other accounts a turn; the next
+// slice resumes where this one stopped. Returns stopped: true then.
+export async function runRanks({ history, io, save, log = (_m) => {}, force = false, extra = [], maxTerms = MAX_TERMS, gap, deadline = Infinity, background = false }) {
   history = history && history.series ? history : { day: null, done: false, series: {} };
   const day = today();
   if (!force && history.day === day && history.done) return { history, checked: 0, errors: 0, skipped: true };
@@ -98,16 +100,17 @@ export async function runRanks({ history, io, save, log = (_m) => {}, force = fa
     for (const s of Object.values(history.series)) s.tracked = false;
   }
 
-  let checked = 0, errors = history.tracked ? 0 : 1, streak = 0;
+  let checked = 0, errors = history.tracked ? 0 : 1, streak = 0, stopped = false;
   for (const t of history.tracked || []) {
     // Several failures in a row mean iTunes is blocking us: stop, and let the next pass pick up what is missing.
     if (streak >= 5) { errors++; log("5 failures in a row, stopping until the next pass"); break; }
     const s = (history.series[keyOf(t)] ??= { appId: t.appId, app: t.app, country: t.country, term: t.term, source: t.source, ranks: {} });
     s.source = t.source; s.app = t.app || s.app; s.tracked = true;
     if (s.ranks[day] !== undefined && !force) continue;
+    if (Date.now() >= deadline) { stopped = true; break; }
     try {
       // An answer fetched in the last 20 hours (by any account) is as good as a new one for a daily position.
-      const results = await search(t.term, t.country, { maxAge: SAME_DAY, ...(gap ? { gap } : {}) });
+      const results = await search(t.term, t.country, { maxAge: SAME_DAY, background, until: deadline, ...(gap ? { gap } : {}) });
       const i = results.findIndex((r) => r.id === String(t.appId));
       s.ranks[day] = i < 0 ? 0 : i + 1;
       // The first ten apps for the term that day, whoever they are: the term history shows who entered and who left.
@@ -116,7 +119,11 @@ export async function runRanks({ history, io, save, log = (_m) => {}, force = fa
       for (const x of results.slice(0, 10)) names[`${t.country}:${x.id}`] = x.name.slice(0, 80);
       checked++; streak = 0;
       if (checked % 25 === 0) await save(history);
-    } catch (e) { errors++; streak++; log(`rank ${t.country}: ${e.message}`); }
+    } catch (e) {
+      // The slice ran out while waiting for a moment with Apple: not a failure, the next slice goes on.
+      if (e instanceof Busy) { stopped = true; break; }
+      errors++; streak++; log(`rank ${t.country}: ${e.message}`);
+    }
   }
   // Old days go, so the record stays small.
   const cut = new Date(Date.now() - KEEP_DAYS * 864e5).toISOString().slice(0, 10);
@@ -134,9 +141,9 @@ export async function runRanks({ history, io, save, log = (_m) => {}, force = fa
     for (const id of Object.keys(history.topNames)) if (!used.has(id)) delete history.topNames[id];
   }
   // A day with errors stays open: the next pass retries only what is missing.
-  history.done = errors === 0;
+  history.done = errors === 0 && !stopped;
   await save(history);
-  return { history, checked, errors, done: history.done, skipped: false };
+  return { history, checked, errors, done: history.done, skipped: false, stopped };
 }
 
 // What the dashboard reads (the stats ranks.json): the last 180 days of each series, and the account's listings.
