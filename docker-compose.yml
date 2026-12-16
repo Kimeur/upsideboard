@@ -54,6 +54,7 @@ services:
       ENCRYPTION_KEY_PREVIOUS: ${ENCRYPTION_KEY_PREVIOUS:-}
       ADMOB_CLIENT_ID: ${ADMOB_CLIENT_ID:-}
       ADMOB_CLIENT_SECRET: ${ADMOB_CLIENT_SECRET:-}
+      ITUNES_DAILY_BUDGET: ${ITUNES_DAILY_BUDGET:-}
 
   # Optional: catches every email in a web inbox at http://localhost:8025, for trying
   # an install before real SMTP is set up. Start with `--profile mailtest` and set
