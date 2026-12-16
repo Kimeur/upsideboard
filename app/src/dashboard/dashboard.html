@@ -231,6 +231,11 @@
       <article class="panel"><header class="panel-h"><h2>Products</h2></header><div class="scroll"><table class="tbl" id="t-products"></table></div></article>
       <article class="panel ios-only"><header class="panel-h"><h2>Subscriptions today</h2></header><div class="scroll"><table class="tbl" id="t-subs"></table></div></article>
     </div>
+    <div class="view-group" id="ads-panel" hidden>
+      <div class="kpis" id="kpi-ads"></div>
+      <article class="panel"><header class="panel-h"><h2>Ad revenue per day (AdMob)</h2><p class="hint">Estimated earnings, in <span data-cur>euros</span>. <span id="ads-hint"></span></p></header><div class="chart" id="ads-chart"></div></article>
+      <article class="panel"><header class="panel-h"><h2>Ad revenue by app</h2><p class="hint">eCPM: earnings per 1,000 impressions. Fill rate: share of ad requests that got an ad.</p></header><div class="scroll"><table class="tbl" id="t-ads"></table></div></article>
+    </div>
   </section>
 
   <section class="view" id="view-countries" data-view="countries" aria-labelledby="h-cty" hidden>
@@ -244,6 +249,7 @@
           <button type="button" role="radio" data-m="sessions">Sessions</button>
           <button type="button" role="radio" data-m="trials">Trials</button>
           <button type="button" role="radio" data-m="revenue">Revenue</button>
+          <button type="button" role="radio" data-m="adRevenue" hidden>Ad revenue</button>
         </div>
       </header>
       <div class="globe-wrap">
@@ -495,6 +501,7 @@
       <span id="st-sales"></span>
       <span id="st-analytics"></span>
       <span id="st-play" hidden></span>
+      <span id="st-ads" hidden></span>
       <span id="st-stream" aria-live="polite"></span>
       <span id="st-server" hidden></span>
     </div>

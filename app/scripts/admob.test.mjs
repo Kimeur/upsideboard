@@ -108,10 +108,10 @@ test('facts: earnings in EUR per app and day, unlinked apps left out, closed mon
     assert.equal(f.status.report, 'ok (3 fetched, 0 kept)');
     assert.deepEqual(f.apps, { A: '111' });
     assert.deepEqual(f.unlinked, [{ name: 'Side', platform: 'ANDROID', linked: false }]);
-    assert.deepEqual(f.daily.cols, ['date', 'app', 'revenue', 'impressions', 'clicks', 'requests', 'matched']);
-    assert.deepEqual(f.daily.rows[0], ['2026-10-20', '111', 1, 10, 1, 20, 18]); // $2 at 2 USD per EUR
+    assert.deepEqual(f.daily.cols, ['date', 'app', 'os', 'adRevenue', 'adImpressions', 'adClicks', 'adRequests', 'adMatched']);
+    assert.deepEqual(f.daily.rows[0], ['2026-10-20', '111', 'ios', 1, 10, 1, 20, 18]); // $2 at 2 USD per EUR
     assert.equal(f.until, '2026-12-01');
-    assert.deepEqual(f.countries.rows[0], ['2026-10-20', '111', 'US', 1, 10]);
+    assert.deepEqual(f.byCountry.rows[0], ['2026-10-20', '111', 'ios', 'US', 1, 10]);
     // Every report asked in USD.
     assert.ok(calls.filter((c) => c.url.includes('networkReport')).every((c) => JSON.parse(c.body).reportSpec.localizationSettings.currencyCode === 'USD'));
     // October and November are closed: the next run asks only December again.

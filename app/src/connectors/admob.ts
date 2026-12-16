@@ -268,12 +268,13 @@ export async function admobFacts({ apps, from, toEUR, client, refreshToken, publ
       for (const [date, admobApp, country, usd, imp, clk, req, mat] of entry.rows) {
         const app = map[admobApp]?.app;
         if (!app || date < from) continue;
+        const os = map[admobApp].platform === 'ANDROID' ? 'android' : 'ios';
         const eur = toEUR(usd, 'USD');
-        const dk = `${date}\u0001${app}`;
+        const dk = `${date}\u0001${app}\u0001${os}`;
         const d = daily.get(dk) || [0, 0, 0, 0, 0];
         d[0] += eur; d[1] += imp; d[2] += clk; d[3] += req; d[4] += mat;
         daily.set(dk, d);
-        const ck = `${date}\u0001${app}\u0001${country}`;
+        const ck = `${date}\u0001${app}\u0001${os}\u0001${country}`;
         const c = countries.get(ck) || [0, 0];
         c[0] += eur; c[1] += imp;
         countries.set(ck, c);
@@ -291,8 +292,10 @@ export async function admobFacts({ apps, from, toEUR, client, refreshToken, publ
     unlinked,
     status,
     until: dailyRows.reduce((m, r) => (r[0] > m ? r[0] : m), '') || null,
-    daily: { cols: ['date', 'app', 'revenue', 'impressions', 'clicks', 'requests', 'matched'], rows: dailyRows },
-    countries: { cols: ['date', 'app', 'country', 'revenue', 'impressions'], rows: rowsOf(countries) },
+    // Named apart from the store measures (revenue, impressions...), so the dashboard can sum both tables by column.
+    // os: the platform of the AdMob app (an app on iOS and Android has one AdMob app for each).
+    daily: { cols: ['date', 'app', 'os', 'adRevenue', 'adImpressions', 'adClicks', 'adRequests', 'adMatched'], rows: dailyRows },
+    byCountry: { cols: ['date', 'app', 'os', 'country', 'adRevenue', 'adImpressions'], rows: rowsOf(countries) },
   };
 }
 

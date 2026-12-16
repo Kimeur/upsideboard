@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { DEMO_APPS } from "../src/site/demo/data.ts";
 import { buildFacts, fetchAscRaw, worldRatings } from "../src/connectors/asc/report.ts";
 import { buildWeekly } from "../src/connectors/alerts.ts";
+import { admobFacts } from "../src/connectors/admob.ts";
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "../public/dashboard-ui/demo");
 const NOW = Date.parse("2026-12-01T10:00:00Z");
@@ -417,6 +418,43 @@ for (const a of apps) {
   }
 }
 live.sort((x, y) => x.ago - y.ago);
+
+// ---------- AdMob ----------
+// Two apps show ads (Brineleaf, the free one, and Pantrova on iOS and Android), read by the real admobFacts from a fake
+// AdMob API: impressions follow each app's downloads, earnings an eCPM per country (in USD, like AdMob is asked).
+const ADS = [{ key: "brineleaf", per: 9, os: ["IOS"] }, { key: "pantrova", per: 2.5, os: ["IOS", "ANDROID"] }];
+const ECPM = { US: 9, GB: 7, DE: 6.5, FR: 5.5, JP: 6, CA: 6, AU: 6.5, BR: 1.4, IN: 0.6, ES: 3.5, IT: 3.5, MX: 1.5, KR: 4 };
+const adApps = ADS.flatMap((x) => { const a = apps.find((y) => y.key === x.key); return x.os.map((os) => ({ ...x, a, os, appId: `ca-app-pub-0000000000000000~${a.id}${os === "ANDROID" ? 2 : 1}` })); });
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init = {}) => {
+  const u = String(url);
+  const json = (j) => new Response(JSON.stringify(j), { status: 200, headers: { "content-type": "application/json" } });
+  if (u.startsWith("https://oauth2.googleapis.com/token")) return json({ access_token: "demo" });
+  if (u.includes("/apps?")) return json({ apps: adApps.map((x) => ({ appId: x.appId, platform: x.os, linkedAppInfo: { appStoreId: x.os === "IOS" ? x.a.id : x.a.bundleId, displayName: x.a.name } })) });
+  if (!u.includes("networkReport:generate")) throw new Error(`demo AdMob: unexpected ${u}`);
+  const { startDate: s, endDate: e } = JSON.parse(init.body).reportSpec.dateRange;
+  const day = (d) => `${d.year}-${String(d.month).padStart(2, "0")}-${String(d.day).padStart(2, "0")}`;
+  const rows = [];
+  for (let d = day(s); d <= day(e); d = iso(Date.parse(d) + DAY)) {
+    for (const x of adApps) {
+      const dl = sumDaily(x.a.id, "downloads", iso(Date.parse(d) - 30 * DAY), d); // users of the last month, roughly
+      const imp = Math.round(dl * x.per * (x.os === "ANDROID" ? 0.6 : 1) * between(0.8, 1.2) * ([0, 6].includes(new Date(d).getUTCDay()) ? 1.15 : 1));
+      for (const [cc, n] of spread(Math.min(imp, 4000), Object.entries(COUNTRIES))) {
+        const k = imp > 4000 ? imp / 4000 : 1, i = Math.round(n * k), req = Math.round(i * between(1.05, 1.3));
+        rows.push({ row: { dimensionValues: { DATE: { value: d.replaceAll("-", "") }, APP: { value: x.appId }, COUNTRY: { value: cc } },
+          metricValues: { ESTIMATED_EARNINGS: { microsValue: String(Math.round(i * ECPM[cc] * between(0.7, 1.3) * 1000)) }, IMPRESSIONS: { integerValue: String(i) }, CLICKS: { integerValue: String(Math.round(i * between(0.005, 0.02))) }, AD_REQUESTS: { integerValue: String(req) }, MATCHED_REQUESTS: { integerValue: String(Math.round(req * between(0.85, 0.97))) } } } });
+      }
+    }
+  }
+  return json([{ header: { localizationSettings: { currencyCode: "USD" } } }, ...rows, { footer: { matchingRowCount: String(rows.length) } }]);
+};
+const rates = raw.rates || {};
+facts.admob = await admobFacts({
+  apps: facts.apps, from: facts.windowStart, toEUR: (v, cur) => (rates[cur] ? v / rates[cur] : 0),
+  client: { id: "demo", secret: "demo" }, refreshToken: "demo", publisherId: "pub-0000000000000000",
+  cache: { get: async () => null, put: async () => {} }, log: () => {}, today: new Date(NOW),
+});
+globalThis.fetch = realFetch;
 
 // ---------- out ----------
 mkdirSync(join(OUT, "icons"), { recursive: true });

@@ -100,6 +100,9 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 /* Layout */
 .wrap { max-width: var(--wrap); margin-inline: auto; padding: var(--space-lg) max(var(--space-md), env(safe-area-inset-right)) var(--space-2xl) max(var(--space-md), env(safe-area-inset-left)); display: grid; gap: var(--space-md); }
 .view { display: grid; gap: var(--space-md); }
+/* A group of panels inside a view (AdMob in Monetization): the same spacing as the view itself. */
+.view-group { display: grid; gap: var(--space-md); }
+.view-group[hidden] { display: none; }
 .grid { display: grid; gap: var(--space-md); }
 .g-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .g-funnel { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }

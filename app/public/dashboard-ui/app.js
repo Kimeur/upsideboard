@@ -150,7 +150,11 @@
   }
   // Sum a table's metrics over [a,b] for the chosen app, grouped by a key function (or not grouped).
   // The App Store table and, when there is one, its Google Play twin (T['p:' + name]); the platform switch picks either or both.
-  const KEY_COLS = ['date', 'app', 'source', 'country', 'device', 'pageType', 'referrer', 'version', 'product', 'page'];
+  const KEY_COLS = ['date', 'app', 'os', 'source', 'country', 'device', 'pageType', 'referrer', 'version', 'product', 'page'];
+  // AdMob ad revenue (T['a:' + name]): its own measures (adRevenue, adImpressions...), summed next to the store tables.
+  // Each row has the platform of its AdMob app, so the platform switch applies to it too.
+  const hasAds = () => !!T['a:daily'];
+  const AD_METRICS = new Set(['adRevenue', 'adImpressions', 'adClicks', 'adRequests', 'adMatched']);
   // A ratio whose denominator only the App Store reports (sessions, impressions): Google Play's part of the numerator is left out.
   const iosOnly = (x, m) => (x[m] || 0) - (x[`android_${m}`] || 0);
   // Impressions and page views as App Store Connect shows them: every view (impressionsTotal / pageViewsTotal, App Store),
@@ -162,22 +166,24 @@
     const list = [];
     if (state.os !== 'android' && T[name]) list.push(T[name]);
     if (state.os !== 'ios' && T[`p:${name}`]) list.push(T[`p:${name}`]);
+    if (T[`a:${name}`]) list.push(T[`a:${name}`]);
     return list;
   }
   function agg(name, a, b, keyFn = null) {
     const ts = sources(name);
-    const base = [...new Set([T[name], T[`p:${name}`]].filter(Boolean).flatMap((t) => t.cols.filter((c) => !KEY_COLS.includes(c))))];
+    const base = [...new Set([T[name], T[`p:${name}`], T[`a:${name}`]].filter(Boolean).flatMap((t) => t.cols.filter((c) => !KEY_COLS.includes(c))))];
     const playCols = T[`p:${name}`] ? T[`p:${name}`].cols.filter((c) => !KEY_COLS.includes(c)) : [];
     // salesDownloads: the downloads of the days that have sales figures, to divide a sales figure by downloads.
     const metrics = [...base, ...playCols.map((m) => `android_${m}`), ...(base.includes('downloads') ? ['salesDownloads'] : [])];
     const out = new Map();
     for (const t of ts) {
-      const i = t.idx, own = base.filter((m) => m in i), play = t === T[`p:${name}`];
+      const i = t.idx, own = base.filter((m) => m in i), play = t === T[`p:${name}`], ads = t === T[`a:${name}`];
       const sEnd = play && state.os === 'android' ? b : salesEnd(b);
       for (const r of t.rows) {
         const d = r[i.date];
         if (d < a || d > b) continue;
         if (state.app && r[i.app] !== state.app) continue;
+        if (ads && state.os && r[i.os] !== state.os) continue;
         const k = keyFn ? keyFn(r, i) : '_';
         let o = out.get(k);
         if (!o) { o = Object.fromEntries(metrics.map((m) => [m, 0])); out.set(k, o); }
@@ -190,11 +196,17 @@
   function series(metric, a, b) {
     const byDay = agg('daily', a, b, (r, i) => r[i.date]);
     // A sales figure stops at the last published day (its previous period as many days early).
-    const end = SALES_METRICS.has(metric) && state.os !== 'android' ? salesEnd(b) : b;
+    // allRevenue: store revenue plus AdMob ad revenue, cut like the sales figures.
+    const end = (SALES_METRICS.has(metric) || metric === 'allRevenue') && state.os !== 'android' ? salesEnd(b) : b;
+    const v = metric === 'allRevenue' ? (x) => (x?.revenue || 0) + (x?.adRevenue || 0) : (x) => x?.[metric] || 0;
     const out = [];
-    for (let d = a; d <= end; d = addDays(d, 1)) out.push({ date: d, v: byDay.get(d)?.[metric] || 0 });
+    for (let d = a; d <= end; d = addDays(d, 1)) out.push({ date: d, v: v(byDay.get(d)) });
     return out;
   }
+  // Revenue as the overview and app pages show it: the store's, plus AdMob's when it is connected.
+  const revMetric = () => (hasAds() ? 'allRevenue' : 'revenue');
+  const allRev = (x) => (x.revenue || 0) + (x.adRevenue || 0);
+  const adsNote = (x) => (hasAds() ? `${eur.format(x.adRevenue || 0)} from ads` : undefined);
   const appById = (id) => F.apps.find((x) => String(x.id) === String(id));
   const appName = (id) => appById(id)?.name || id;
   // App Store icon, or the app's initial on a tile when it is not on the store yet.
@@ -262,6 +274,7 @@
   // Why a measure has no value under the current filter (short text), or null when it has one.
   function osGap(m, app = state.app) {
     if (!android() || !m) return null;
+    if (AD_METRICS.has(m)) return null;
     if (!PLAY_METRICS.has(m)) return 'App Store only';
     if (app && !onPlay(app)) return 'not on Google Play';
     if (!playOpen()) return 'Google Play reports not open yet';
@@ -887,7 +900,7 @@
       { label: 'Downloads', m: 'downloads', cur: c.downloads, prev: p.downloads, format: fmt.int, spark: s('downloads') },
       { label: 'Sessions', m: 'sessions', cur: c.sessions, prev: p.sessions, format: fmt.int, na: !live, spark: s('sessions') },
       { label: 'Trials', m: 'trials', cur: c.trials, prev: p.trials, format: fmt.int, spark: s('trials') },
-      { label: 'Revenue', m: 'revenue', cur: c.revenue, prev: p.revenue, format: fmt.eur, spark: s('revenue') },
+      { label: 'Revenue', m: 'revenue', cur: allRev(c), prev: allRev(p), format: fmt.eur, spark: s(revMetric()), note: adsNote(c) },
     ]);
 
     // Funnel
@@ -929,7 +942,8 @@
 
     // Trend
     $$('#trend-metric button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.m === state.metric)));
-    const cur = series(state.metric, r.start, r.end), prev = series(state.metric, r.pStart, r.pEnd);
+    const tm = state.metric === 'revenue' ? revMetric() : state.metric;
+    const cur = series(tm, r.start, r.end), prev = series(tm, r.pStart, r.pEnd);
     const label = $(`#trend-metric button[data-m="${state.metric}"]`)?.textContent || '';
     if (chartGap($('#trend-chart'), state.metric)) { /* the reason is drawn */ }
     else if (['impressions', 'sessions'].includes(state.metric) && !live) emptyState($('#trend-chart'), ...NOT_YET);
@@ -947,7 +961,7 @@
       const sp = series('downloads', r.start, r.end).map((d) => d.v);
       state.app = was;
       const us = a.ratings?.us, fr = a.ratings?.fr;
-      return { id: a.id, name: a.name, model: a.model, downloads: c.downloads, dPrev: p.downloads, change: p.downloads ? c.downloads / p.downloads - 1 : null, revenue: c.revenue, trials: c.trials, sessions: c.sessions, crashes: c.crashes, crashRate: div(iosOnly(c, 'crashes'), c.sessions), subscribers: a.subscribers, activeTrials: a.activeTrials, version: us?.version || fr?.version || '—', rUS: us?.count ? us.rating : null, rUSn: us?.count || 0, rFR: fr?.count ? fr.rating : null, rFRn: fr?.count || 0, rW: a.ratingWorld?.count ? a.ratingWorld.rating : null, rWn: a.ratingWorld?.count || 0, spark: sp };
+      return { id: a.id, name: a.name, model: a.model, downloads: c.downloads, dPrev: p.downloads, change: p.downloads ? c.downloads / p.downloads - 1 : null, revenue: c.revenue, adRevenue: c.adRevenue || 0, trials: c.trials, sessions: c.sessions, crashes: c.crashes, crashRate: div(iosOnly(c, 'crashes'), c.sessions), subscribers: a.subscribers, activeTrials: a.activeTrials, version: us?.version || fr?.version || '—', rUS: us?.count ? us.rating : null, rUSn: us?.count || 0, rFR: fr?.count ? fr.rating : null, rFRn: fr?.count || 0, rW: a.ratingWorld?.count ? a.ratingWorld.rating : null, rWn: a.ratingWorld?.count || 0, spark: sp };
     });
     const storeCol = { key: 'store', label: 'App Store', m: 'store', cell: (x) => storeChip(x.id), sortable: false };
     const playCol = { key: 'android', label: 'Google Play', cell: (x) => el('span', { class: `chip-s ${onPlay(x.id) ? 'ok' : 'muted'}`, text: onPlay(x.id) ? 'live' : '—' }), sortable: false };
@@ -958,7 +972,8 @@
       { key: 'change', label: 'vs previous period', num: true, cell: (x) => (x.change == null ? document.createTextNode(x.downloads ? 'new' : '—') : delta(x.downloads, x.dPrev)) },
       { key: 'spark', label: 'Trend', cell: (x) => spark(x.spark, { w: 96, h: 24 }) },
       { key: 'trials', label: 'Trials', num: true, fmt: fmt.int },
-      { key: 'revenue', label: 'Revenue', num: true, fmt: fmt.eur },
+      { key: 'revenue', label: hasAds() ? 'Store revenue' : 'Revenue', num: true, fmt: fmt.eur },
+      ...(hasAds() && !mini ? [{ key: 'adRevenue', label: 'Ad revenue', m: 'adRevenue', num: true, fmt: fmt.eur }] : []),
       ...(mini ? [] : [{ key: 'sessions', label: 'Sessions', num: true, fmt: (v) => (analyticsLive() ? nf.format(v) : '—') }, { key: 'crashes', label: 'Crashes', num: true, cell: (x) => document.createTextNode(analyticsLive() || android() ? (x.crashes ? `${nf.format(x.crashes)}${x.crashRate != null ? ` (${nf1.format(x.crashRate * 1000)} ‰)` : ''}` : '0') : '—') }, { key: 'subscribers', label: 'Subscribers', m: 'subscribers', num: true, fmt: fmt.int }, { key: 'activeTrials', label: 'Active trials', m: 'subscribers', num: true, fmt: fmt.int }]),
     ];
     if (!mini) {
@@ -1116,7 +1131,7 @@
     const apps = scopedApps();
     const subs = apps.reduce((s, a) => s + (a.subscribers || 0), 0), act = apps.reduce((s, a) => s + (a.activeTrials || 0), 0);
     kpiStrip($('#kpi-rev'), [
-      { label: 'Revenue', m: 'revenue', cur: c.revenue, prev: p.revenue, format: fmt.eur },
+      { label: hasAds() ? 'Store revenue' : 'Revenue', m: 'revenue', cur: c.revenue, prev: p.revenue, format: fmt.eur },
       { label: 'Purchases', m: 'purchases', cur: c.purchases, prev: p.purchases, format: fmt.int },
       { label: 'Trials started', m: 'trials', cur: c.trials, prev: p.trials, format: fmt.int },
       { label: 'Paid conversions', m: 'conversions', cur: c.conversions, prev: p.conversions, format: fmt.int },
@@ -1135,6 +1150,41 @@
       { key: 'subscribers', label: 'Paid subscribers', num: true, fmt: fmt.int },
       { key: 'activeTrials', label: 'Active trials', num: true, fmt: fmt.int },
     ], apps.filter((a) => a.model === 'Subscription').map((a) => ({ id: a.id, name: a.name, subscribers: a.subscribers, activeTrials: a.activeTrials })), { empty: ['No subscription apps', 'Choose "All apps".'] });
+    adsPanel(r, c, p);
+  }
+
+  // AdMob: ad revenue, impressions, eCPM (revenue per 1,000 impressions) and fill rate (requests that got an ad).
+  function adsPanel(r, c, p) {
+    const box = $('#ads-panel');
+    box.hidden = !hasAds();
+    if (!hasAds()) return;
+    const ecpm = (x) => div((x.adRevenue || 0) * 1000, x.adImpressions) ?? 0;
+    const fill = (x) => div(x.adMatched, x.adRequests) ?? 0;
+    kpiStrip($('#kpi-ads'), [
+      { label: 'Ad revenue', m: 'adRevenue', cur: c.adRevenue, prev: p.adRevenue, format: fmt.eur },
+      { label: 'Total revenue', m: 'adRevenue', cur: allRev(c), prev: allRev(p), format: fmt.eur, note: 'store and ads' },
+      { label: 'Ad impressions', m: 'adImpressions', cur: c.adImpressions, prev: p.adImpressions, format: fmt.int },
+      { label: 'eCPM', m: 'adRevenue', cur: ecpm(c), prev: ecpm(p), format: fmt.eur },
+      { label: 'Fill rate', m: 'adRequests', cur: fill(c), prev: fill(p), format: fmt.pct },
+      { label: 'Ad clicks', m: 'adClicks', cur: c.adClicks, prev: p.adClicks, format: fmt.int },
+    ]);
+    lineChart($('#ads-chart'), series('adRevenue', r.start, r.end), series('adRevenue', r.pStart, r.pEnd), { money: true, label: 'Ad revenue' });
+    const rows = [...agg('daily', r.start, r.end, (row, i) => row[i.app]).entries()].filter(([, v]) => v.adImpressions || v.adRevenue)
+      .map(([id, v]) => ({ id, name: appName(id), adRevenue: v.adRevenue, adImpressions: v.adImpressions, ecpm: ecpm(v), fill: fill(v), share: div(v.adRevenue, allRev(v)) }));
+    table($('#t-ads'), 'ads', [
+      { key: 'name', label: 'App', cell: (x) => appLink(x.id), text: (x) => x.name },
+      { key: 'adRevenue', label: 'Ad revenue', num: true, fmt: fmt.eur },
+      { key: 'adImpressions', label: 'Impressions', num: true, fmt: fmt.int },
+      { key: 'ecpm', label: 'eCPM', num: true, fmt: fmt.eur },
+      { key: 'fill', label: 'Fill rate', num: true, fmt: (v) => pct(v) },
+      { key: 'share', label: 'Share of its revenue', num: true, fmt: (v) => (v == null ? '—' : pct(v)) },
+    ], rows, { defaultSort: { key: 'adRevenue', dir: -1 }, empty: ['No ad revenue in this period', 'AdMob publishes a day the next morning.'] });
+    const un = F.admob?.unlinked || [];
+    $('#ads-hint').textContent = [
+      F.admob?.until ? `Up to ${longDay(F.admob.until)}.` : 'Waiting for the first AdMob report.',
+      un.length ? `Not counted: ${un.map((x) => `${x.name} (${x.platform === 'ANDROID' ? 'Android' : 'iOS'})`).join(', ')}. ${un.some((x) => !x.linked) ? 'Link these apps to their store in AdMob (Apps, App settings) so their earnings show here.' : 'These apps are not in this dashboard.'}` : '',
+      F.admob?.stale ? 'AdMob could not be read at the last sync: these are the last figures received.' : '',
+    ].filter(Boolean).join(' ');
   }
 
   function countries(r) {
@@ -1149,7 +1199,8 @@
       ...(live ? [{ key: 'impTot', m: 'impressions', label: 'Impressions', num: true, fmt: fmt.int }, { key: 'pvTot', m: 'pageViews', label: 'Views', num: true, fmt: fmt.int }, { key: 'conv', label: 'Page → download', num: true, fmt: (v) => pct(v), cls: (x) => rateCls(x.conv, 'page') }, { key: 'sessions', label: 'Sessions', num: true, fmt: fmt.int }] : []),
       { key: 'trials', label: 'Trials', num: true, fmt: fmt.int },
       { key: 'conversions', label: 'Paid', num: true, fmt: fmt.int },
-      { key: 'revenue', label: 'Revenue', num: true, fmt: fmt.eur, cls: (x) => (!android() && state.app && ['Subscription', 'In-app purchase'].includes(F.apps.find((a) => a.id === state.app)?.model) && x.downloads >= 10 && !x.trials && !x.revenue ? 'rate bad' : '') },
+      ...(hasAds() ? [{ key: 'adRevenue', label: 'Ad revenue', m: 'adRevenue', num: true, fmt: fmt.eur }] : []),
+      { key: 'revenue', label: hasAds() ? 'Store revenue' : 'Revenue', num: true, fmt: fmt.eur, cls: (x) => (!android() && state.app && ['Subscription', 'In-app purchase'].includes(F.apps.find((a) => a.id === state.app)?.model) && x.downloads >= 10 && !x.trials && !x.revenue ? 'rate bad' : '') },
     ], rows, { defaultSort: { key: 'downloads', dir: -1 } });
   }
 
@@ -1164,10 +1215,11 @@
     const t = await (await fetch(`${UB.base}vendor/countries-110m.json`)).json();
     G.features = topojson.feature(t, t.objects.countries).features.map((f) => Object.assign(f, { cc: CCN[String(+f.id)] }));
   }
-  const MAP_FMT = { revenue: (v) => eur.format(v) };
+  const MAP_FMT = { revenue: (v) => eur.format(v), adRevenue: (v) => eur.format(v) };
   async function drawGlobe(r) {
     const host = $('#globe');
-    $$('#map-metric button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.m === G.metric)));
+    if (G.metric === 'adRevenue' && !hasAds()) G.metric = 'downloads';
+    $$('#map-metric button').forEach((b) => { b.setAttribute('aria-checked', String(b.dataset.m === G.metric)); if (b.dataset.m === 'adRevenue') b.hidden = !hasAds(); });
     const live = analyticsLive();
     const needsAnalytics = ['impressions', 'sessions'].includes(G.metric);
     const mapGap = osGap(G.metric);
@@ -2545,7 +2597,7 @@
     const w = a.ratingWorld?.count ? a.ratingWorld : null;
     kpiStrip($('#kpi-app'), [
       { label: 'Downloads', m: 'downloads', cur: c.downloads, prev: p.downloads, format: fmt.int, spark: s('downloads') },
-      { label: 'Revenue', m: 'revenue', cur: c.revenue, prev: p.revenue, format: fmt.eur, spark: s('revenue') },
+      { label: 'Revenue', m: 'revenue', cur: allRev(c), prev: allRev(p), format: fmt.eur, spark: s(revMetric()), note: c.adRevenue || p.adRevenue ? adsNote(c) : undefined },
       { label: 'Trials', m: 'trials', cur: c.trials, prev: p.trials, format: fmt.int, spark: s('trials') },
       { label: 'Paid conversions', m: 'conversions', cur: c.conversions, prev: p.conversions, format: fmt.int, spark: s('conversions') },
       { label: 'Subscribers', m: 'subscribers', cur: a.subscribers || 0, format: fmt.int, note: `today, ${nf.format(a.activeTrials || 0)} trial${a.activeTrials !== 1 ? 's' : ''} running` },
@@ -2589,7 +2641,7 @@
     }
 
     // Where the downloads come from.
-    const cty = [...agg('byCountry', r.start, r.end, (row, i) => row[i.country]).entries()].map(([cc, v]) => ({ cc, name: regionName(cc), ...v }));
+    const cty = [...agg('byCountry', r.start, r.end, (row, i) => row[i.country]).entries()].filter(([, v]) => v.downloads || v.revenue || v.trials).map(([cc, v]) => ({ cc, name: regionName(cc), ...v }));
     const maxD = Math.max(0, ...cty.map((x) => x.downloads));
     table($('#t-ap-countries'), 'ap-countries', [
       { key: 'name', label: 'Country', cell: (x) => el('span', { class: 'name', text: x.name }) },
@@ -2982,6 +3034,13 @@
       line(pl, F.play.statsUntil ? `Google Play up to ${longDay(F.play.statsUntil)}` : 'Google Play: waiting for reports', denied ? { text: 'Grant access to Play reports in Play Console', warn: true } : 'Google publishes them one to two days later');
       pl.classList.toggle('warn', denied);
     }
+    const ad = $('#st-ads');
+    ad.hidden = !F.admob;
+    if (F.admob) {
+      const bad = !!F.admob.stale;
+      line(ad, F.admob.until ? `AdMob up to ${longDay(F.admob.until)}` : 'AdMob: waiting for the first report', bad ? { text: 'AdMob could not be read at the last sync', warn: true } : 'estimated earnings, final a few days later');
+      ad.classList.toggle('warn', bad);
+    }
     const sv = $('#st-server');
     sv.hidden = !SRV.refreshMinutes;
     if (SRV.refreshMinutes) {
@@ -3018,7 +3077,10 @@
       if (F && next.generatedAt === stamp) { drawStatus(); return; }
       F = next; stamp = next.generatedAt; evAppMemo.clear();
       for (const k of ['daily', 'bySource', 'byCountry', 'byDevice', 'byPage', 'byReferrer', 'byVersion', 'byProduct', 'byProductPage']) if (F[k]) T[k] = unpack(F[k]);
-      for (const k of Object.keys(T)) if (k.startsWith('p:')) delete T[k];
+      for (const k of Object.keys(T)) if (k.startsWith('p:') || k.startsWith('a:')) delete T[k];
+      // AdMob ad revenue (facts.admob), when connected.
+      // Only the shape with ad measures of their own: an older one (revenue, impressions) would add to the store's.
+      if (F.admob) for (const k of ['daily', 'byCountry']) if (F.admob[k]?.rows?.length && F.admob[k].cols?.includes('adRevenue')) T[`a:${k}`] = unpack(F.admob[k]);
       // Google Play twins of the App Store tables (only for apps that are also on Android).
       if (F.play) for (const k of ['daily', 'byCountry', 'bySource', 'byDevice', 'byVersion', 'byProduct', 'ratings', 'vitals']) if (F.play[k]?.rows?.length) T[`p:${k}`] = unpack(F.play[k]);
       if (!F.play) state.os = '';
