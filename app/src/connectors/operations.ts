@@ -1,18 +1,21 @@
 import { randomUUID } from "node:crypto";
-import { HttpError, prisma } from "wasp/server";
+import { config, HttpError, prisma } from "wasp/server";
 import { syncAppStoreSales, trackRankings } from "wasp/server/jobs";
 import type {
   AddAscConnection,
   DeleteConnection,
+  FinishAdmob,
   GetConnections,
   GetDashboardAlerts,
   GetFxRates,
   GetDashboardFacts,
   GetDownloads,
+  RemoveAdmobAccess,
   RemoveAdsAccess,
   RemovePlayAccess,
   SetAdsAccess,
   SetPlayAccess,
+  StartAdmob,
   StartAdsKey,
   SyncConnection,
   TestConnection,
@@ -23,7 +26,8 @@ import { AscClient, AscError } from "./asc/client";
 import { reportDates } from "./asc/sales";
 import { clientFor, probeSales, PROVIDER_ASC } from "./ascService";
 import { AdsClient, AdsError, newKeyPair, readPrivateKey } from "../keywords/ads";
-import { adsSecretContext, decrypt, encrypt, playSecretContext, secretContext, serverKeys } from "./crypto";
+import { admobSecretContext, adsSecretContext, decrypt, encrypt, playSecretContext, secretContext, serverKeys } from "./crypto";
+import { accessToken, admobClient, consentUrl, exchangeCode, listAccounts, readState, redirectUri, revoke, signState } from "./admob";
 import { bucketOf, getJson, parseServiceAccount, playPackages, token } from "./play";
 
 // What the browser may see of a connection. Never the secret.
@@ -41,6 +45,7 @@ const PUBLIC_FIELDS = {
   playBucket: true,
   adsAccount: true,
   adsPublicKey: true,
+  admobAccount: true,
 } as const;
 
 export type PublicConnection = {
@@ -59,6 +64,8 @@ export type PublicConnection = {
   // Apple Ads: the account name once the key works; the public half of a key pair made here, to paste into Apple Ads.
   adsAccount: string | null;
   adsPublicKey: string | null;
+  // AdMob: the publisher account once Google's consent is given ("pub-... · name"). The token is never sent back.
+  admobAccount: string | null;
   // Store parts Apple refused to this key at the last sync because of its role (e.g. "events", "pages", "tests").
   // Only getConnections fills it.
   storeDenied?: string[];
@@ -76,7 +83,7 @@ function asHttp(e: unknown): HttpError {
   return new HttpError(500, "Something went wrong on the server. Try again.");
 }
 
-export const getConnections: GetConnections<void, { canSave: boolean; connections: PublicConnection[] }> = async (
+export const getConnections: GetConnections<void, { canSave: boolean; admobReady: boolean; connections: PublicConnection[] }> = async (
   _args,
   context,
 ) => {
@@ -99,7 +106,8 @@ export const getConnections: GetConnections<void, { canSave: boolean; connection
         SELECT "connectionId", "data"->'storeDenied' AS denied FROM "ConnectionFacts" WHERE "connectionId" = ANY(${ids})`
     : [];
   const byId = new Map(denied.map((d) => [d.connectionId, Array.isArray(d.denied) ? d.denied.filter((x): x is string => typeof x === "string") : []]));
-  return { canSave, connections: connections.map((c) => ({ ...c, storeDenied: byId.get(c.id) ?? [] })) };
+  // AdMob shows only when this install has an OAuth client for it (ADMOB_CLIENT_ID and ADMOB_CLIENT_SECRET).
+  return { canSave, admobReady: canSave && admobClient() !== null, connections: connections.map((c) => ({ ...c, storeDenied: byId.get(c.id) ?? [] })) };
 };
 
 const addAscSchema = z.object({
@@ -215,6 +223,10 @@ export const syncConnection: SyncConnection<{ id: string }, void> = async (rawAr
 export const deleteConnection: DeleteConnection<{ id: string }, void> = async (rawArgs, context) => {
   const user = requireUser(context);
   const { id } = ensureArgsSchemaOrThrowHttpError(idSchema, rawArgs);
+  const c = await context.entities.StoreConnection.findFirst({ where: { id, userId: user.id }, select: { id: true, admobSecret: true } });
+  if (!c) throw new HttpError(404, "No such connection.");
+  // The AdMob access given to this connection is withdrawn at Google too (best effort, see revokeAdmob).
+  if (c.admobSecret) await revokeAdmob(c.admobSecret, c.id, user.id);
   const { count } = await context.entities.StoreConnection.deleteMany({ where: { id, userId: user.id } });
   if (!count) throw new HttpError(404, "No such connection.");
 };
@@ -416,6 +428,123 @@ export const removeAdsAccess: RemoveAdsAccess<{ id: string }, PublicConnection> 
     data: { adsSecret: null, adsPublicKey: null, adsAccount: null },
     select: PUBLIC_FIELDS,
   });
+};
+
+// ---------- AdMob (ad revenue) ----------
+// OAuth only (see admob.ts for the flow and why the code is accepted by a logged-in action, not by a callback).
+
+function admobOrThrow() {
+  const client = admobClient();
+  if (!client) throw new HttpError(503, "AdMob isn't set up on this install: its admin must add ADMOB_CLIENT_ID and ADMOB_CLIENT_SECRET and restart.");
+  return client;
+}
+
+// Google's revoke withdraws the whole grant (this Google user, this OAuth client), so every token given for it stops
+// working. Skipped while another key of the same user still reads the same AdMob account (it shares that grant).
+async function revokeAdmob(secret: string, connectionId: string, userId: string) {
+  try {
+    const self = await prisma.storeConnection.findUnique({ where: { id: connectionId }, select: { admobAccount: true } });
+    const pub = String(self?.admobAccount ?? "").split(" ")[0];
+    if (pub) {
+      const shared = await prisma.storeConnection.count({
+        where: { userId, id: { not: connectionId }, admobSecret: { not: null }, OR: [{ admobAccount: pub }, { admobAccount: { startsWith: `${pub} ` } }] },
+      });
+      if (shared) return;
+    }
+    const keys = serverKeys();
+    if (!keys) return;
+    const { refreshToken } = JSON.parse(decrypt(secret, keys.all, admobSecretContext(connectionId, userId)));
+    if (refreshToken) await revoke(refreshToken);
+  } catch {
+    // The token can't be read any more: nothing to withdraw from here (the person can at myaccount.google.com).
+  }
+}
+
+// Step 1: the address of Google's consent screen for this connection. The browser goes there.
+export const startAdmob: StartAdmob<{ id: string }, { url: string }> = async (rawArgs, context) => {
+  const user = requireUser(context);
+  const { id } = ensureArgsSchemaOrThrowHttpError(idSchema, rawArgs);
+  const client = admobOrThrow();
+  const keys = storeKeys();
+  const c = await context.entities.StoreConnection.findFirst({ where: { id, userId: user.id }, select: { id: true } });
+  if (!c) throw new HttpError(404, "No such connection.");
+  const state = signState({ connectionId: c.id, userId: user.id }, keys.current);
+  return { url: consentUrl({ client, redirect: redirectUri(config.frontendUrl), state }) };
+};
+
+const finishAdmobSchema = z.object({ code: z.string().min(10).max(2000), state: z.string().min(20).max(600) });
+
+// Step 2: Google sent the browser back with a code. Accepted only for the user who started (the state says who), then
+// exchanged for a refresh token, checked by reading the AdMob account, and saved encrypted.
+export const finishAdmob: FinishAdmob<z.infer<typeof finishAdmobSchema>, { connection: PublicConnection; account: string }> = async (rawArgs, context) => {
+  const user = requireUser(context);
+  const args = ensureArgsSchemaOrThrowHttpError(finishAdmobSchema, rawArgs);
+  const client = admobOrThrow();
+  const keys = storeKeys();
+  const st = readState(args.state, keys.all);
+  if (!st || st.userId !== user.id) throw new HttpError(400, "This AdMob sign-in link is expired or was started from another account. Start again from Connections.");
+  const c = await context.entities.StoreConnection.findFirst({ where: { id: st.connectionId, userId: user.id }, select: { id: true, admobSecret: true } });
+  if (!c) throw new HttpError(404, "No such connection.");
+  let refreshToken: string;
+  try {
+    ({ refreshToken } = await exchangeCode({ client, code: args.code, redirect: redirectUri(config.frontendUrl) }));
+  } catch (e) {
+    const code = (e as { code?: string })?.code;
+    throw new HttpError(400, code === "scope"
+      ? "Google didn't give access to AdMob: tick the AdMob box on Google's screen. Start again from Connections."
+      : "Google refused this sign-in (it may have been used already or be too old). Start again from Connections.");
+  }
+  // A failed connection gives back the new token only when no key of this user reads AdMob yet: the same Google login
+  // shares one grant, and revoking it would cut the keys already connected.
+  const dropToken = async () => {
+    const inUse = await context.entities.StoreConnection.count({ where: { userId: user.id, admobSecret: { not: null } } });
+    if (!inUse) await revoke(refreshToken);
+  };
+  let account: { publisherId: string; name: string } | undefined;
+  try {
+    account = (await listAccounts(await accessToken({ client, refreshToken })))[0];
+  } catch (e) {
+    await dropToken();
+    throw new HttpError(502, (e as { status?: number })?.status === 403
+      ? "This Google account signs in but AdMob refused it. Use the Google account of your AdMob account (or one invited to it)."
+      : "AdMob didn't answer. Try again in a few minutes.");
+  }
+  if (!account) {
+    await dropToken();
+    throw new HttpError(400, "This Google account has no AdMob account. Sign in with the one you use in AdMob.");
+  }
+  const label = `${account.publisherId}${account.name ? ` · ${account.name.slice(0, 60)}` : ""}`;
+  // Connected again: the old token is not revoked (same Google user and client means same grant: revoking it would
+  // kill the new token too); it is just replaced. The old AdMob figures are rebuilt with the new one.
+  await context.entities.RawReport.deleteMany({ where: { connectionId: c.id, kind: "admob" } });
+  const connection = await context.entities.StoreConnection.update({
+    where: { id: c.id },
+    data: {
+      admobSecret: encrypt(JSON.stringify({ refreshToken, publisherId: account.publisherId }), keys.current, admobSecretContext(c.id, user.id)),
+      admobAccount: label,
+      status: "syncing",
+      lastError: null,
+    },
+    select: PUBLIC_FIELDS,
+  });
+  await syncAppStoreSales.submit({ connectionId: c.id }, { singletonKey: c.id });
+  return { connection, account: label };
+};
+
+export const removeAdmobAccess: RemoveAdmobAccess<{ id: string }, PublicConnection> = async (rawArgs, context) => {
+  const user = requireUser(context);
+  const { id } = ensureArgsSchemaOrThrowHttpError(idSchema, rawArgs);
+  const c = await context.entities.StoreConnection.findFirst({ where: { id, userId: user.id }, select: { id: true, admobSecret: true } });
+  if (!c) throw new HttpError(404, "No such connection.");
+  if (c.admobSecret) await revokeAdmob(c.admobSecret, c.id, user.id);
+  await context.entities.RawReport.deleteMany({ where: { connectionId: c.id, kind: "admob" } });
+  const connection = await context.entities.StoreConnection.update({
+    where: { id: c.id },
+    data: { admobSecret: null, admobAccount: null, status: "syncing", lastError: null },
+    select: PUBLIC_FIELDS,
+  });
+  await syncAppStoreSales.submit({ connectionId: c.id }, { singletonKey: c.id });
+  return connection;
 };
 
 export type DownloadsOutput = {

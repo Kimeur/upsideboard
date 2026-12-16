@@ -15,6 +15,10 @@ export const serverEnvValidationSchema = defineEnvValidationSchema(
     ENCRYPTION_KEY: z.string().optional(),
     // The key before a change, so values written with it can still be read.
     ENCRYPTION_KEY_PREVIOUS: z.string().optional(),
+    // AdMob (optional): an OAuth client of type Web application in Google Cloud, with the AdMob API enabled and
+    // <PUBLIC_URL>/connections as authorized redirect URI. Without both, the AdMob part is hidden.
+    ADMOB_CLIENT_ID: z.string().optional(),
+    ADMOB_CLIENT_SECRET: z.string().optional(),
   }),
 );
 

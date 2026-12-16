@@ -56,6 +56,10 @@ model StoreConnection {
   adsSecret    String?
   adsPublicKey String?
   adsAccount   String?
+  // AdMob (ad revenue), on top of this App Store connection. admobSecret is encrypted JSON ({ refreshToken, publisherId })
+  // from Google's OAuth consent (admob.readonly); admobAccount names the publisher account (pub-... and its name).
+  admobSecret  String?
+  admobAccount String?
 
   salesDays  SalesDay[]
   rawReports RawReport[]

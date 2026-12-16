@@ -7,11 +7,14 @@ import {
   deleteLiveHook,
   getLiveHook,
   deleteConnection,
+  finishAdmob,
   getConnections,
+  removeAdmobAccess,
   removeAdsAccess,
   removePlayAccess,
   setAdsAccess,
   setPlayAccess,
+  startAdmob,
   startAdsKey,
   syncConnection,
   testConnection,
@@ -379,6 +382,50 @@ function PlayAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?:
         onSubmit={submit}
         onCancel={() => setOpen(false)}
       />
+    </div>
+  );
+}
+
+// AdMob ad revenue: one click to Google's consent screen (read-only), then back here (see finishAdmob in Connections).
+function AdmobAccess({ c }: { c: PublicConnection }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const connect = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { url } = await startAdmob({ id: c.id });
+      window.location.assign(url);
+    } catch (err) {
+      setError(errMessage(err));
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!window.confirm("Remove AdMob from this key? Upsideboard's access is withdrawn at Google and the AdMob figures are deleted from this server.")) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await removeAdmobAccess({ id: c.id });
+    } catch (err) {
+      setError(errMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="conn-play">
+      {c.admobAccount ? (
+        <p className="msg">AdMob: ad revenue from {c.admobAccount}.</p>
+      ) : (
+        <p className="msg">AdMob: ad revenue per app, day and country. Sign in with the Google account of your AdMob account; Upsideboard only reads reports.</p>
+      )}
+      {error && <p className="msg err" role="alert">{error}</p>}
+      {c.admobAccount ? (
+        <button type="button" className="btn gh sm" disabled={busy} onClick={remove}>Remove AdMob</button>
+      ) : (
+        <button type="button" className="btn sm" disabled={busy} onClick={connect}>{busy ? "Opening Google…" : "Connect AdMob"}</button>
+      )}
     </div>
   );
 }
@@ -1080,6 +1127,27 @@ function Connections(_: { user: User }) {
     const h = typeof window === "undefined" ? "" : window.location.hash.slice(1).replace(/-\d+$/, "");
     return isSource(h) ? h : null;
   });
+  // Back from Google's AdMob consent screen (/connections?code=...&state=...): the code goes to the server for this user,
+  // then the address is cleaned so a reload doesn't send it again.
+  const [admobNote, setAdmobNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const admobSent = useRef(false);
+  useEffect(() => {
+    if (admobSent.current || typeof window === "undefined") return;
+    const q = new URLSearchParams(window.location.search);
+    const code = q.get("code"), state = q.get("state"), err = q.get("error");
+    if (!state || (!code && !err)) return;
+    admobSent.current = true;
+    window.history.replaceState(null, "", "/connections#play");
+    setPick("play");
+    if (err || !code) {
+      setAdmobNote({ ok: false, text: "AdMob wasn't connected: access wasn't given on Google's screen." });
+      return;
+    }
+    setAdmobNote({ ok: true, text: "Connecting AdMob…" });
+    finishAdmob({ code, state })
+      .then((r) => setAdmobNote({ ok: true, text: `AdMob connected (${r.account}). The ad revenue appears in the dashboard after this sync.` }))
+      .catch((e) => setAdmobNote({ ok: false, text: errMessage(e) }));
+  }, []);
   const loaded = !!conns.data && !hook.isLoading;
   // Everything on the page is shown in one go, once the keys, the webhook and (with a key) the downloads are in:
   // no row, count or check popping in on its own.
@@ -1222,6 +1290,14 @@ function Connections(_: { user: User }) {
               <h2 id="play-h" className="hd">Google Play</h2>
               <p>Installs, store visits, crashes, ratings and reviews for the Android versions, next to iOS in the same dashboard.</p>
               <PerKey list={list} ready={!!conns.data} onAsc={() => choose("asc")} render={(c) => <PlayAccess c={c} startOpen={!c.playBucket} />} />
+              {admobNote && <p className={"msg" + (admobNote.ok ? "" : " err")} role={admobNote.ok ? "status" : "alert"}>{admobNote.text}</p>}
+              {/* AdMob only where this install has an OAuth client for it. */}
+              {conns.data?.admobReady && list.length > 0 && (
+                <>
+                  <h3 className="hd">AdMob</h3>
+                  <PerKey list={list} ready={!!conns.data} onAsc={() => choose("asc")} render={(c) => <AdmobAccess c={c} />} />
+                </>
+              )}
             </section>
           )}
           <div className="guide-bar" role="progressbar" aria-label="Sources connected" aria-valuemin={0} aria-valuemax={SOURCES.length} aria-valuenow={ready ? count : 0}>

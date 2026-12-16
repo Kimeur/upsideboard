@@ -67,3 +67,5 @@ export const secretContext = (connectionId: string, userId: string) => `store-co
 export const playSecretContext = (connectionId: string, userId: string) => `${secretContext(connectionId, userId)}:google-play`;
 // Apple Ads keys get their own context, like Google Play's.
 export const adsSecretContext = (connectionId: string, userId: string) => `${secretContext(connectionId, userId)}:apple-ads`;
+// The AdMob refresh token too.
+export const admobSecretContext = (connectionId: string, userId: string) => `${secretContext(connectionId, userId)}:admob`;
