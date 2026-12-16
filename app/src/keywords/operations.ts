@@ -282,7 +282,7 @@ export const exploreKeyword: ExploreKeyword<{ q?: string; country?: string }, an
   return r;
 };
 
-type JobArgs = { connectionId?: string };
+type JobArgs = { connectionId?: string; slice?: number };
 
 // Every hour: one job per connection. A connection already measured today ends at once; one cut short (a deploy,
 // iTunes saying "slow down") goes on where it stopped.
@@ -325,9 +325,11 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
     }
   };
   const deadline = Date.now() + SLICE_MS;
-  // The next slice of this connection, behind every job already queued (pg-boss takes the oldest first). Its own
-  // singletonKey: the running job still holds ranks:<id>.
-  const again = () => rankJob.submit({ connectionId: c.id }, { singletonKey: `ranks-next:${c.id}`, startAfter: 2 });
+  // The next slice of this connection, behind every job already queued (pg-boss takes the oldest first). The running
+  // job still holds its own key (ranks:<id>, or the continuation key of its parity): the next slice takes the other
+  // parity, so a continuation can always queue the one after it.
+  const slice = (args.slice ?? 0) + 1;
+  const again = () => rankJob.submit({ connectionId: c.id, slice }, { singletonKey: `ranks-next:${c.id}:${slice % 2}`, startAfter: 2 });
   const before = await readTargets();
   // The best Target terms of the last keyword pass join the day's ranks list.
   const r = await runRanks({ history, io: { all: (p: string) => client.all(p) }, save, log, extra: () => targetTerms(before?.kw), deadline, background: true });
