@@ -65,10 +65,15 @@ export function itunesStats() { const s = { ...stats }; stats.fetched = stats.sh
 // maxWait: a page lookup gives up at once (Busy) rather than queue behind a long line; the daily job waits.
 // background (the daily jobs): never reserve a moment ahead; take one only when it is free right now, else look again
 // shortly. A page search reserves the next free moment, so it never waits more than one gap behind a job.
-async function turn(gap, maxWait, background = false) {
+// until: a background caller gives up (Busy) at that time, so a job slice ends even while page searches keep the
+// pace busy.
+async function turn(gap, maxWait, background = false, until = Infinity) {
   if (background) {
     let w;
-    while ((w = await pace.take(gap, 0)) == null) await sleep(BACKGROUND_POLL_MS);
+    while ((w = await pace.take(gap, 0)) == null) {
+      if (Date.now() >= until) throw new Busy("slice over");
+      await sleep(BACKGROUND_POLL_MS);
+    }
     await sleep(w);
   } else {
     const wait = await pace.take(gap, maxWait);
@@ -101,7 +106,7 @@ export async function search(term, country, opts) {
     cache.set(key, { at: shared.at, value: shared.value });
     return shared.value;
   }
-  await turn(gap, maxWait, !!opts?.background);
+  await turn(gap, maxWait, !!opts?.background, opts?.until ?? Infinity);
   const url = `https://itunes.apple.com/search?${new URLSearchParams({ term, country, entity: "software", limit: String(DEPTH) })}`;
   let res = await fetchImpl(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
   if (res.status === 429 || res.status === 403) {

@@ -6,7 +6,7 @@
 //   to the App Store's own search order, not identical.
 // The whole state is one JSON object (the "history"), kept by the caller between runs. A run cut short resumes where it
 // stopped: the list of terms is fixed for the day and each term is checked once a day.
-import { brandOf, DEPTH, nameTerms, search, storefrontOf } from "./lookup";
+import { brandOf, Busy, DEPTH, nameTerms, search, storefrontOf } from "./lookup";
 
 export const SAME_DAY = 20 * 3600e3;
 export const MAX_TERMS = 300; // per account: 300 × 3 s = 15 min of iTunes calls a day at most
@@ -110,7 +110,7 @@ export async function runRanks({ history, io, save, log = (_m) => {}, force = fa
     if (Date.now() >= deadline) { stopped = true; break; }
     try {
       // An answer fetched in the last 20 hours (by any account) is as good as a new one for a daily position.
-      const results = await search(t.term, t.country, { maxAge: SAME_DAY, background, ...(gap ? { gap } : {}) });
+      const results = await search(t.term, t.country, { maxAge: SAME_DAY, background, until: deadline, ...(gap ? { gap } : {}) });
       const i = results.findIndex((r) => r.id === String(t.appId));
       s.ranks[day] = i < 0 ? 0 : i + 1;
       // The first ten apps for the term that day, whoever they are: the term history shows who entered and who left.
@@ -119,7 +119,11 @@ export async function runRanks({ history, io, save, log = (_m) => {}, force = fa
       for (const x of results.slice(0, 10)) names[`${t.country}:${x.id}`] = x.name.slice(0, 80);
       checked++; streak = 0;
       if (checked % 25 === 0) await save(history);
-    } catch (e) { errors++; streak++; log(`rank ${t.country}: ${e.message}`); }
+    } catch (e) {
+      // The slice ran out while waiting for a moment with Apple: not a failure, the next slice goes on.
+      if (e instanceof Busy) { stopped = true; break; }
+      errors++; streak++; log(`rank ${t.country}: ${e.message}`);
+    }
   }
   // Old days go, so the record stays small.
   const cut = new Date(Date.now() - KEEP_DAYS * 864e5).toISOString().slice(0, 10);

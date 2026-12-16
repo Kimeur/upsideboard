@@ -5,7 +5,7 @@
 //   popular(ads, term, country)         the top App Store searches containing the term (Search Term Popularity);
 //   nicheOf(app)                        what an app is about, read from its own store listing (no list in the code);
 //   keywordTargets(...)                 the daily "terms to aim for" of an account (stats' keywords.json).
-import { competition, squash } from "./lookup";
+import { Busy, competition, squash } from "./lookup";
 
 export const GENRES = ["BUSINESS", "EDUCATION", "ENTERTAINMENT", "FINANCE", "FOOD_DRINK", "GAMES", "HEALTH_FITNESS", "LIFESTYLE", "PHOTO_VIDEO", "PRODUCTIVITY_UTILITIES", "SHOPPING", "SOCIAL_NETWORKING", "SPORTS", "TRAVEL"];
 // App Store Connect category → Apple Ads popularity genre.
@@ -231,13 +231,18 @@ export async function keywordTargets({ ads, account, apps, candidates = 8, log =
         }
       }
       const picked = [...found.values()].sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0)).slice(0, candidates);
+      // This market's rows join the pass only once the market is whole: a slice that ends inside it redoes it.
+      const marketRows = [];
       for (const p of picked) {
         let c = null;
-        try { c = await competition(p.term, country, [app.id], { maxAge: 20 * 3600e3, background, ...(gap ? { gap } : {}) }); }
-        catch (e) { errors++; log(`competition ${country}: ${e.message}`); }
+        try { c = await competition(p.term, country, [app.id], { maxAge: 20 * 3600e3, background, until: deadline, ...(gap ? { gap } : {}) }); }
+        catch (e) {
+          if (e instanceof Busy) return { partial: true, progress: { week, done: [...done], rows, errors } };
+          errors++; log(`competition ${country}: ${e.message}`);
+        }
         const unknown = unknownWord(p.term, n.vocab);
         const first = c?.list?.[0];
-        rows.push({
+        marketRows.push({
           appId: String(app.id), app: app.brand || app.name, country, term: p.term, genre: p.genre, rankInGenre: p.rankInGenre, popularity: p.popularity,
           startsWith: c?.startsWith ?? null, top1Name: first?.name ?? null, top1Ratings: first?.ratings ?? null,
           ourRank: c?.ours?.[0]?.pos ?? null, verdict: verdict(c, p.popularity ?? 0, p.term, unknown), unknown, offTopic: false,
@@ -245,6 +250,7 @@ export async function keywordTargets({ ads, account, apps, candidates = 8, log =
           apple: c ? c.list.slice(0, 3).filter((x) => /^apple( inc\.?)?$/i.test(String(x.seller || "").trim())).length : null,
         });
       }
+      rows.push(...marketRows);
       done.add(mk);
     }
   }

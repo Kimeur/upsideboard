@@ -177,3 +177,11 @@ test('the shared iTunes queue: a background caller never takes a moment ahead of
   await Promise.all([a, b, p]);
   assert.deepEqual(order, ['bg-a', 'page', 'bg-b']);
 });
+
+test('the shared iTunes queue: a background caller gives up at its deadline while page searches hold the pace', async () => {
+  L._setFetch(async () => new Response(JSON.stringify({ results: [] }), { status: 200 }));
+  await L.search('first', 'US', { gap: 5000, maxWait: 10 }); // the pace is now held for 5 s
+  const t0 = Date.now();
+  await assert.rejects(L.search('bg', 'US', { gap: 5000, background: true, until: Date.now() + 700 }), (e) => e instanceof L.Busy);
+  assert.ok(Date.now() - t0 < 2000);
+});
