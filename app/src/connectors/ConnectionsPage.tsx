@@ -387,9 +387,17 @@ function PlayAccess({ c, startOpen = false }: { c: PublicConnection; startOpen?:
 }
 
 // AdMob ad revenue: one click to Google's consent screen (read-only), then back here (see finishAdmob in Connections).
-function AdmobAccess({ c }: { c: PublicConnection }) {
+function AdmobAccess({ c, autoStart = false }: { c: PublicConnection; autoStart?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // From the dashboard's "Connect AdMob" (/connections?admob=connect), with one key: straight to Google.
+  const started = useRef(false);
+  useEffect(() => {
+    if (autoStart && !c.admobAccount && !started.current) {
+      started.current = true;
+      void connect();
+    }
+  }, [autoStart]); // eslint-disable-line react-hooks/exhaustive-deps
   const connect = async () => {
     setBusy(true);
     setError(null);
@@ -416,9 +424,9 @@ function AdmobAccess({ c }: { c: PublicConnection }) {
   return (
     <div className="conn-play">
       {c.admobAccount ? (
-        <p className="msg">AdMob: ad revenue from {c.admobAccount}.</p>
+        <p className="msg">Connected: ad revenue from {c.admobAccount}.</p>
       ) : (
-        <p className="msg">AdMob: ad revenue per app, day and country. Sign in with the Google account of your AdMob account; Upsideboard only reads reports.</p>
+        <p className="msg">Sign in with the Google account that has your AdMob account. Upsideboard only reads reports.</p>
       )}
       {error && <p className="msg err" role="alert">{error}</p>}
       {c.admobAccount ? (
@@ -1035,12 +1043,13 @@ function RevenueCatHook() {
   );
 }
 
-type Source = "asc" | "rc" | "ads" | "play";
+type Source = "asc" | "rc" | "ads" | "play" | "admob";
 const SOURCES: { id: Source; name: string; what: string }[] = [
   { id: "asc", name: "App Store Connect", what: "Downloads, revenue, page views, 5 min" },
   { id: "rc", name: "RevenueCat", what: "Live purchases, 2 min" },
   { id: "ads", name: "Apple Ads", what: "Keyword popularity, 5 min" },
   { id: "play", name: "Google Play", what: "Android figures, 10 min" },
+  { id: "admob", name: "AdMob", what: "Ad revenue, 1 min" },
 ];
 const isSource = (v: string): v is Source => SOURCES.some((x) => x.id === v);
 
@@ -1119,8 +1128,11 @@ function Connections(_: { user: User }) {
     rc: !!hook.data?.lastEventAt,
     ads: list.some((c) => !!c.adsAccount),
     play: list.some((c) => !!c.playBucket),
+    admob: list.some((c) => !!c.admobAccount),
   };
-  const count = SOURCES.filter((x) => done[x.id]).length;
+  // AdMob only where this install has an OAuth client for it.
+  const srcs = SOURCES.filter((x) => x.id !== "admob" || !!conns.data?.admobReady);
+  const count = srcs.filter((x) => done[x.id]).length;
   // The source shown: the one in the address (#revenuecat style ids), else the first not connected, chosen once the
   // data is in so the panel does not move under the reader when a sync finishes.
   const [pick, setPick] = useState<Source | null>(() => {
@@ -1137,8 +1149,8 @@ function Connections(_: { user: User }) {
     const code = q.get("code"), state = q.get("state"), err = q.get("error");
     if (!state || (!code && !err)) return;
     admobSent.current = true;
-    window.history.replaceState(null, "", "/connections#play");
-    setPick("play");
+    window.history.replaceState(null, "", "/connections#admob");
+    setPick("admob");
     if (err || !code) {
       setAdmobNote({ ok: false, text: "AdMob wasn't connected: access wasn't given on Google's screen." });
       return;
@@ -1162,9 +1174,18 @@ function Connections(_: { user: User }) {
   }, [readyNow]);
   const ready = shown || readyNow;
   useEffect(() => {
-    if (loaded && !pick) setPick(SOURCES.find((x) => !done[x.id])?.id ?? "asc");
+    if (loaded && !pick) setPick(srcs.find((x) => !done[x.id])?.id ?? "asc");
   }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
   const cur = pick ?? "asc";
+  // Sent here by the dashboard to connect AdMob: read once, then the address is cleaned.
+  const [admobGo] = useState(() => {
+    if (typeof window === "undefined" || new URLSearchParams(window.location.search).get("admob") !== "connect") return false;
+    window.history.replaceState(null, "", "/connections#admob");
+    return true;
+  });
+  useEffect(() => {
+    if (admobGo) setPick("admob");
+  }, [admobGo]);
   const choose = (id: Source) => {
     setPick(id);
     window.history.replaceState(null, "", `#${id}`);
@@ -1209,14 +1230,14 @@ function Connections(_: { user: User }) {
         <div className="guide-nav">
           <h1 className="hd">Connections</h1>
           <div className="ring-row">
-            <Ring done={ready ? count : 0} of={SOURCES.length} part={ready && !done.asc && (justAdded || states.some(firstRun)) ? 1 : 0} />
+            <Ring done={ready ? count : 0} of={srcs.length} part={ready && !done.asc && (justAdded || states.some(firstRun)) ? 1 : 0} />
             <div>
-              <p className="ring-n">{ready ? `${count} of ${SOURCES.length} connected` : "\u00a0"}</p>
+              <p className="ring-n">{ready ? `${count} of ${srcs.length} connected` : "\u00a0"}</p>
               <p className="msg">{ready && !done.asc && (justAdded || states.some(firstRun)) ? "App Store Connect is finishing its first sync." : "App Store Connect first: it fills the dashboard. The others add views."}</p>
             </div>
           </div>
           <div className="srcs" role="group" aria-label="Sources">
-            {SOURCES.map((x) => (
+            {srcs.map((x) => (
               <button key={x.id} type="button" className="src" aria-pressed={cur === x.id} aria-controls="guide-panel" onClick={() => choose(x.id)}>
                 {(() => {
                   // App Store Connect's mark follows its keys' state; the others are connected or not.
@@ -1290,18 +1311,22 @@ function Connections(_: { user: User }) {
               <h2 id="play-h" className="hd">Google Play</h2>
               <p>Installs, store visits, crashes, ratings and reviews for the Android versions, next to iOS in the same dashboard.</p>
               <PerKey list={list} ready={!!conns.data} onAsc={() => choose("asc")} render={(c) => <PlayAccess c={c} startOpen={!c.playBucket} />} />
+            </section>
+          )}
+          {ready && cur === "admob" && (
+            <section aria-labelledby="admob-h">
+              <h2 id="admob-h" className="hd">AdMob</h2>
+              <p>Ad revenue per app, day and country, next to your store revenue. One click: sign in with Google and allow read-only access.</p>
               {admobNote && <p className={"msg" + (admobNote.ok ? "" : " err")} role={admobNote.ok ? "status" : "alert"}>{admobNote.text}</p>}
-              {/* AdMob only where this install has an OAuth client for it. */}
-              {conns.data?.admobReady && list.length > 0 && (
-                <>
-                  <h3 className="hd">AdMob</h3>
-                  <PerKey list={list} ready={!!conns.data} onAsc={() => choose("asc")} render={(c) => <AdmobAccess c={c} />} />
-                </>
+              {conns.data?.admobReady ? (
+                <PerKey list={list} ready={!!conns.data} onAsc={() => choose("asc")} render={(c) => <AdmobAccess c={c} autoStart={admobGo && list.length === 1} />} />
+              ) : (
+                <p className="msg">AdMob isn't set up on this install: its admin adds ADMOB_CLIENT_ID and ADMOB_CLIENT_SECRET (see SELF_HOSTING.md).</p>
               )}
             </section>
           )}
-          <div className="guide-bar" role="progressbar" aria-label="Sources connected" aria-valuemin={0} aria-valuemax={SOURCES.length} aria-valuenow={ready ? count : 0}>
-            <i style={{ width: `${((ready ? count : 0) / SOURCES.length) * 100}%` }} />
+          <div className="guide-bar" role="progressbar" aria-label="Sources connected" aria-valuemin={0} aria-valuemax={srcs.length} aria-valuenow={ready ? count : 0}>
+            <i style={{ width: `${((ready ? count : 0) / srcs.length) * 100}%` }} />
           </div>
         </div>
       </div>

@@ -218,18 +218,29 @@ export function months(from, to) {
 }
 
 // AdMob apps to dashboard apps: iOS by Apple id, Android by package (the same rule as Google Play).
+// An app's name as people write it in AdMob: "Notes: Quick Memo" and "Notes - Pro" are "notes".
+export const nameKey = (s) => String(s || '').toLowerCase().split(/\s*(?::|\s[-–—|]\s)/)[0].normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
+
 export function appMap(apps, admobApps) {
-  const map = {}, unlinked = [];
+  const map = {}, unlinked = [], byName = [];
   for (const a of admobApps) {
     let id = null;
     if (a.storeId && a.platform === 'IOS') id = apps.find((x) => String(x.id) === a.storeId)?.id ?? null;
     if (a.storeId && a.platform === 'ANDROID') {
       id = (apps.find((x) => x.bundleId === a.storeId) || apps.find((x) => String(x.bundleId || '').split('.').pop() === a.storeId.split('.').pop()))?.id ?? null;
     }
+    // Not linked to a store in AdMob: matched by name when exactly one app of this dashboard has it.
+    if (!id && !a.storeId && nameKey(a.name)) {
+      const same = apps.filter((x) => nameKey(x.name) === nameKey(a.name));
+      if (same.length === 1) {
+        id = same[0].id;
+        byName.push({ name: a.name, platform: a.platform, app: String(id) });
+      }
+    }
     if (id) map[a.appId] = { app: String(id), platform: a.platform };
     else unlinked.push({ name: a.name || a.appId, platform: a.platform, linked: !!a.storeId });
   }
-  return { map, unlinked };
+  return { map, unlinked, byName };
 }
 
 const r4 = (x) => Math.round(x * 10000) / 10000;
@@ -243,9 +254,9 @@ export async function admobFacts({ apps, from, toEUR, client, refreshToken, publ
   if (!(toEUR(1, 'USD') > 0)) throw new Error('no USD rate to convert AdMob earnings');
   const tok = await accessToken({ client, refreshToken }); // throws invalid_grant when access was removed
 
-  let map = {}, unlinked = [];
+  let map = {}, unlinked = [], byName = [];
   try {
-    ({ map, unlinked } = appMap(apps, await listApps(tok, publisherId)));
+    ({ map, unlinked, byName } = appMap(apps, await listApps(tok, publisherId)));
     status.apps = 'ok';
   } catch (e) { status.apps = `error ${e.status || e.message}`; }
 
@@ -290,6 +301,7 @@ export async function admobFacts({ apps, from, toEUR, client, refreshToken, publ
     publisherId,
     apps: Object.fromEntries(Object.entries(map).map(([k, v]) => [k, v.app])),
     unlinked,
+    byName,
     status,
     until: dailyRows.reduce((m, r) => (r[0] > m ? r[0] : m), '') || null,
     // Named apart from the store measures (revenue, impressions...), so the dashboard can sum both tables by column.
