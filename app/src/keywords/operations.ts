@@ -356,8 +356,9 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
   }
   if (!progress) {
     // Once a week: Apple's Search Term Popularity is weekly, so a list is fresh while it was built on the last full week
-    // Apple publishes. A list from a pass with errors is not fresh: the next hour tries again.
-    const fresh = before && before.kw?.rules === RULES && !before.kw?.errors && before.kw?.week?.start === lastWeek().start;
+    // Apple publishes. A list from a pass with errors, or an empty one (Apple may not have published the new week yet
+    // early on Sunday), is not fresh: the next hour tries again; with no terms that pass costs no iTunes call.
+    const fresh = before && before.kw?.rules === RULES && !before.kw?.errors && before.kw?.rows?.length > 0 && before.kw?.week?.start === lastWeek().start;
     if (fresh) return;
     if (before?.kw?.rows?.length && Date.now() - (targetTries.get(c.id) ?? 0) < 6 * 3600e3) {
       log("keyword targets: tried less than 6 h ago, last list kept");
