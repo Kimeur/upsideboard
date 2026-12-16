@@ -259,9 +259,9 @@ function Connections() {
       line: "Android downloads, revenue and countries.",
     },
   ];
-  // AdMob only where the install has its Google client (as on the Connections page), or once connected.
+  // AdMob only where the install has its Google client, as on the Connections page.
   const admob = list.find((c) => !!c.admobAccount);
-  if (data?.admobReady || admob)
+  if (data?.admobReady)
     rows.push({
       id: "admob",
       name: "AdMob",
