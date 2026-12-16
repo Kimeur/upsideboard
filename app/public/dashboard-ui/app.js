@@ -424,7 +424,8 @@
   }
   const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
   const eurCompact = moneyFmt({ notation: 'compact', maximumFractionDigits: 1 });
-  const axisNum = (money) => (v) => (money ? (Math.abs(v) >= 1e4 ? eurCompact.format(v) : eur0.format(v)) : Math.abs(v) >= 1e4 ? compact.format(v) : nf.format(v));
+  // Money ticks keep the cents when the axis steps by less than a unit (small amounts, e.g. ad revenue), else none.
+  const axisNum = (money, step = 1) => (v) => (money ? (Math.abs(v) >= 1e4 ? eurCompact.format(v) : step < 1 ? eur.format(v) : eur0.format(v)) : Math.abs(v) >= 1e4 ? compact.format(v) : nf.format(v));
   // Left margin that fits the widest value label.
   const leftFor = (labels) => Math.max(28, 12 + 6.6 * Math.max(0, ...labels.map((t) => String(t).length)));
   // Horizontal gridlines with their values; the zero line a little stronger.
@@ -482,10 +483,10 @@
     if (!cur.length) return emptyState(host, 'Not published by Apple yet', 'Apple publishes the sales report the morning after, Pacific time. It shows here at the next sync.');
     host.replaceChildren();
     const W = host.clientWidth || 800, H = host.classList.contains('small') ? 200 : 260;
-    const max = Math.max(1, d3.max(cur, (d) => d.v) || 0, d3.max(prev || [], (d) => d.v) || 0);
+    const max = Math.max(money ? 0.01 : 1, d3.max(cur, (d) => d.v) || 0, d3.max(prev || [], (d) => d.v) || 0);
     const y = d3.scaleLinear([0, max], [H - 30, 14]).nice(4);
     const yTicks = y.ticks(4).filter((v) => money || Number.isInteger(v));
-    const f = axisNum(money);
+    const f = axisNum(money, yTicks.length > 1 ? yTicks[1] - yTicks[0] : 1);
     const m = { t: 14, r: 14, b: 30, l: leftFor(yTicks.map(f)) };
     const x = d3.scaleLinear([0, Math.max(1, cur.length - 1)], [m.l, W - m.r]);
     const svg = d3.select(host).append('svg').attr('class', 'c-svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `${label} per day, period and previous period`);
