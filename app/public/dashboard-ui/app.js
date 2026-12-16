@@ -1155,14 +1155,14 @@
 
   // AdMob: ad revenue, impressions, eCPM (revenue per 1,000 impressions) and fill rate (requests that got an ad).
   function adsPanel(r, c, p) {
-    const box = $('#ads-panel');
+    const box = $('#earn-panel');
     box.hidden = !hasAds();
     // AdMob can be connected here and isn't: one button, straight to Google's screen.
-    $('#ads-offer').hidden = hasAds() || !F.admobOffer;
+    $('#earn-offer').hidden = hasAds() || !F.admobOffer;
     if (!hasAds()) return;
     const ecpm = (x) => div((x.adRevenue || 0) * 1000, x.adImpressions) ?? 0;
     const fill = (x) => div(x.adMatched, x.adRequests) ?? 0;
-    kpiStrip($('#kpi-ads'), [
+    kpiStrip($('#kpi-earn'), [
       { label: 'Ad revenue', m: 'adRevenue', cur: c.adRevenue, prev: p.adRevenue, format: fmt.eur },
       { label: 'Total revenue', m: 'adRevenue', cur: allRev(c), prev: allRev(p), format: fmt.eur, note: 'store and ads' },
       { label: 'Ad impressions', m: 'adImpressions', cur: c.adImpressions, prev: p.adImpressions, format: fmt.int },
@@ -1170,10 +1170,10 @@
       { label: 'Fill rate', m: 'adRequests', cur: fill(c), prev: fill(p), format: fmt.pct },
       { label: 'Ad clicks', m: 'adClicks', cur: c.adClicks, prev: p.adClicks, format: fmt.int },
     ]);
-    lineChart($('#ads-chart'), series('adRevenue', r.start, r.end), series('adRevenue', r.pStart, r.pEnd), { money: true, label: 'Ad revenue' });
+    lineChart($('#earn-chart'), series('adRevenue', r.start, r.end), series('adRevenue', r.pStart, r.pEnd), { money: true, label: 'Ad revenue' });
     const rows = [...agg('daily', r.start, r.end, (row, i) => row[i.app]).entries()].filter(([, v]) => v.adImpressions || v.adRevenue)
       .map(([id, v]) => ({ id, name: appName(id), adRevenue: v.adRevenue, adImpressions: v.adImpressions, ecpm: ecpm(v), fill: fill(v), share: div(v.adRevenue, allRev(v)) }));
-    table($('#t-ads'), 'ads', [
+    table($('#t-earn'), 'earn', [
       { key: 'name', label: 'App', cell: (x) => appLink(x.id), text: (x) => x.name },
       { key: 'adRevenue', label: 'Ad revenue', num: true, fmt: fmt.eur },
       { key: 'adImpressions', label: 'Impressions', num: true, fmt: fmt.int },
@@ -1182,7 +1182,7 @@
       { key: 'share', label: 'Share of its revenue', num: true, fmt: (v) => (v == null ? '—' : pct(v)) },
     ], rows, { defaultSort: { key: 'adRevenue', dir: -1 }, empty: ['No ad revenue in this period', 'AdMob publishes a day the next morning.'] });
     const un = F.admob?.unlinked || [];
-    $('#ads-hint').textContent = [
+    $('#earn-hint').textContent = [
       F.admob?.until ? `Up to ${longDay(F.admob.until)}.` : 'Waiting for the first AdMob report.',
       F.admob?.byName?.length ? `Matched by name (not linked to a store in AdMob): ${F.admob.byName.map((x) => `${x.name} (${x.platform === 'ANDROID' ? 'Android' : 'iOS'}) as ${appName(x.app)}`).join(', ')}.` : '',
       un.length ? `Not counted: ${un.map((x) => `${x.name} (${x.platform === 'ANDROID' ? 'Android' : 'iOS'})`).join(', ')}. ${un.some((x) => !x.linked) ? 'Link these apps to their store in AdMob (Apps, App settings) so their earnings show here.' : 'These apps are not in this dashboard.'}` : '',
@@ -3037,7 +3037,7 @@
       line(pl, F.play.statsUntil ? `Google Play up to ${longDay(F.play.statsUntil)}` : 'Google Play: waiting for reports', denied ? { text: 'Grant access to Play reports in Play Console', warn: true } : 'Google publishes them one to two days later');
       pl.classList.toggle('warn', denied);
     }
-    const ad = $('#st-ads');
+    const ad = $('#st-earn');
     ad.hidden = !F.admob;
     if (F.admob) {
       const bad = !!F.admob.stale;
