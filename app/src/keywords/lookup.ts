@@ -14,6 +14,7 @@ export const DEPTH = 200;
 export const ITUNES_GAP_MS = 3000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const BACKGROUND_POLL_MS = 500;
 export const squash = (x) => String(x || "").toLowerCase().normalize("NFKD").replace(/&/g, "and").replace(/[^\p{L}\p{N}]/gu, "");
 
 // ---------- iTunes Search: one queue, one cache ----------
@@ -62,10 +63,18 @@ export function itunesStats() { const s = { ...stats }; stats.fetched = stats.sh
 
 // Every caller waits its turn: the daily ranks job and people's searches share the same budget.
 // maxWait: a page lookup gives up at once (Busy) rather than queue behind a long line; the daily job waits.
-async function turn(gap, maxWait) {
-  const wait = await pace.take(gap, maxWait);
-  if (wait == null) throw new Busy("busy");
-  await sleep(wait);
+// background (the daily jobs): never reserve a moment ahead; take one only when it is free right now, else look again
+// shortly. A page search reserves the next free moment, so it never waits more than one gap behind a job.
+async function turn(gap, maxWait, background = false) {
+  if (background) {
+    let w;
+    while ((w = await pace.take(gap, 0)) == null) await sleep(BACKGROUND_POLL_MS);
+    await sleep(w);
+  } else {
+    const wait = await pace.take(gap, maxWait);
+    if (wait == null) throw new Busy("busy");
+    await sleep(wait);
+  }
   // Apple may have said "slow down" while this caller was waiting: wait for the end of that pause, then take a
   // fresh turn, so the callers who were in line do not all reach Apple in the same instant.
   let left;
@@ -92,7 +101,7 @@ export async function search(term, country, opts) {
     cache.set(key, { at: shared.at, value: shared.value });
     return shared.value;
   }
-  await turn(gap, maxWait);
+  await turn(gap, maxWait, !!opts?.background);
   const url = `https://itunes.apple.com/search?${new URLSearchParams({ term, country, entity: "software", limit: String(DEPTH) })}`;
   let res = await fetchImpl(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
   if (res.status === 429 || res.status === 403) {

@@ -151,3 +151,29 @@ test('a brand inside a word does not remove the term', () => {
   assert.deepEqual(L.nameTerms('Tides: Tides Pro', 'Tides Pro'), ['tides']);
   assert.deepEqual(L.nameTerms('Go Tracker: Go', L.brandOf(['Go Tracker: Go'])), ['go tracker']);
 });
+
+test('ranks: a pass past its deadline stops with the day open, the next slice finishes it', async () => {
+  L._setFetch(fakeItunes({ 'fish tide': [app(100, 'Fish Tide: Jotly')], 'marées de pêche': [], gezeiten: [] }));
+  let saved = null;
+  const save = async (h) => { saved = JSON.parse(JSON.stringify(h)); };
+  const cut = await runRanks({ history: null, io, save, gap: 0, deadline: Date.now() - 1 });
+  assert.equal(cut.stopped, true);
+  assert.equal(cut.done, false);
+  assert.equal(cut.checked, 0);
+  const rest = await runRanks({ history: saved, io, save, gap: 0 });
+  assert.equal(rest.checked, 3);
+  assert.equal(rest.done, true);
+  assert.equal(rest.stopped, false);
+});
+
+test('the shared iTunes queue: a background caller never takes a moment ahead of a page search', async () => {
+  const order = [];
+  L._setFetch(async (url) => { order.push(new URL(url).searchParams.get('term')); return new Response(JSON.stringify({ results: [] }), { status: 200 }); });
+  const a = L.search('bg-a', 'US', { gap: 300, background: true });
+  await new Promise((r) => setTimeout(r, 20));
+  const b = L.search('bg-b', 'US', { gap: 300, background: true });
+  await new Promise((r) => setTimeout(r, 20));
+  const p = L.search('page', 'US', { gap: 300, maxWait: 1000 });
+  await Promise.all([a, b, p]);
+  assert.deepEqual(order, ['bg-a', 'page', 'bg-b']);
+});

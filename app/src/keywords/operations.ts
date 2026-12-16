@@ -72,6 +72,11 @@ const TARGETS = "targets";
 // Last keyword pass per connection in this process: a connection with a list whose passes keep failing is retried
 // every 6 hours, not every hour (each pass holds the iTunes queue every account shares).
 const targetTries = new Map<string, number>();
+// A keyword pass cut into slices: what the earlier slices finished, until the pass is saved as TARGETS.
+const TARGETS_PROGRESS = "targets-progress";
+// Each job works at most this long, then queues itself again behind the other connections' jobs: one account with
+// hundreds of terms no longer holds the iTunes queue for half an hour while the others wait.
+const SLICE_MS = 90_000;
 
 function requireUser(context: { user?: { id: string } | null }) {
   if (!context.user) throw new HttpError(401);
@@ -319,10 +324,18 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
       return null;
     }
   };
+  const deadline = Date.now() + SLICE_MS;
+  // The next slice of this connection, behind every job already queued (pg-boss takes the oldest first). Its own
+  // singletonKey: the running job still holds ranks:<id>.
+  const again = () => rankJob.submit({ connectionId: c.id }, { singletonKey: `ranks-next:${c.id}`, startAfter: 2 });
   const before = await readTargets();
   // The best Target terms of the last keyword pass join the day's ranks list.
-  const r = await runRanks({ history, io: { all: (p: string) => client.all(p) }, save, log, extra: () => targetTerms(before?.kw) });
-  if (!r.skipped) log(`${r.history.tracked?.length ?? 0} terms, ${r.checked} checked, ${r.errors} errors`);
+  const r = await runRanks({ history, io: { all: (p: string) => client.all(p) }, save, log, extra: () => targetTerms(before?.kw), deadline, background: true });
+  if (!r.skipped) log(`${r.history.tracked?.length ?? 0} terms, ${r.checked} checked, ${r.errors} errors${r.stopped ? ", slice over, continues" : ""}`);
+  if (r.stopped) {
+    await again();
+    return;
+  }
 
   // Terms to aim for: once a day (Apple's popularity is weekly), when the connection has Apple Ads.
   const creds = adsCredsOf(c);
@@ -330,15 +343,26 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
     if (c.adsSecret) log("keyword targets: Apple Ads key unreadable (server keys missing or changed), skipped");
     return;
   }
-  // A list from a pass with errors is not fresh: the next hour tries again.
-  const fresh = before && before.kw?.rules === RULES && !before.kw?.errors && Date.now() - before.at.getTime() < 20 * 3600e3;
-  if (fresh) return;
-  if (before?.kw?.rows?.length && Date.now() - (targetTries.get(c.id) ?? 0) < 6 * 3600e3) {
-    log("keyword targets: tried less than 6 h ago, last list kept");
-    return;
+  const progressWhere = { connectionId_kind_key: { connectionId: c.id, kind: KIND, key: TARGETS_PROGRESS } };
+  const progressRow = await RawReport.findUnique({ where: progressWhere, select: { text: true, fetchedAt: true } });
+  let progress: any = null;
+  try {
+    // A pass left unfinished for more than a day starts over (its first answers are too old to merge with new ones).
+    if (progressRow && Date.now() - progressRow.fetchedAt.getTime() < 24 * 3600e3) progress = JSON.parse(progressRow.text);
+  } catch {
+    progress = null;
   }
-  log(`keyword targets: starting (${before ? "list is stale" : "no list yet"})`);
-  targetTries.set(c.id, Date.now());
+  if (!progress) {
+    // A list from a pass with errors is not fresh: the next hour tries again.
+    const fresh = before && before.kw?.rules === RULES && !before.kw?.errors && Date.now() - before.at.getTime() < 20 * 3600e3;
+    if (fresh) return;
+    if (before?.kw?.rows?.length && Date.now() - (targetTries.get(c.id) ?? 0) < 6 * 3600e3) {
+      log("keyword targets: tried less than 6 h ago, last list kept");
+      return;
+    }
+    log(`keyword targets: starting (${before ? "list is stale" : "no list yet"})`);
+    targetTries.set(c.id, Date.now());
+  }
   let h = r.history;
   // A day whose ranks list was built before this version has no apps yet: read them now.
   if (!h.apps) {
@@ -356,7 +380,16 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
     return;
   }
   const t0 = Date.now();
-  const kw = await keywordTargets({ ads: new AdsClient(creds), account: String(creds.accountId), apps, log });
+  const kw = await keywordTargets({ ads: new AdsClient(creds), account: String(creds.accountId), apps, log, progress, deadline, background: true });
+  if (kw.partial) {
+    const text = JSON.stringify(kw.progress);
+    await RawReport.upsert({ where: progressWhere, create: { connectionId: c.id, kind: KIND, key: TARGETS_PROGRESS, text }, update: { text, fetchedAt: new Date() } });
+    log(`keyword targets: ${kw.progress.done.length} markets done, ${kw.progress.rows.length} rows so far, continues`);
+    await again();
+    return;
+  }
+  // The pass is whole: its slices are no longer needed, whatever happens to the list below.
+  await RawReport.deleteMany({ where: { connectionId: c.id, kind: KIND, key: TARGETS_PROGRESS } });
   // Any error (Apple Ads or iTunes) keeps the last list: a partial pass is worse than yesterday's whole one.
   if (kw.errors && before?.kw?.rows?.length) {
     log(`keyword targets: ${kw.errors} errors, last list kept`);
@@ -370,5 +403,5 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
   }
   const text = JSON.stringify(kw);
   await RawReport.upsert({ where: targetsWhere, create: { connectionId: c.id, kind: KIND, key: TARGETS, text }, update: { text, fetchedAt: new Date() } });
-  log(`keyword targets: ${kw.rows.length} rows, ${kw.errors} errors, ${apps.length} apps, ${Math.round((Date.now() - t0) / 60000)} min`);
+  log(`keyword targets: ${kw.rows.length} rows, ${kw.errors} errors, ${apps.length} apps, last slice ${Math.round((Date.now() - t0) / 1000)} s`);
 };

@@ -124,6 +124,24 @@ test('keyword targets: one popularity table per country and genre, terms of the 
   assert.deepEqual(P.targetTerms(null), []);
 });
 
+test('keyword targets: a pass past its deadline returns its progress; the next slice skips the markets already done', async () => {
+  const ads = { call: async () => ({ result: { rows: [{ searchTerm: 'tide chart', rankInGenre: 3, searchPopularity1to100: 60 }] } }) };
+  L._setFetch(async () => new Response(JSON.stringify({ results: [{ trackId: 7, trackName: 'Other', sellerName: 'S', userRatingCount: 900 }] }), { status: 200 }));
+  const cut = await P.keywordTargets({ ads, account: '42', apps: [tide], gap: 1, deadline: Date.now() - 1 });
+  assert.equal(cut.partial, true);
+  assert.deepEqual(cut.progress.done, []);
+  const whole = await P.keywordTargets({ ads, account: '42', apps: [tide], gap: 1, progress: cut.progress });
+  assert.ok(!whole.partial);
+  assert.ok(whole.rows.length > 0);
+  const markets = [...new Set(whole.rows.map((r) => `${r.appId}|${r.country}`))];
+  // Every market already done: nothing is fetched again, the carried rows come back as they were.
+  const carried = await P.keywordTargets({ ads, account: '42', apps: [tide], gap: 1, progress: { week: whole.week, done: markets, rows: [{ term: 'kept' }], errors: 0 } });
+  assert.deepEqual(carried.rows, [{ term: 'kept' }]);
+  // Another week: the progress is dropped and the pass starts over.
+  const stale = await P.keywordTargets({ ads, account: '42', apps: [tide], gap: 1, progress: { week: { start: '2000-01-02' }, done: markets, rows: [{ term: 'old' }], errors: 0 } });
+  assert.ok(!stale.rows.some((r) => r.term === 'old'));
+});
+
 test('popularity answers are cached per Apple Ads account, never shared between accounts', async () => {
   P._clearCache();
   let n = 0;
