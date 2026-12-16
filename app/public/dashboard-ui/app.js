@@ -1592,7 +1592,7 @@
   async function loadKeywordsNow() {
     kwTried = true;
     if (OFF.has('keywords')) { KW = null; return; }
-    // Terms to aim for: computed once a day for the connections that have an Apple Ads key (null: none yet).
+    // Terms to aim for: computed once a week for the connections that have an Apple Ads key (null: none yet).
     // pending: Apple Ads is connected and the first list is still being computed.
     try { const t = await UB.targets(); kwPending = !!t?.pending; KW = kwPending ? null : t; } catch { KW = null; kwPending = false; }
   }
@@ -1729,7 +1729,7 @@
     const n = rows.length, days = new Set((RK.rows || []).flatMap((r) => (r.ranks || []).map((x) => x[0]))).size;
     $('#rk-hint').textContent = n
       ? `Last checked on ${longDay(RK.lastDay || rows[0].lastDay)}, ${nf.format(days)} day${days !== 1 ? 's' : ''} of history.${days < 8 ? ' The 7-day comparison appears after a week of checks.' : ''}`
-      : 'Where each app ranks in search, for the term in its name and for its target keywords, checked every day.';
+      : 'Where each app ranks in search, for the term in its name and for its target keywords, checked every day (a term outside the first 200 for a week is checked once a week).';
     if (!RK_FILTERS.some(([k]) => k === rkFilter)) rkFilter = 'all';
     bar.hidden = !n;
     radioBar(bar, RK_FILTERS.map(([k, label, f]) => [k, label, rows.filter(f).length]), rkFilter, (k) => { rkFilter = k; state.page.ranks = 0; render(); });
@@ -1841,7 +1841,7 @@
       if (!kwTried) { skelTable(host, 'keywords'); return; }
       tableReset(host, 'keywords'); host.replaceChildren(); const td = el('td');
       if (kwPending) emptyState(td, 'Computing your terms to aim for', 'Apple Ads is connected. The list is built in the background from the most frequent App Store searches in each app\'s categories and countries; the first one can take a few hours. Positions and the explorer already work.');
-      else emptyState(td, 'Terms to aim for need Apple Ads', 'They are picked from the most frequent App Store searches, which only Apple Ads gives. Add an Apple Ads key to a connection (Connections page): the list is ready within the hour. Positions and the explorer work without it.');
+      else emptyState(td, 'Terms to aim for need Apple Ads', 'They are picked from the most frequent App Store searches, which only Apple Ads gives. Add an Apple Ads key to a connection (Connections page): the first list takes a few hours, then it is renewed each week with Apple\'s figures. Positions and the explorer work without it.');
       host.append(el('tbody', {}, el('tr', {}, td))); return;
     }
     tools.hidden = legend.hidden = false;

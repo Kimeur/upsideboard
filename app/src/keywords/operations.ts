@@ -32,7 +32,7 @@ async function queued<T>(userId: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 const { namesFromStore, ranksView, runRanks } = ranksModule as any;
-const { explorePopularity, ideas, keywordTargets, popular, related, RULES, targetTerms } = popularityModule as any;
+const { explorePopularity, ideas, keywordTargets, lastWeek, popular, related, RULES, targetTerms } = popularityModule as any;
 
 // The Apple Ads key of a connection, when it is complete (a key pair made here waits for its ids). null otherwise.
 export function adsCredsOf(c: { id: string; userId: string; adsSecret: string | null; adsAccount: string | null }): AdsCreds | null {
@@ -333,13 +333,13 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
   const before = await readTargets();
   // The best Target terms of the last keyword pass join the day's ranks list.
   const r = await runRanks({ history, io: { all: (p: string) => client.all(p) }, save, log, extra: () => targetTerms(before?.kw), deadline, background: true });
-  if (!r.skipped) log(`${r.history.tracked?.length ?? 0} terms, ${r.checked} checked, ${r.errors} errors${r.stopped ? ", slice over, continues" : ""}`);
+  if (!r.skipped) log(`${r.history.tracked?.length ?? 0} terms, ${r.checked} checked, ${r.weekly} unranked for a week (checked weekly), ${r.errors} errors${r.stopped ? ", slice over, continues" : ""}`);
   if (r.stopped) {
     await again();
     return;
   }
 
-  // Terms to aim for: once a day (Apple's popularity is weekly), when the connection has Apple Ads.
+  // Terms to aim for: once a week (Apple's popularity is weekly), when the connection has Apple Ads.
   const creds = adsCredsOf(c);
   if (!creds) {
     if (c.adsSecret) log("keyword targets: Apple Ads key unreadable (server keys missing or changed), skipped");
@@ -355,8 +355,10 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
     progress = null;
   }
   if (!progress) {
-    // A list from a pass with errors is not fresh: the next hour tries again.
-    const fresh = before && before.kw?.rules === RULES && !before.kw?.errors && Date.now() - before.at.getTime() < 20 * 3600e3;
+    // Once a week: Apple's Search Term Popularity is weekly, so a list is fresh while it was built on the last full week
+    // Apple publishes. A list from a pass with errors, or an empty one (Apple may not have published the new week yet
+    // early on Sunday), is not fresh: the next hour tries again; with no terms that pass costs no iTunes call.
+    const fresh = before && before.kw?.rules === RULES && !before.kw?.errors && before.kw?.rows?.length > 0 && before.kw?.week?.start === lastWeek().start;
     if (fresh) return;
     if (before?.kw?.rows?.length && Date.now() - (targetTries.get(c.id) ?? 0) < 6 * 3600e3) {
       log("keyword targets: tried less than 6 h ago, last list kept");

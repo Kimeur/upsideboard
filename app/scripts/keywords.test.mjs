@@ -185,3 +185,15 @@ test('the shared iTunes queue: a background caller gives up at its deadline whil
   await assert.rejects(L.search('bg', 'US', { gap: 5000, background: true, until: Date.now() + 700 }), (e) => e instanceof L.Busy);
   assert.ok(Date.now() - t0 < 2000);
 });
+
+test('ranks: a term outside the first 200 at its last 7 checks is checked once a week', async () => {
+  const { weeklyNow } = await import('../src/keywords/ranks.ts');
+  const days = (n, from = '2026-12-01', v = 0) => Object.fromEntries(Array.from({ length: n }, (_, i) => [new Date(Date.parse(from) + i * 864e5).toISOString().slice(0, 10), v]));
+  const seven = days(7); // Dec 1 to Dec 7, all 0
+  assert.equal(weeklyNow(seven, '2026-12-08'), true, 'checked yesterday: skip');
+  assert.equal(weeklyNow(seven, '2026-12-13'), true, 'six days after the last check: still skip');
+  assert.equal(weeklyNow(seven, '2026-12-14'), false, 'a week after the last check: check');
+  assert.equal(weeklyNow(days(6), '2026-12-08'), false, 'fewer than 7 checks: daily');
+  assert.equal(weeklyNow({ ...seven, '2026-12-07': 150 }, '2026-12-08'), false, 'ranked at the last check: daily');
+  assert.equal(weeklyNow({ ...days(7), '2026-12-08': 0 }, '2026-12-08'), true, "today's own entry is ignored");
+});
