@@ -226,7 +226,7 @@
   <section class="view" id="view-revenue" data-view="revenue" aria-labelledby="h-rev" hidden>
     <h1 id="h-rev" class="visually-hidden">Monetization</h1>
     <div class="kpis" id="kpi-rev"></div>
-    <article class="panel ads-offer" id="ads-offer" hidden>
+    <article class="panel earn-offer" id="earn-offer" hidden>
       <div><h2>Ads in your apps?</h2><p class="hint">Add your AdMob ad revenue next to your store revenue: sign in with Google, read-only.</p></div>
       <a class="btn primary" href="/connections?admob=connect">Connect AdMob</a>
     </article>
@@ -235,10 +235,10 @@
       <article class="panel"><header class="panel-h"><h2>Products</h2></header><div class="scroll"><table class="tbl" id="t-products"></table></div></article>
       <article class="panel ios-only"><header class="panel-h"><h2>Subscriptions today</h2></header><div class="scroll"><table class="tbl" id="t-subs"></table></div></article>
     </div>
-    <div class="view-group" id="ads-panel" hidden>
-      <div class="kpis" id="kpi-ads"></div>
-      <article class="panel"><header class="panel-h"><h2>Ad revenue per day (AdMob)</h2><p class="hint">Estimated earnings, in <span data-cur>euros</span>. <span id="ads-hint"></span></p></header><div class="chart" id="ads-chart"></div></article>
-      <article class="panel"><header class="panel-h"><h2>Ad revenue by app</h2><p class="hint">eCPM: earnings per 1,000 impressions. Fill rate: share of ad requests that got an ad.</p></header><div class="scroll"><table class="tbl" id="t-ads"></table></div></article>
+    <div class="view-group" id="earn-panel" hidden>
+      <div class="kpis" id="kpi-earn"></div>
+      <article class="panel"><header class="panel-h"><h2>Ad revenue per day (AdMob)</h2><p class="hint">Estimated earnings, in <span data-cur>euros</span>. <span id="earn-hint"></span></p></header><div class="chart" id="earn-chart"></div></article>
+      <article class="panel"><header class="panel-h"><h2>Ad revenue by app</h2><p class="hint">eCPM: earnings per 1,000 impressions. Fill rate: share of ad requests that got an ad.</p></header><div class="scroll"><table class="tbl" id="t-earn"></table></div></article>
     </div>
   </section>
 
@@ -505,7 +505,7 @@
       <span id="st-sales"></span>
       <span id="st-analytics"></span>
       <span id="st-play" hidden></span>
-      <span id="st-ads" hidden></span>
+      <span id="st-earn" hidden></span>
       <span id="st-stream" aria-live="polite"></span>
       <span id="st-server" hidden></span>
     </div>
