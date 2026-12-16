@@ -485,8 +485,13 @@
     const W = host.clientWidth || 800, H = host.classList.contains('small') ? 200 : 260;
     const max = Math.max(money ? 0.01 : 1, d3.max(cur, (d) => d.v) || 0, d3.max(prev || [], (d) => d.v) || 0);
     const y = d3.scaleLinear([0, max], [H - 30, 14]).nice(4);
-    const yTicks = y.ticks(4).filter((v) => money || Number.isInteger(v));
-    const f = axisNum(money, yTicks.length > 1 ? yTicks[1] - yTicks[0] : 1);
+    // Money steps no finer than a cent: fewer ticks on tiny ranges (an all-zero day, a few cents of ad revenue).
+    let n = 4, yAll = y.ticks(n);
+    while (money && n > 1 && yAll.length > 1 && yAll[1] - yAll[0] < 0.01) yAll = y.ticks(--n);
+    yAll = yAll.filter((v) => money || Number.isInteger(v));
+    const f = axisNum(money, yAll.length > 1 ? yAll[1] - yAll[0] : 1);
+    // Steps finer than the currency's smallest unit would print the same label twice: keep the first of each.
+    const yTicks = yAll.filter((v, i) => i === 0 || f(v) !== f(yAll[i - 1]));
     const m = { t: 14, r: 14, b: 30, l: leftFor(yTicks.map(f)) };
     const x = d3.scaleLinear([0, Math.max(1, cur.length - 1)], [m.l, W - m.r]);
     const svg = d3.select(host).append('svg').attr('class', 'c-svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', `${label} per day, period and previous period`);
