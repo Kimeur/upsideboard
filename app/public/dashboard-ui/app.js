@@ -2641,7 +2641,7 @@
     }
 
     // Where the downloads come from.
-    const cty = [...agg('byCountry', r.start, r.end, (row, i) => row[i.country]).entries()].map(([cc, v]) => ({ cc, name: regionName(cc), ...v }));
+    const cty = [...agg('byCountry', r.start, r.end, (row, i) => row[i.country]).entries()].filter(([, v]) => v.downloads || v.revenue || v.trials).map(([cc, v]) => ({ cc, name: regionName(cc), ...v }));
     const maxD = Math.max(0, ...cty.map((x) => x.downloads));
     table($('#t-ap-countries'), 'ap-countries', [
       { key: 'name', label: 'Country', cell: (x) => el('span', { class: 'name', text: x.name }) },
@@ -3079,7 +3079,8 @@
       for (const k of ['daily', 'bySource', 'byCountry', 'byDevice', 'byPage', 'byReferrer', 'byVersion', 'byProduct', 'byProductPage']) if (F[k]) T[k] = unpack(F[k]);
       for (const k of Object.keys(T)) if (k.startsWith('p:') || k.startsWith('a:')) delete T[k];
       // AdMob ad revenue (facts.admob), when connected.
-      if (F.admob) for (const k of ['daily', 'byCountry']) if (F.admob[k]?.rows?.length) T[`a:${k}`] = unpack(F.admob[k]);
+      // Only the shape with ad measures of their own: an older one (revenue, impressions) would add to the store's.
+      if (F.admob) for (const k of ['daily', 'byCountry']) if (F.admob[k]?.rows?.length && F.admob[k].cols?.includes('adRevenue')) T[`a:${k}`] = unpack(F.admob[k]);
       // Google Play twins of the App Store tables (only for apps that are also on Android).
       if (F.play) for (const k of ['daily', 'byCountry', 'bySource', 'byDevice', 'byVersion', 'byProduct', 'ratings', 'vitals']) if (F.play[k]?.rows?.length) T[`p:${k}`] = unpack(F.play[k]);
       if (!F.play) state.os = '';
