@@ -37,6 +37,7 @@ Fill in `.env` (each line is explained in the file):
 | `POSTGRES_PASSWORD`, `JWT_SECRET` | Long random strings: `openssl rand -hex 32` for each. |
 | `ENCRYPTION_KEY` | Encrypts the store keys people connect: `openssl rand -base64 32`. Keep a copy apart from database backups. |
 | `ADMOB_CLIENT_ID`, `ADMOB_CLIENT_SECRET` | Optional, for AdMob ad revenue: see AdMob below. |
+| `ITUNES_DAILY_BUDGET` | Optional. iTunes Search calls a day for the rank and keyword jobs, split equally between connections (default 21600, three quarters of Apple's limit for one address). Each connection tracks at most 300 terms a day, never fewer than 30. |
 | `ADMIN_EMAILS` | Your email. Admins may always sign up. |
 | `SIGNUP_ALLOWLIST` | Other emails allowed to sign up, comma-separated. Nobody else can. `*` lets anyone sign up. |
 | `EMAIL_FROM`, `SMTP_*` | Sender and SMTP server for confirmation and reset emails. |

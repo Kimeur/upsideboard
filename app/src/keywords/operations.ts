@@ -31,7 +31,7 @@ async function queued<T>(userId: string, fn: () => Promise<T>): Promise<T> {
     else inFlight.delete(userId);
   }
 }
-const { namesFromStore, ranksView, runRanks } = ranksModule as any;
+const { fairShare, JOB_BUDGET, namesFromStore, ranksView, runRanks } = ranksModule as any;
 const { explorePopularity, ideas, keywordTargets, lastWeek, popular, related, RULES, targetTerms } = popularityModule as any;
 
 // The Apple Ads key of a connection, when it is complete (a key pair made here waits for its ids). null otherwise.
@@ -332,7 +332,10 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
   const again = () => rankJob.submit({ connectionId: c.id, slice }, { singletonKey: `ranks-next:${c.id}:${slice % 2}`, startAfter: 2 });
   const before = await readTargets();
   // The best Target terms of the last keyword pass join the day's ranks list.
-  const r = await runRanks({ history, io: { all: (p: string) => client.all(p) }, save, log, extra: () => targetTerms(before?.kw), deadline, background: true });
+  // Each connection's fair share of the daily iTunes budget (the list is built once a day, at the first slice).
+  const active = await StoreConnection.count({ where: { provider: PROVIDER_ASC, status: { not: "broken" } } });
+  const maxTerms = fairShare(active, Number(process.env.ITUNES_DAILY_BUDGET) || JOB_BUDGET);
+  const r = await runRanks({ history, io: { all: (p: string) => client.all(p) }, save, log, extra: () => targetTerms(before?.kw), deadline, background: true, maxTerms });
   if (!r.skipped) log(`${r.history.tracked?.length ?? 0} terms, ${r.checked} checked, ${r.weekly} unranked for a week (checked weekly), ${r.errors} errors${r.stopped ? ", slice over, continues" : ""}`);
   if (r.stopped) {
     await again();

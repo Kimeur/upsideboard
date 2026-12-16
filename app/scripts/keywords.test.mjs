@@ -197,3 +197,14 @@ test('ranks: a term outside the first 200 at its last 7 checks is checked once a
   assert.equal(weeklyNow({ ...seven, '2026-12-07': 150 }, '2026-12-08'), false, 'ranked at the last check: daily');
   assert.equal(weeklyNow({ ...days(7), '2026-12-08': 0 }, '2026-12-08'), true, "today's own entry is ignored");
 });
+
+test('ranks: each connection tracks its fair share of the daily iTunes budget, between 30 and 300 terms', async () => {
+  const { fairShare } = await import('../src/keywords/ranks.ts');
+  assert.equal(fairShare(1), 300);
+  assert.equal(fairShare(56), 300);
+  assert.equal(fairShare(57), 298);
+  assert.equal(fairShare(100), 136);
+  assert.equal(fairShare(500), 30);
+  assert.equal(fairShare(0), 300);
+  assert.equal(fairShare(10, 2000), 120);
+});

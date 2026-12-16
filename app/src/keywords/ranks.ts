@@ -9,6 +9,16 @@
 import { brandOf, Busy, DEPTH, nameTerms, search, storefrontOf } from "./lookup";
 
 export const SAME_DAY = 20 * 3600e3;
+// One server address gets about 28,800 iTunes calls a day (one every 3 s). A quarter stays free for page searches;
+// the rest is shared equally by the connections, minus what a connection's weekly keyword pass costs per day.
+export const JOB_BUDGET = 21_600;
+const TARGETS_PER_DAY = 80;
+export const MIN_TERMS = 30;
+// The number of terms one connection may track each day when `connections` share `budget` calls.
+export function fairShare(connections, budget = JOB_BUDGET) {
+  const n = Math.max(1, connections);
+  return Math.max(MIN_TERMS, Math.min(MAX_TERMS, Math.floor(budget / n) - TARGETS_PER_DAY));
+}
 export const MAX_TERMS = 300; // per account: 300 × 3 s = 15 min of iTunes calls a day at most
 const KEEP_DAYS = 400, TOP_DAYS = 90;
 const isLive = (info) => /READY_FOR_(DISTRIBUTION|SALE)/.test(info.attributes.state || info.attributes.appStoreState || "");
