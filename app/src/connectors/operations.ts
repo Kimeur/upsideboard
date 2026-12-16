@@ -494,17 +494,23 @@ export const finishAdmob: FinishAdmob<z.infer<typeof finishAdmobSchema>, { conne
       ? "Google didn't give access to AdMob: tick the AdMob box on Google's screen. Start again from Connections."
       : "Google refused this sign-in (it may have been used already or be too old). Start again from Connections.");
   }
+  // A failed connection gives back the new token only when no key of this user reads AdMob yet: the same Google login
+  // shares one grant, and revoking it would cut the keys already connected.
+  const dropToken = async () => {
+    const inUse = await context.entities.StoreConnection.count({ where: { userId: user.id, admobSecret: { not: null } } });
+    if (!inUse) await revoke(refreshToken);
+  };
   let account: { publisherId: string; name: string } | undefined;
   try {
     account = (await listAccounts(await accessToken({ client, refreshToken })))[0];
   } catch (e) {
-    await revoke(refreshToken);
+    await dropToken();
     throw new HttpError(502, (e as { status?: number })?.status === 403
       ? "This Google account signs in but AdMob refused it. Use the Google account of your AdMob account (or one invited to it)."
       : "AdMob didn't answer. Try again in a few minutes.");
   }
   if (!account) {
-    await revoke(refreshToken);
+    await dropToken();
     throw new HttpError(400, "This Google account has no AdMob account. Sign in with the one you use in AdMob.");
   }
   const label = `${account.publisherId}${account.name ? ` · ${account.name.slice(0, 60)}` : ""}`;
