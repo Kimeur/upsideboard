@@ -216,7 +216,7 @@ function Field({ label, value, wide }: { label: string; value: string; wide?: bo
   );
 }
 
-// The four sources, as on the Connections page (same "connected" rule), read-only here: each with its state.
+// The sources, as on the Connections page (same "connected" rule), read-only here: each with its state.
 const STATE: Record<string, [string, string]> = {
   ok: ["Synced", "ok"],
   syncing: ["Syncing", "wait"],
@@ -259,6 +259,16 @@ function Connections() {
       line: "Android downloads, revenue and countries.",
     },
   ];
+  // AdMob only where the install has its Google client (as on the Connections page), or once connected.
+  const admob = list.find((c) => !!c.admobAccount);
+  if (data?.admobReady || admob)
+    rows.push({
+      id: "admob",
+      name: "AdMob",
+      on: !!admob,
+      pill: admob ? ["Connected", "ok"] : ["Not connected", "off"],
+      line: admob ? `Ad revenue from ${admob.admobAccount}` : "Ad revenue, by app and country.",
+    });
   const count = rows.filter((r) => r.on).length;
   return (
     <Section id="st-conn" title="Connections" hint={isLoading ? "Loading…" : `${count} of ${rows.length} sources connected.`}>
