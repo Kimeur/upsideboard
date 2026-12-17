@@ -47,6 +47,20 @@ export function adsCredsOf(c: { id: string; userId: string; adsSecret: string | 
   }
 }
 
+// Why a connection's Apple Ads key cannot be used, for the logs (never the key itself).
+function adsKeyProblem(c: { id: string; userId: string; adsSecret: string | null; adsAccount: string | null }): string {
+  if (!c.adsAccount) return "key pair made, ids not entered yet";
+  const keys = serverKeys();
+  if (!keys) return "server encryption keys missing";
+  let creds: any;
+  try {
+    creds = JSON.parse(decrypt(c.adsSecret!, keys.all, adsSecretContext(c.id, c.userId)));
+  } catch {
+    return "key unreadable with the current server keys";
+  }
+  return creds?.clientId && creds?.teamId && creds?.keyId && creds?.accountId ? "unknown" : "key incomplete (an id is missing)";
+}
+
 // The account's Apple Ads: the first connection with a working key.
 async function userAds(context: Ctx): Promise<{ ads: AdsClient; account: string } | null> {
   const user = requireUser(context);
@@ -345,7 +359,7 @@ export const trackRankings: TrackRankings<JobArgs, void> = async (args, context)
   // Terms to aim for: once a week (Apple's popularity is weekly), when the connection has Apple Ads.
   const creds = adsCredsOf(c);
   if (!creds) {
-    if (c.adsSecret) log("keyword targets: Apple Ads key unreadable (server keys missing or changed), skipped");
+    if (c.adsSecret) log(`keyword targets: Apple Ads key not usable (${adsKeyProblem(c)}), skipped`);
     return;
   }
   const progressWhere = { connectionId_kind_key: { connectionId: c.id, kind: KIND, key: TARGETS_PROGRESS } };
