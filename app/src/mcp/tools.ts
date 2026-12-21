@@ -639,7 +639,8 @@ async function getOpportunities(args, store) {
   return {
     connection_id: conn.id,
     period: { label: r.label, from: r.start, to: r.end, previous_from: r.pStart, previous_to: r.pEnd, sales_until: r.salesGap ? facts.latestSalesDate : r.end },
-    summary: `${items.length ? `${nfEn.format(items.length)} opportunit${items.length !== 1 ? "ies" : "y"} across ${nfEn.format(full.length)} app${full.length !== 1 ? "s" : ""}${strong ? `, ${nfEn.format(strong)} of them high impact` : ""}, ${period}.` : `No opportunities found, ${period}.`}${missing ? ` ${missing}` : ""}`,
+    summary: `${items.length ? `${nfEn.format(items.length)} open opportunit${items.length !== 1 ? "ies" : "y"} across ${nfEn.format(full.length)} app${full.length !== 1 ? "s" : ""}${strong ? `, ${nfEn.format(strong)} of them high impact` : ""}, ${period}.` : `No opportunities found, ${period}.`}${missing ? ` ${missing}` : ""}`,
+    note: "Opportunities marked done or dismissed on the dashboard are remembered in that browser only, so every one is listed here.",
     apps: apps.map((x) => ({
       app_id: String(x.appId),
       app: x.app,

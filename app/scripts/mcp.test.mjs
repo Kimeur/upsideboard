@@ -299,7 +299,7 @@ test('get_opportunities: the page\'s items, wording and prompt, over the page\'s
   const one = (await runTool('get_opportunities', { app: 'Notes' }, growthStore())).apps[0];
   assert.deepEqual(one.opportunities, app.opportunities);
   assert.equal(one.prompt_all, O.prompt(one.opportunities.map((o) => ({ ...o, appId: '111', app: 'Notes', gain: o.estimated_gain })), { period: 'last 30 days' }));
-  assert.match(r.summary, /^\d+ opportunities across 1 app, \d+ of them high impact, last 30 days\.$/);
+  assert.match(r.summary, /^\d+ open opportunities across 1 app, \d+ of them high impact, last 30 days\.$/);
 });
 
 test('get_opportunities: presets and custom periods as on the page; missing files are said; wrong period refused', async () => {
