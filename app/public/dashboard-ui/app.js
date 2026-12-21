@@ -961,7 +961,8 @@
     if (opsReady() && !OFF.has('opportunities')) {
       const o = opsNow(range());
       ops = o.open.map(opKey);
-      const fresh = prev?.ops ? ops.filter((k) => !prev.ops.includes(k)).length : null;
+      const opsDays = Math.round((Date.parse(range().end) - Date.parse(range().start)) / 864e5) + 1;
+      const fresh = prev?.ops && prev.opsDays === opsDays ? ops.filter((k) => !prev.ops.includes(k)).length : null;
       const hi = o.open.filter((x) => x.impact === 'high').length;
       tile('Opportunities', `${fmt.int(o.open.length)} open`, fresh ? `${nf.format(fresh)} new since your last visit${hi ? `, ${nf.format(hi)} high impact` : ''}` : hi ? `${nf.format(hi)} high impact` : 'none high impact', 'opportunities');
     }
@@ -969,7 +970,8 @@
     $('#since').hidden = !tiles.length;
     $('#since-hint').textContent = prev ? `Compared with your last visit, ${timeFmt(prev.at)}. Downloads and revenue: the last day Apple published.` : 'First visit on this browser: compared with the day before.';
     // Only the full picture is remembered (all apps), so a visit scoped to one app does not hide the others' news.
-    if (!state.app && opsReady()) visitWrite({ ratings, ranks: ranks || prev?.ranks || null, ops: ops || prev?.ops || null });
+    const opsDays = Math.round((Date.parse(range().end) - Date.parse(range().start)) / 864e5) + 1;
+    if (!state.app && opsReady()) visitWrite({ ratings, ranks: ranks || prev?.ranks || null, ops: ops || prev?.ops || null, opsDays: ops ? opsDays : prev?.opsDays ?? null });
   }
 
   function overview(r) {
@@ -2508,7 +2510,7 @@
   // Opportunities over the range, split into open and handled, computed once per range, app and data state.
   let opCache = null;
   function opsNow(r) {
-    const k = [r.start, r.end, state.app, state.os, !!KW, !!RK, analyticsLive(), localStorage.getItem(OP_KEY) || ''].join('~');
+    const k = [F?.generatedAt, r.start, r.end, state.app, state.os, !!KW, !!RK, analyticsLive(), localStorage.getItem(OP_KEY) || ''].join('~');
     if (opCache?.k !== k) {
       const res = opportunities(r), all = opHandledAll();
       const open = [], handled = [];
@@ -3153,6 +3155,7 @@
     if (state.view in NO_OS) state.os = '';
     try { RENDER[state.view](r); } catch (e) { console.error(e); $(`#view-${state.view}`).prepend(el('p', { class: 'empty error view-error', text: 'Part of this view could not be drawn. Reload the page; if it persists, the data from the last update may be incomplete.' })); }
     finally { state.os = keepOs; }
+    if (!state.app && opsReady() && !OFF.has('opportunities')) { try { opsNow(r); } catch (e) { console.error(e); } }
     // The live strip follows the chosen app, and may have had its answer before the figures were there to draw it.
     if (state.view === 'overview') drawLive(true);
   }
