@@ -973,14 +973,17 @@
     const playCol = { key: 'android', label: 'Google Play', cell: (x) => el('span', { class: `chip-s ${onPlay(x.id) ? 'ok' : 'muted'}`, text: onPlay(x.id) ? 'live' : '—' }), sortable: false };
     const cols = [
       { key: 'name', label: 'App', cell: (x) => appLink(x.id, !mini && state.app === x.id ? 'Selected in the header' : undefined) },
-      ...(mini ? [android() ? playCol : storeCol] : [{ key: 'model', label: 'Model' }, storeCol, playCol, { key: 'rW', label: 'Rating worldwide', m: 'rating', num: true, fmt: (v, x) => `${nf1.format(v)} (${nf.format(x.rWn)})` }, { key: 'rUS', label: 'Rating US', m: 'rating', num: true, fmt: (v, x) => `${nf1.format(v)} (${nf.format(x.rUSn)})` }, { key: 'rFR', label: 'Rating FR', m: 'rating', num: true, fmt: (v, x) => `${nf1.format(v)} (${nf.format(x.rFRn)})` }]),
+      ...(mini ? [android() ? playCol : storeCol] : []),
       { key: 'downloads', label: 'Downloads', num: true, fmt: fmt.int },
       { key: 'change', label: 'vs previous period', num: true, cell: (x) => (x.change == null ? document.createTextNode(x.downloads ? 'new' : '—') : delta(x.downloads, x.dPrev)) },
       { key: 'spark', label: 'Trend', cell: (x) => spark(x.spark, { w: 96, h: 24 }) },
       { key: 'trials', label: 'Trials', num: true, fmt: fmt.int },
       { key: 'revenue', label: hasAds() ? 'Store revenue' : 'Revenue', num: true, fmt: fmt.eur },
       ...(hasAds() && !mini ? [{ key: 'adRevenue', label: 'Ad revenue', m: 'adRevenue', num: true, fmt: fmt.eur }] : []),
+      ...(mini ? [] : [{ key: 'rW', label: 'Rating worldwide', m: 'rating', num: true, fmt: (v, x) => `${nf1.format(v)} (${nf.format(x.rWn)})` }, { key: 'rUS', label: 'Rating US', m: 'rating', num: true, fmt: (v, x) => `${nf1.format(v)} (${nf.format(x.rUSn)})` }, { key: 'rFR', label: 'Rating FR', m: 'rating', num: true, fmt: (v, x) => `${nf1.format(v)} (${nf.format(x.rFRn)})` }]),
       ...(mini ? [] : [{ key: 'sessions', label: 'Sessions', num: true, fmt: (v) => (analyticsLive() ? nf.format(v) : '—') }, { key: 'crashes', label: 'Crashes', num: true, cell: (x) => document.createTextNode(analyticsLive() || android() ? (x.crashes ? `${nf.format(x.crashes)}${x.crashRate != null ? ` (${nf1.format(x.crashRate * 1000)} ‰)` : ''}` : '0') : '—') }, { key: 'subscribers', label: 'Subscribers', m: 'subscribers', num: true, fmt: fmt.int }, { key: 'activeTrials', label: 'Active trials', m: 'subscribers', num: true, fmt: fmt.int }]),
+      // Figures first, so Downloads, Trend and Revenue show without scrolling; the model and the store states close the row.
+      ...(mini ? [] : [{ key: 'model', label: 'Model' }, storeCol, playCol]),
     ];
     if (!mini) {
       // Worldwide total over every app, next to the table.

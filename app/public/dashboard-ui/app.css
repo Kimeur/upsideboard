@@ -1159,3 +1159,21 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 /* Narrower side padding on narrow cards, so a big figure ("€4,584.27" in a sixth of the row) keeps clear of the border.
    Not container units: container-type on .kpi breaks its subgrid rows and cuts the caption. */
 .kpi { padding-inline: clamp(var(--space-sm), 1.4vw, var(--space-lg)); }
+
+/* Layout sweep, 21 Dec 2026 */
+/* Two cards side by side: a long list (.fit) takes its neighbour's height and scrolls inside, instead of leaving a big
+   gap under the short card. contain: size keeps the list from setting the row height; it still gets at least 12rem. */
+@media (min-width: 60.01rem) {
+  .grid > .panel.fit { align-self: stretch; display: flex; flex-direction: column; }
+  .grid > .panel.fit > .scroll, .grid > .panel.fit > .actions { flex: 1 1 0; contain: size; min-height: 12rem; overflow-y: auto; }
+  .grid > .panel.fit thead th { position: sticky; top: 0; z-index: 1; background: var(--color-panel); }
+}
+/* Priority pills: the column is as wide as the widest pill in the list, so the text starts right after it. */
+.actions, .kw-next { grid-template-columns: max-content minmax(0, 1fr) auto; }
+.actions li, .kw-next li { grid-column: 1 / -1; grid-template-columns: subgrid; }
+.actions li > :not(.prio) { grid-column: 2 / -1; }
+@media (max-width: 40rem) { .kw-next li { grid-template-columns: minmax(0, 1fr) auto; } }
+/* Wide tables in a card: headers may wrap onto two lines, and the app name stays in view while the table scrolls sideways. */
+#t-apps th, #t-ret-subs th { white-space: normal; min-width: 4.5em; vertical-align: bottom; }
+#t-apps tbody td:first-child, #t-apps thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--color-panel); box-shadow: 1px 0 0 var(--color-rule); }
+#t-ret-subs th, #t-ret-subs td { padding-inline: 6px; }
