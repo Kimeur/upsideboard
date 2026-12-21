@@ -11,6 +11,22 @@ const SCRIPTS = ["vendor/d3.min.js", "vendor/topojson-client.min.js", "explore.j
 // too. Imported on mount, before the scripts are added, so the pages that never show the dashboard do not carry them.
 const loadOpportunities = () => import("../shared/opportunities.js");
 
+// Fetch the stylesheet and scripts while the page still waits on the server (the session, the connections), so they
+// are in the browser cache when DashboardMount adds them. Once per page load.
+let preloaded = false;
+export function preloadDashboard() {
+  if (preloaded || typeof document === "undefined") return;
+  preloaded = true;
+  // app.css @imports tokens.css and base.css: fetched only once app.css is in, unless asked for here.
+  for (const [href, as] of [...[...STYLES, "tokens.css", "base.css"].map((f) => [f, "style"]), ...SCRIPTS.map((f) => [f, "script"])]) {
+    const link = document.createElement("link");
+    link.rel = "preload";
+    link.as = as;
+    link.href = BASE + href;
+    document.head.append(link);
+  }
+}
+
 // What app.js reads its data through (window.__ub). `off`: views whose data has no backend (hidden, never asked).
 // `storage`: where the scripts keep their small per-browser memory, when not in localStorage (the demo keeps its own).
 export type Bridge = {

@@ -71,6 +71,8 @@ const TAB_EVENT = "ub:settings-tab";
 // Old #users links open the Users tab.
 let lastTab: Tab = typeof window !== "undefined" && window.location.hash.startsWith("#users") ? "users" : "profile";
 export const openSettingsTab = (tab: Tab) => { lastTab = tab; window.dispatchEvent(new CustomEvent(TAB_EVENT, { detail: tab })); };
+// The dashboard script (app.js) opens a tab with the same event before showing Settings: remember it for the first draw.
+if (typeof window !== "undefined") window.addEventListener(TAB_EVENT, (e) => { const t = (e as CustomEvent<Tab>).detail; if (TABS.some((x) => x.id === t)) lastTab = t; });
 
 // The account menu at the foot of the sidebar: avatar and name, opening upward on Settings, Connections, the plan and
 // Log out. Settings and Users are views of the dashboard (hash links); Connections is its own page.
@@ -137,6 +139,9 @@ function Freshness() {
 export function SettingsView({ user }: { user: User }) {
   const [picked, setTab] = useState<Tab>(lastTab);
   const tab: Tab = picked === "users" && !user.isAdmin ? "profile" : picked;
+  // Tabs opened at least once stay mounted (hidden): a new AI key is shown once and must survive a tab switch.
+  const [opened, setOpened] = useState<Set<Tab>>(() => new Set([tab]));
+  if (!opened.has(tab)) setOpened(new Set([...opened, tab]));
   useEffect(() => {
     const on = (e: Event) => setTab((e as CustomEvent<Tab>).detail);
     window.addEventListener(TAB_EVENT, on);
@@ -157,6 +162,8 @@ export function SettingsView({ user }: { user: User }) {
             </button>
           ))}
         </nav>
+        {/* The tabs that ask the server (Appearance, Connections, AI assistants, Users) are drawn from their first opening
+            on: this view sits in every dashboard page load, and their requests used to run on the Overview too. */}
         <div className="sx-main">
           <div hidden={tab !== "profile"}>
             <Section id="st-acct" title="Profile" hint="Your log-in and plan.">
@@ -181,15 +188,15 @@ export function SettingsView({ user }: { user: User }) {
               <Section id="st-notif" title="Notifications"><p className="st-line">Email alerts need an account with an email address.</p></Section>
             )}
           </div>
-          <div hidden={tab !== "appearance"}><Appearance /></div>
-          <div hidden={tab !== "connections"}><Connections /></div>
+          {opened.has("appearance") && <div hidden={tab !== "appearance"}><Appearance /></div>}
+          {opened.has("connections") && <div hidden={tab !== "connections"}><Connections /></div>}
           <div hidden={tab !== "data"}>
             <Section id="st-data" title="Data freshness" hint="Up to which day each source has reported, and when Upsideboard last checked.">
               <Freshness />
             </Section>
           </div>
           {user.isAdmin && tab === "users" && <UsersView user={user} />}
-          <div hidden={tab !== "ai"}><McpKey /></div>
+          {opened.has("ai") && <div hidden={tab !== "ai"}><McpKey /></div>}
           <div hidden={tab !== "danger"}>
             <Section id="st-del" title="Delete the account" hint="Your account, your store keys and every figure collected for you." danger>
               <p className="st-line">
