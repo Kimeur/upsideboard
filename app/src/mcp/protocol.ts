@@ -16,7 +16,9 @@ export const SERVER_INFO = { name: "upsideboard", title: "Upsideboard", version:
 export const INSTRUCTIONS =
   "Upsideboard holds the App Store Connect figures (and Google Play and RevenueCat when connected) of the user's apps. " +
   "Start with list_apps, then get_metrics for trends, get_breakdown to see where downloads or revenue come from, " +
-  "get_alerts for what changed, and get_live_events for today's purchases. Everything is read-only.";
+  "get_alerts for what changed, and get_live_events for today's purchases. For what to work on: get_opportunities (the " +
+  "dashboard's Opportunities, each with a ready-to-paste prompt), get_keyword_opportunities, get_keyword_rankings, " +
+  "get_keyword_targets, and explore_keyword to check any search term live. Everything is read-only.";
 
 const header = (headers, name) => {
   const v = headers?.[name.toLowerCase()];

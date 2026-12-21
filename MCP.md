@@ -5,7 +5,7 @@ Upsideboard has a [Model Context Protocol](https://modelcontextprotocol.io) serv
 - **Address:** `https://upsideboard.com/api/mcp` (self-hosted: `<PUBLIC_URL>/api/mcp`).
 - **Transport:** Streamable HTTP, stateless, JSON answers. Protocol versions 2026-07-28, 2025-11-25, 2025-06-18 and 2025-03-26.
 - **Authentication:** a personal key, sent as `Authorization: Bearer ub_mcp_...`. Make it on the Account page; it is shown once. Making a new key replaces the old one, and deleting it cuts access at once.
-- **Read-only:** no tool changes anything. Each key reads only its owner's connections. `explore_keyword` is the only tool that asks Apple live (App Store search, and Apple Ads when a key is connected), like the Explorer page.
+- **Read-only:** no tool changes your data. Each key reads only its owner's connections. `explore_keyword` is the only tool that asks Apple live (App Store search, and Apple Ads with your Apple Ads key when one is connected), like the Explorer page: it shares that page's limits (120 lookups a minute, 4 at a time per account) and fills the server's shared App Store search cache, but it does not add the term to your own record of looked-up terms.
 
 ## Tools
 
@@ -20,7 +20,7 @@ Upsideboard has a [Model Context Protocol](https://modelcontextprotocol.io) serv
 | `get_keyword_opportunities` | The Keyword opportunities panel: the search terms each app can still win per country, where to put them (start of the name, subtitle, keyword field), a prompt for each, and the terms set aside with the reason. |
 | `get_keyword_rankings` | Tracked App Store search rankings: today's rank, the rank 7 days ago, places gained or lost, best rank, 30-day move, unstable terms, and a summary. |
 | `get_keyword_targets` | Terms to aim for: the most frequent searches in each app's niche (Apple Ads), with popularity, competition, your rank and a verdict. Needs an Apple Ads key. |
-| `explore_keyword` | The Explorer: any term compared across up to 10 countries, looked up live: popularity, verdict, names that start with the term, the #1 app, difficulty, your ranks, the first ten apps, suggestions and related searches. |
+| `explore_keyword` | The Explorer: any term compared across up to 5 countries, looked up live: popularity, verdict, names that start with the term, the #1 app, difficulty, your ranks, the first ten apps, suggestions and related searches. |
 
 The opportunity tools return the same items, figures and wording as the dashboard: the server runs the dashboard's own rules (`app/src/shared/opportunities.js`) on the same figures and keyword files.
 
@@ -33,11 +33,11 @@ The opportunity tools return the same items, figures and wording as the dashboar
 | `get_breakdown` | `dimension` (required: `country`, `source`, `device`, `page_type`, `referrer`, `version`, `product`, `product_page`), `metric`, `connection_id`, `app`, `from`, `to`, `limit` (default 20) |
 | `get_alerts` | `connection_id`, `level` (`high`, `medium`, `good`, `info`), `limit` (default 50), `weeks` (default 2) |
 | `get_live_events` | `days` (default 7), `limit` (default 50) |
-| `get_opportunities` | `connection_id`, `app`, `period` (`1d`, `7d`, `30d`, `90d`, `tw`, `lw`, `tm`, `lm`, `all`; default `30d`, as on the page), or a custom `from` / `to` |
-| `get_keyword_opportunities` | `app`, `limit` (terms per app, default 6 as on the page, at most 50) |
+| `get_opportunities` | `connection_id`, `app` (with one app, the answer adds `prompt_all`, one prompt for all its items), `period` (`1d`, `7d`, `30d`, `90d`, `tw`, `lw`, `tm`, `lm`, `all`; default `30d`, as on the page), or a custom `from` / `to` |
+| `get_keyword_opportunities` | `app` (with one app, the answer adds `prompt_all`), `limit` (terms per app, default 6 as on the page, at most 50). Covers the apps of every connection; at most 20 set-aside terms per app are listed, with the count of the others. |
 | `get_keyword_rankings` | `app`, `country` (e.g. `US`), `filter` (`all`, `top10`, `mid` = 11 to 50, `far` = beyond 50 or not ranked, `moving`), `term` (text it contains), `history` (add the last 30 days), `limit` (default 50) |
 | `get_keyword_targets` | `app`, `country`, `verdict` (`top` = Target and Possible, the default; `Target`, `Possible`, `Hard`, `Brand`, `To check`, `all`), `term`, `limit` (default 50) |
-| `explore_keyword` | `term` (required, 2 to 60 characters), `countries` (up to 10 storefront codes; default `["US"]`; China is not offered) |
+| `explore_keyword` | `term` (required, 2 to 60 characters), `countries` (up to 5 storefront codes, against 10 on the page, so the answer comes back within a minute: Apple is asked about 3 seconds apart; default `["US"]`; China is not offered) |
 
 ### Every day with an assistant
 

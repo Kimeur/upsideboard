@@ -295,7 +295,10 @@ test('get_opportunities: the page\'s items, wording and prompt, over the page\'s
   assert.ok(app.opportunities.some((o) => o.title === 'One ranking down over 7 days' && o.evidence.startsWith('"memo pad" (United States): #6 → #30')));
   assert.ok(app.opportunities.some((o) => o.title === 'Keyword to take: thought diary'));
   // The same items as the shared rules give on the same input, and the summary line of the page.
-  assert.equal(app.prompt_all, O.prompt(app.opportunities.map((o) => ({ ...o, appId: '111', app: 'Notes', gain: o.estimated_gain })), { period: 'last 30 days' }));
+  assert.equal(app.prompt_all, undefined); // the page's "Copy all for this app": only when one app is asked
+  const one = (await runTool('get_opportunities', { app: 'Notes' }, growthStore())).apps[0];
+  assert.deepEqual(one.opportunities, app.opportunities);
+  assert.equal(one.prompt_all, O.prompt(one.opportunities.map((o) => ({ ...o, appId: '111', app: 'Notes', gain: o.estimated_gain })), { period: 'last 30 days' }));
   assert.match(r.summary, /^\d+ opportunities across 1 app, \d+ of them high impact, last 30 days\.$/);
 });
 
@@ -322,6 +325,8 @@ test('get_keyword_opportunities: open terms with where to put them and a prompt;
   assert.deepEqual(app.set_aside.find((d) => d.term === 'big brand'), { term: 'big brand', country: 'GB', reason: 'too contested' });
   assert.deepEqual(app.set_aside.find((d) => d.term === 'quick ideas'), { term: 'quick ideas', country: 'US', reason: 'already in the name or subtitle' });
   assert.match(r.summary, /term(s)? to work on, from the largest expected gain to the smallest/);
+  assert.equal(app.prompt_all, undefined);
+  assert.match((await runTool('get_keyword_opportunities', { app: '111' }, growthStore())).apps[0].prompt_all ?? '', /^App: Notes/);
   const empty = await runTool('get_keyword_opportunities', {}, growthStore({ ranks: null, targets: null }));
   assert.deepEqual(empty.apps, []);
   assert.match(empty.note, /Rankings not collected yet/);
@@ -381,5 +386,5 @@ test('explore_keyword: one row per country, own apps marked, failed countries sa
   assert.deepEqual((await runTool('explore_keyword', { term: 'idea board' }, s)).countries.map((x) => x.country), ['US']);
   await assert.rejects(runTool('explore_keyword', { term: 'x' }, s), ToolError);
   await assert.rejects(runTool('explore_keyword', { term: 'idea', countries: ['CN'] }, s), /Unknown or unsupported country CN/);
-  await assert.rejects(runTool('explore_keyword', { term: 'idea', countries: EXPLORE_COUNTRIES.slice(0, 11) }, s), /At most 10/);
+  await assert.rejects(runTool('explore_keyword', { term: 'idea', countries: EXPLORE_COUNTRIES.slice(0, 6) }, s), /At most 5/);
 });

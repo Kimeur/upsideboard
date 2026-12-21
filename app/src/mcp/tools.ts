@@ -34,6 +34,9 @@ const READ_ONLY = { readOnlyHint: true, openWorldHint: false };
 // The dashboard's period presets (app.js PRESETS), with the labels its Opportunities view puts in the prompts.
 const PERIODS = { "1d": "Last day", "7d": "Last 7 days", "30d": "Last 30 days", "90d": "Last 90 days", tw: "This week", lw: "Last week", tm: "This month", lm: "Last month", all: "All time" };
 // The Explorer's storefronts (src/keywords/lookup.ts EXPLORE_COUNTRIES; the tests check they match). China stays out.
+// The page compares up to 10; Apple is asked about 3 s apart for every account, so the tool stops at 5 to answer
+// well within the proxy's 60-second limit.
+const EXPLORE_MAX = 5;
 export const EXPLORE_COUNTRIES = ["US", "JP", "GB", "DE", "FR", "CA", "AU", "KR", "IT", "ES", "BR", "MX", "IN", "NL", "CH", "SE", "BE", "AT", "IE", "NZ", "SG", "TW", "HK", "SA", "AE", "TR", "ID", "PL", "NO", "DK", "FI", "PT"];
 
 export const TOOLS = [
@@ -122,7 +125,7 @@ export const TOOLS = [
     name: "get_opportunities",
     title: "Opportunities",
     description:
-      "The dashboard's Opportunities list: for each app, what would bring the most downloads or revenue over a period (search taps, product page conversion, trials, trial-to-paid, silent or promising countries, ratings, custom product pages, deletions, crashes, momentum, keywords to take, rankings near the top 10 or lost), biggest first. Each item has the figure that shows it, the next step, an estimated gain when one can be computed, and a ready-to-paste prompt for the app's work session. Same items, figures and wording as the page.",
+      "The dashboard's Opportunities list: for each app, what would bring the most downloads or revenue over a period (search taps, product page conversion, trials, trial-to-paid, silent or promising countries, ratings, custom product pages, deletions, crashes, momentum, keywords to take, rankings near the top 10 or lost), biggest first. Each item has the figure that shows it, the next step, an estimated gain when one can be computed, and a ready-to-paste prompt for the app's work session. When one app is asked, also one prompt for all its items. Same items, figures and wording as the page.",
     inputSchema: {
       type: "object",
       properties: {
@@ -140,7 +143,7 @@ export const TOOLS = [
     name: "get_keyword_opportunities",
     title: "Keyword opportunities",
     description:
-      "The search terms each app can still win, per country, best expected gain first: popularity, competition, current rank, where to put the term (start of the name, subtitle or keyword field), the action and a ready-to-paste prompt. Also lists the terms set aside and why (already in the name or subtitle, another app's brand, off topic, country not served, too contested, held by Apple apps, already in the top 3). Same list as the Keyword opportunities panel.",
+      "The search terms each app can still win, per country, best expected gain first: popularity, competition, current rank, where to put the term (start of the name, subtitle or keyword field), the action and a ready-to-paste prompt. Also lists the terms set aside and why (already in the name or subtitle, another app's brand, off topic, country not served, too contested, held by Apple apps, already in the top 3). Same list as the Keyword opportunities panel. When one app is asked, also one prompt for all its terms.",
     inputSchema: {
       type: "object",
       properties: {
@@ -192,12 +195,12 @@ export const TOOLS = [
     name: "explore_keyword",
     title: "Explore a keyword",
     description:
-      "The Explorer: any search term compared across up to 10 App Store countries, looked up live. For each country: popularity out of 100 (with an Apple Ads key), a verdict (winnable, hard, avoid), how many of the first 25 names start with the term, the #1 app and its ratings, a difficulty score, where your apps rank, the first ten apps, the App Store's suggestions and related searches. Slower than the other tools (Apple is asked a few seconds apart) and limited to 120 lookups a minute.",
+      "The Explorer: any search term compared across up to 5 App Store countries, looked up live. For each country: popularity out of 100 (with an Apple Ads key), a verdict (winnable, hard, avoid), how many of the first 25 names start with the term, the #1 app and its ratings, a difficulty score, where your apps rank, the first ten apps, the App Store's suggestions and related searches. Slower than the other tools (Apple is asked a few seconds apart) and limited to 120 lookups a minute.",
     inputSchema: {
       type: "object",
       properties: {
         term: { type: "string", minLength: 2, maxLength: 60, description: "The search term, 2 to 60 characters." },
-        countries: { type: "array", items: { type: "string", enum: EXPLORE_COUNTRIES }, minItems: 1, maxItems: 10, description: "Storefronts to compare (China is not offered). Default: US." },
+        countries: { type: "array", items: { type: "string", enum: EXPLORE_COUNTRIES }, minItems: 1, maxItems: EXPLORE_MAX, description: `Storefronts to compare, at most ${EXPLORE_MAX} (China is not offered). Default: US.` },
       },
       required: ["term"],
       additionalProperties: false,
@@ -654,7 +657,8 @@ async function getOpportunities(args, store) {
         dashboard_view: VIEW_LABEL[o.view] ?? o.view,
         prompt: promptOf(o, period),
       })),
-      prompt_all: x.items.length > 1 ? promptOf(x.items, period) : undefined,
+      // The page's "Copy all for this app": only when one app is asked, to keep the answer small.
+      prompt_all: ids && x.items.length > 1 ? promptOf(x.items, period) : undefined,
     })),
   };
 }
@@ -662,11 +666,13 @@ async function getOpportunities(args, store) {
 // The page writes the Opportunities view's period into these prompts too; the keyword list does not depend on it, so
 // the tool uses the page's default.
 const KW_PERIOD = PERIODS["30d"].toLowerCase();
+const SET_ASIDE_MAX = 20;
 const KW_WHERE = { name: "Start of name", subtitle: "Subtitle", keywords: "Keyword field", launch: "Name, at launch" };
 async function getKeywordOpportunities(args, store) {
   const limit = int(args.limit, 6, 1, 50, "limit");
   const apps = await allApps(store);
   const scoped = pickFromList(apps, args.app);
+  const one = args.app !== undefined && args.app !== null;
   const { KW, RK, kwPending } = await keywordFiles(store);
   if (!KW && !RK) return { apps: [], note: "Rankings not collected yet: the first pass runs within the hour after a key is added." };
   const rk = rankTools(RK);
@@ -700,8 +706,9 @@ async function getKeywordOpportunities(args, store) {
         action: o.action,
         prompt: promptOf(o, KW_PERIOD),
       })),
-      prompt_all: x.items.length > 1 ? promptOf(x.items.slice(0, limit), KW_PERIOD) : undefined,
-      set_aside: x.dropped.map((d) => ({ term: d.term, country: d.country, reason: d.reason })),
+      prompt_all: one && x.items.length > 1 ? promptOf(x.items.slice(0, limit), KW_PERIOD) : undefined,
+      set_aside: x.dropped.slice(0, SET_ASIDE_MAX).map((d) => ({ term: d.term, country: d.country, reason: d.reason })),
+      set_aside_more: x.dropped.length > SET_ASIDE_MAX ? x.dropped.length - SET_ASIDE_MAX : undefined,
     })),
   };
 }
@@ -843,7 +850,7 @@ async function exploreKeyword(args, store) {
   countries = [...new Set(countries.map((c) => String(c).toUpperCase()))];
   const bad = countries.filter((c) => !EXPLORE_COUNTRIES.includes(c));
   if (bad.length) throw new ToolError(`Unknown or unsupported country ${bad.join(", ")}. Known: ${EXPLORE_COUNTRIES.join(", ")}.`);
-  if (countries.length > 10) throw new ToolError("At most 10 countries at once.");
+  if (countries.length > EXPLORE_MAX) throw new ToolError(`At most ${EXPLORE_MAX} countries at once.`);
   const ownIds = new Set((await allApps(store)).map((a) => String(a.id)));
   // At most 3 countries asked at once, like the page: the server takes 4 lookups per account at a time.
   const out = new Array(countries.length);
