@@ -1167,6 +1167,7 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
   .grid > .panel.fit { align-self: stretch; display: flex; flex-direction: column; }
   .grid > .panel.fit > .scroll, .grid > .panel.fit > .actions { flex: 1 1 0; contain: size; min-height: 12rem; overflow-y: auto; }
   .grid > .panel.fit thead th { position: sticky; top: 0; z-index: 1; background: var(--color-panel); }
+  .grid > .panel.fit th { white-space: normal; } /* the inner scroll bar takes a few px: let a long header wrap rather than scroll sideways */
 }
 /* Priority pills: the column is as wide as the widest pill in the list, so the text starts right after it. */
 .actions, .kw-next { grid-template-columns: max-content minmax(0, 1fr) auto; }
