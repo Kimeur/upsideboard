@@ -157,6 +157,8 @@ export function SettingsView({ user }: { user: User }) {
             </button>
           ))}
         </nav>
+        {/* The tabs that ask the server (Appearance, Connections, AI assistants, Users) are drawn only while open: this
+            view sits in every dashboard page load, and their requests used to run on the Overview too. */}
         <div className="sx-main">
           <div hidden={tab !== "profile"}>
             <Section id="st-acct" title="Profile" hint="Your log-in and plan.">
@@ -181,15 +183,15 @@ export function SettingsView({ user }: { user: User }) {
               <Section id="st-notif" title="Notifications"><p className="st-line">Email alerts need an account with an email address.</p></Section>
             )}
           </div>
-          <div hidden={tab !== "appearance"}><Appearance /></div>
-          <div hidden={tab !== "connections"}><Connections /></div>
+          {tab === "appearance" && <Appearance />}
+          {tab === "connections" && <Connections />}
           <div hidden={tab !== "data"}>
             <Section id="st-data" title="Data freshness" hint="Up to which day each source has reported, and when Upsideboard last checked.">
               <Freshness />
             </Section>
           </div>
           {user.isAdmin && tab === "users" && <UsersView user={user} />}
-          <div hidden={tab !== "ai"}><McpKey /></div>
+          {tab === "ai" && <McpKey />}
           <div hidden={tab !== "danger"}>
             <Section id="st-del" title="Delete the account" hint="Your account, your store keys and every figure collected for you." danger>
               <p className="st-line">

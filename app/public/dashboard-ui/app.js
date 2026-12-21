@@ -1635,9 +1635,19 @@
   }
   // The page asks the server for new events every 20 seconds (a sign-in header can't ride on an EventSource), and
   // announces the ones it had not seen. A failed answer shows "reconnecting" until the next good one.
+  // Only while someone can see it: nothing while the tab is hidden (it asks once when the tab comes back), and every
+  // minute instead of every 20 seconds on the views that show no live figures (the toasts still come, a little later).
   const POLL_MS = 20_000;
+  const LIVE_VIEWS = new Set(['overview', 'live']);
+  let skipped = 0;
   function startStream() {
     if (OFF.has('live') || !UB.live) return;
+    const every = () => {
+      if (document.hidden) return;
+      if (!LIVE_VIEWS.has(state.view) && ++skipped < 3) return;
+      skipped = 0;
+      tick();
+    };
     const tick = async () => {
       let j;
       try { j = await UB.live(); } catch { streamOk = false; setStreamState(); return; }
@@ -1650,8 +1660,8 @@
       for (const x of fresh) onPurchase(x);
       setStreamState();
     };
-    setInterval(tick, POLL_MS);
-    addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); if (unseen) { unseen = 0; document.title = document.title.replace(/^\(\d+\) /, ''); } } });
+    setInterval(every, POLL_MS);
+    addEventListener('visibilitychange', () => { if (!document.hidden) { skipped = 0; tick(); if (unseen) { unseen = 0; document.title = document.title.replace(/^\(\d+\) /, ''); } } });
     streamOk = true;
   }
   // ---------- keywords (Apple Ads popularity + iTunes competition) ----------
@@ -3110,7 +3120,8 @@
       // the alerts (sidebar count) included. Background reloads redraw at once.
       if ($('#main').classList.contains('booting')) {
         let settled = false;
-        await Promise.race([Promise.allSettled([...pending(), loadLive(), loadAlerts()]).then(() => { settled = true; }), sleep(GATE_MAX)]);
+        // The live feed and the alerts were asked for at boot: wait on those answers, not on a second request.
+        await Promise.race([Promise.allSettled([...pending(), liveKnown ? null : (INF.live || loadLive()), AL ? null : (INF.alerts || loadAlerts())]).then(() => { settled = true; }), sleep(GATE_MAX)]);
         if (!settled) gaveUp.add(`${state.view}|${state.app}`); // past the cap, show what is there, no second wait
         if (next !== F) return; // a newer load drew meanwhile
       }
