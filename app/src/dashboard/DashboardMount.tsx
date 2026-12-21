@@ -6,7 +6,10 @@ import { useEffect, useRef, useState } from "react";
 // router link. Mounted by /dashboard (DashboardPage.tsx, the signed-in figures) and /demo (src/site/demo, made-up ones).
 export const BASE = "/dashboard-ui/";
 const STYLES = ["app.css"];
-const SCRIPTS = ["vendor/d3.min.js", "vendor/topojson-client.min.js", "opportunities.js", "explore.js", "tour.js", "app.js"];
+const SCRIPTS = ["vendor/d3.min.js", "vendor/topojson-client.min.js", "explore.js", "tour.js", "app.js"];
+// The Opportunities rules (globalThis.Opportunities, read by app.js) live in src/shared, where the MCP server reads them
+// too. Imported on mount, before the scripts are added, so the pages that never show the dashboard do not carry them.
+const loadOpportunities = () => import("../shared/opportunities.js");
 
 // What app.js reads its data through (window.__ub). `off`: views whose data has no backend (hidden, never asked).
 // `storage`: where the scripts keep their small per-browser memory, when not in localStorage (the demo keeps its own).
@@ -91,12 +94,15 @@ export function DashboardMount({ markup, bridge, loading }: { markup: string; br
     if (main) seen.observe(main, { attributes: true, attributeFilter: ["class"] });
     else drawn = true;
     setTimeout(() => { seen.disconnect(); setReady(true); }, LOADER_MAX_MS);
-    for (const src of SCRIPTS) {
-      const script = document.createElement("script");
-      script.src = BASE + src;
-      script.async = false; // run in this order, like the deferred scripts of the original page
-      document.body.append(script);
-    }
+    const addScripts = () => {
+      for (const src of SCRIPTS) {
+        const script = document.createElement("script");
+        script.src = BASE + src;
+        script.async = false; // run in this order, like the deferred scripts of the original page
+        document.body.append(script);
+      }
+    };
+    loadOpportunities().then(addScripts, addScripts);
   }, []);
 
   // Leaving through the router (browser back or forward, a navigate() call) keeps this page load, and with it the

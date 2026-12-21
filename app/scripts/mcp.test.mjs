@@ -73,7 +73,7 @@ test('2026-07-28: server/discover, resultType, header checks', async () => {
   assert.equal(d.body.result.resultType, 'complete');
   const l = await handleMessage(rpc('tools/list', meta), h, tools());
   assert.equal(l.body.result.resultType, 'complete');
-  assert.equal(l.body.result.tools.length, 5);
+  assert.equal(l.body.result.tools.length, TOOLS.length);
   const mismatch = await handleMessage(rpc('tools/list', { _meta: { 'io.modelcontextprotocol/protocolVersion': '2025-11-25' } }), h, tools());
   assert.equal(mismatch.status, 400);
   assert.equal(mismatch.body.error.code, -32020);
@@ -219,4 +219,167 @@ test('get_breakdown by product defaults to revenue', async () => {
   const r = (await call('get_breakdown', { dimension: 'product' }, store({ f }))).structuredContent;
   assert.equal(r.metric, 'revenue');
   assert.deepEqual(r.rows, [{ value: 'pro', revenue: 9.99, share_pct: 100 }]);
+});
+
+// ---- growth tools: opportunities, keyword rankings, terms to aim for, the Explorer ----
+
+const { EXPLORE_COUNTRIES: LOOKUP_COUNTRIES } = await import('../src/keywords/lookup.ts');
+const { EXPLORE_COUNTRIES } = await import('../src/mcp/tools.ts');
+const O = globalThis.Opportunities; // set by src/shared/opportunities.js, the file the dashboard loads too
+
+// A subscription app with plenty of downloads and few trials, live (it has an icon), over 60 days to 2026-12-06.
+// Sales figures stop on 2026-12-04 (two days behind the downloads).
+function growthFacts() {
+  const rows = [];
+  for (let i = 0; i < 60; i++) {
+    const d = addDays('2026-10-08', i);
+    const sales = d <= '2026-12-04';
+    rows.push(row(d, '111', { impressions: 400, pageViews: 40, downloads: 12, trials: sales ? (i % 4 === 0 ? 1 : 0) : 5, revenue: sales ? 3 : 50, sessions: 30, installs: 12, deletions: 1 }));
+  }
+  return {
+    generatedAt: '2026-12-07T08:00:00.000Z', latestSalesDate: '2026-12-04', latestDownloadsDate: '2026-12-06', latestAnalyticsDate: '2026-12-06', currency: 'EUR',
+    apps: [{ id: '111', name: 'Notes', storeName: 'Notes: Quick Ideas', model: 'Subscription', icon: 'https://example.com/icon.png', ratings: { us: { rating: 4.8, count: 300 } } }],
+    daily: { cols: COLS, rows },
+    byCountry: { cols: ['date', 'app', 'country', 'downloads', 'trials', 'revenue', 'conversions', 'impressions', 'pageViews'], rows: [] },
+    store: {},
+  };
+}
+const day0 = (i) => addDays('2026-11-10', i);
+// Tracked positions as ranksView gives them: one term near the top 10, one that fell from #6 to #30 in a week, one not ranked.
+const RANKS = {
+  depth: 200, lastDay: day0(20), markets: {}, listings: { 111: [{ cc: 'US', primary: true, name: 'Notes', subtitle: 'Quick ideas' }] },
+  rows: [
+    { appId: '111', app: 'Notes', country: 'US', term: 'idea journal', source: 'keyword', tracked: true, unknown: null, offTopic: false, ranks: Array.from({ length: 21 }, (_, i) => [day0(i), 14]) },
+    { appId: '111', app: 'Notes', country: 'US', term: 'memo pad', source: 'keyword', tracked: true, unknown: null, offTopic: false, ranks: Array.from({ length: 21 }, (_, i) => [day0(i), i < 14 ? 6 : 30]) },
+    { appId: '111', app: 'Notes', country: 'GB', term: 'notes', source: 'name', tracked: true, unknown: null, offTopic: false, ranks: Array.from({ length: 21 }, (_, i) => [day0(i), 0]) },
+    { appId: '111', app: 'Notes', country: 'US', term: 'untracked', source: 'keyword', tracked: false, unknown: null, offTopic: false, ranks: [[day0(20), 3]] },
+  ],
+};
+const TARGETS = {
+  rules: 3, week: { start: '2026-11-29', end: '2026-12-05' }, markets: {},
+  rows: [
+    { appId: '111', app: 'Notes', country: 'US', term: 'thought diary', genre: 'Productivity', rankInGenre: 40, popularity: 42, startsWith: 0, top1Name: 'Example Diary', top1Ratings: 800, ourRank: null, verdict: 'Target', unknown: null, offTopic: false, topNames: ['Example Diary'], apple: 0 },
+    { appId: '111', app: 'Notes', country: 'US', term: 'quick ideas', genre: 'Productivity', rankInGenre: 12, popularity: 60, startsWith: 1, top1Name: 'Example Pad', top1Ratings: 900, ourRank: 4, verdict: 'Possible', unknown: null, offTopic: false, topNames: ['Example Pad'], apple: 0 },
+    { appId: '111', app: 'Notes', country: 'GB', term: 'big brand', genre: 'Productivity', rankInGenre: 2, popularity: 70, startsWith: 6, top1Name: 'Big Brand', top1Ratings: 500000, ourRank: null, verdict: 'Hard', unknown: null, offTopic: false, topNames: ['Big Brand'], apple: 0 },
+  ],
+};
+function growthStore({ f = growthFacts(), ranks = RANKS, targets = TARGETS, explore } = {}) {
+  return { ...store({ f }), ranks: async () => ranks, targets: async () => targets, explore: explore ?? (async () => { throw new Error('no network in tests'); }) };
+}
+
+test('growth tools: listed, read-only; the Explorer is the only one that reaches outside; same storefronts as lookup.ts', () => {
+  const names = TOOLS.map((t) => t.name);
+  for (const n of ['get_opportunities', 'get_keyword_opportunities', 'get_keyword_rankings', 'get_keyword_targets', 'explore_keyword']) assert.ok(names.includes(n) && hasTool(n), n);
+  for (const t of TOOLS) assert.equal(t.annotations.openWorldHint, t.name === 'explore_keyword');
+  assert.deepEqual(EXPLORE_COUNTRIES, LOOKUP_COUNTRIES);
+  assert.ok(!EXPLORE_COUNTRIES.includes('CN'));
+  assert.equal(typeof O.compute, 'function');
+});
+
+test('get_opportunities: the page\'s items, wording and prompt, over the page\'s default period (last 30 days)', async () => {
+  const r = await runTool('get_opportunities', {}, growthStore());
+  // Last day = the later of the sales and downloads days; 30 days back; the previous period just before.
+  assert.deepEqual(r.period, { label: 'Last 30 days', from: '2026-11-07', to: '2026-12-06', previous_from: '2026-10-08', previous_to: '2026-11-06', sales_until: '2026-12-04' });
+  const [app] = r.apps;
+  assert.equal(app.app, 'Notes');
+  const trials = app.opportunities.find((o) => o.kind === 'funnel-trial');
+  // Trials are divided by the downloads of the days that have sales figures (28 days × 12 = 336), not all 360.
+  assert.equal(trials.title, 'Few trials started');
+  assert.match(trials.evidence, /^336 downloads, 7 trials: 2.1%, benchmark 8% to 15%$/);
+  assert.deepEqual(trials.estimated_gain, { value: 20, unit: 'trials', when: 'if 8% of downloads start a trial', how: '336 downloads × 8% = 27 trials, minus the current 7.' });
+  assert.match(trials.prompt, /^App: Notes \(App Store ID 111\)\.\nPeriod analyzed: last 30 days\.\n\nOpportunity: Few trials started\nFinding: 336 downloads, 7 trials/);
+  assert.match(trials.prompt, /Ask before changing any price/);
+  assert.equal(trials.dashboard_view, 'Monetization');
+  // Tracked positions take part: the term just outside the top 10, the place lost in 7 days, and the open target.
+  assert.ok(app.opportunities.some((o) => o.title === '2 terms just outside the top 10' && o.evidence === '"idea journal" #14 (United States); "memo pad" #30 (United States)'));
+  assert.ok(app.opportunities.some((o) => o.title === 'One ranking down over 7 days' && o.evidence.startsWith('"memo pad" (United States): #6 → #30')));
+  assert.ok(app.opportunities.some((o) => o.title === 'Keyword to take: thought diary'));
+  // The same items as the shared rules give on the same input, and the summary line of the page.
+  assert.equal(app.prompt_all, O.prompt(app.opportunities.map((o) => ({ ...o, appId: '111', app: 'Notes', gain: o.estimated_gain })), { period: 'last 30 days' }));
+  assert.match(r.summary, /^\d+ opportunities across 1 app, \d+ of them high impact, last 30 days\.$/);
+});
+
+test('get_opportunities: presets and custom periods as on the page; missing files are said; wrong period refused', async () => {
+  const lw = await runTool('get_opportunities', { period: 'lw' }, growthStore());
+  assert.deepEqual([lw.period.from, lw.period.to, lw.period.label], ['2026-11-23', '2026-11-29', 'Last week']);
+  const c = await runTool('get_opportunities', { from: '2026-11-01', to: '2026-11-20' }, growthStore());
+  assert.deepEqual([c.period.from, c.period.to, c.period.label, c.period.previous_from], ['2026-11-01', '2026-11-20', 'Nov 1 – Nov 20', '2026-10-12']);
+  assert.match(c.apps[0].opportunities[0].prompt, /Period analyzed: nov 1 – nov 20\./);
+  const none = await runTool('get_opportunities', {}, growthStore({ ranks: null, targets: { pending: true, rows: [] } }));
+  assert.match(none.summary, /Keyword targets are still being computed\. Rankings not collected yet\.$/);
+  assert.ok(!none.apps[0].opportunities.some((o) => o.kind.startsWith('rank') || o.kind === 'kw-target'));
+  await assert.rejects(runTool('get_opportunities', { period: '14d' }, growthStore()), ToolError);
+  await assert.rejects(runTool('get_opportunities', { app: 'Nope' }, growthStore()), /Unknown app/);
+});
+
+test('get_keyword_opportunities: open terms with where to put them and a prompt; terms set aside with the reason', async () => {
+  const r = await runTool('get_keyword_opportunities', {}, growthStore());
+  const [app] = r.apps;
+  const t = app.terms.find((x) => x.term === 'thought diary');
+  assert.equal(t.where, 'Start of name');
+  assert.equal(t.action, 'Put "thought diary" at the start of the name (United States): "Thought diary: Notes".');
+  assert.match(t.prompt, /^App: Notes \(App Store ID 111\)\.\nPeriod analyzed: last 30 days\.\n\nOpportunity: Keyword to work on: thought diary \(United States\)/);
+  assert.deepEqual(app.set_aside.find((d) => d.term === 'big brand'), { term: 'big brand', country: 'GB', reason: 'too contested' });
+  assert.deepEqual(app.set_aside.find((d) => d.term === 'quick ideas'), { term: 'quick ideas', country: 'US', reason: 'already in the name or subtitle' });
+  assert.match(r.summary, /term(s)? to work on, from the largest expected gain to the smallest/);
+  const empty = await runTool('get_keyword_opportunities', {}, growthStore({ ranks: null, targets: null }));
+  assert.deepEqual(empty.apps, []);
+  assert.match(empty.note, /Rankings not collected yet/);
+});
+
+test('get_keyword_rankings: tracked terms only, rank a week ago, change, filters and summary', async () => {
+  const r = await runTool('get_keyword_rankings', {}, growthStore());
+  assert.equal(r.rows.length, 3); // the untracked term is left out
+  assert.deepEqual(r.summary, { tracked_terms: 3, apps: 1, countries: 2, top10: 0, from_11_to_50: 2, beyond_50: 0, not_ranked: 1, up_7_days: 0, down_7_days: 1 });
+  const memo = r.rows.find((x) => x.term === 'memo pad');
+  assert.deepEqual([memo.rank, memo.week_ago, memo.change_7_days, memo.best, memo.rank_text, memo.source], [30, 6, -24, 6, '#30', 'Target keyword']);
+  assert.equal(r.rows.at(-1).rank_text, 'not in top 200'); // unranked terms last
+  assert.deepEqual((await runTool('get_keyword_rankings', { filter: 'moving' }, growthStore())).rows.map((x) => x.term), ['memo pad']);
+  assert.deepEqual((await runTool('get_keyword_rankings', { country: 'gb' }, growthStore())).rows.map((x) => x.term), ['notes']);
+  const h = await runTool('get_keyword_rankings', { term: 'idea', history: true }, growthStore());
+  assert.equal(h.rows[0].history.length, 21);
+  assert.equal(r.rows[0].history, undefined);
+  await assert.rejects(runTool('get_keyword_rankings', { country: 'USA' }, growthStore()), ToolError);
+  assert.match((await runTool('get_keyword_rankings', {}, growthStore({ ranks: null }))).note, /not collected yet/);
+});
+
+test('get_keyword_targets: Target and Possible by default, most popular first; pending and no Apple Ads key are said', async () => {
+  const r = await runTool('get_keyword_targets', {}, growthStore());
+  assert.deepEqual(r.rows.map((x) => x.term), ['quick ideas', 'thought diary']);
+  assert.deepEqual(r.counts, { terms: 3, by_verdict: { Target: 1, Possible: 1, Hard: 1 }, open_targets: 1 });
+  assert.equal(r.rows[1].your_rank_text, 'not in top 200');
+  assert.equal(r.source, "Most frequent App Store searches (Apple Ads), week of November 29 to December 5, in each app's niche.");
+  assert.deepEqual((await runTool('get_keyword_targets', { verdict: 'Hard' }, growthStore())).rows.map((x) => x.term), ['big brand']);
+  assert.deepEqual((await runTool('get_keyword_targets', { verdict: 'all', country: 'GB' }, growthStore())).rows.map((x) => x.term), ['big brand']);
+  assert.equal((await runTool('get_keyword_targets', {}, growthStore({ targets: { pending: true, rows: [] } }))).pending, true);
+  assert.match((await runTool('get_keyword_targets', {}, growthStore({ targets: null }))).note, /need Apple Ads/);
+  await assert.rejects(runTool('get_keyword_targets', { verdict: 'Easy' }, growthStore()), ToolError);
+});
+
+test('explore_keyword: one row per country, own apps marked, failed countries say why, bad input refused', async () => {
+  const asked = [];
+  const answer = (term, cc) => ({
+    term, country: cc, popularity: { value: 35, source: 'popularity', unavailable: false }, related: [{ term: `${term} app`, popularity: 20 }],
+    hints: { rows: [`${term} free`], supported: true },
+    competition: {
+      total: 3, startsWith: 1, firstRatings: 1200, first: { name: 'Example One', ratings: 1200 }, difficulty: { score: 33, level: 'medium' },
+      verdict: { key: 'gagnable', label: 'winnable', why: 'Only one name of the first 25 starts with this term and the first app has fewer than 5,000 ratings.' },
+      ours: [{ id: 111, pos: 3 }, { id: 999, pos: 2 }],
+      top: [{ pos: 1, id: 5, name: 'Example One', seller: 'Example Co', ratings: 1200, starts: true }, { pos: 3, id: 111, name: 'Notes', seller: 'Me', ratings: 300, starts: false, ours: true }],
+    },
+  });
+  const s = growthStore({ explore: async (term, cc) => { asked.push(cc); if (cc === 'JP') throw Object.assign(new Error('rate'), { statusCode: 429 }); return answer(term, cc); } });
+  const r = await runTool('explore_keyword', { term: '  Idea   Board ', countries: ['US', 'fr', 'JP'] }, s);
+  assert.equal(r.term, 'idea board');
+  assert.deepEqual(asked.sort(), ['FR', 'JP', 'US']);
+  const us = r.countries[0];
+  assert.deepEqual([us.country, us.popularity, us.verdict, us.names_starting_with_term_top25, us.difficulty], ['US', 35, 'winnable', 1, 33]);
+  assert.deepEqual(us.your_apps, [{ app_id: '111', rank: 3 }]); // an id outside the account is not "yours"
+  assert.equal(us.top10[1].yours, true);
+  assert.deepEqual(us.suggestions, ['idea board free']);
+  assert.deepEqual(r.countries[2], { country: 'JP', country_name: 'Japan', error: 'Too many searches at once. Try again in a moment.' });
+  assert.deepEqual((await runTool('explore_keyword', { term: 'idea board' }, s)).countries.map((x) => x.country), ['US']);
+  await assert.rejects(runTool('explore_keyword', { term: 'x' }, s), ToolError);
+  await assert.rejects(runTool('explore_keyword', { term: 'idea', countries: ['CN'] }, s), /Unknown or unsupported country CN/);
+  await assert.rejects(runTool('explore_keyword', { term: 'idea', countries: EXPLORE_COUNTRIES.slice(0, 11) }, s), /At most 10/);
 });

@@ -268,7 +268,11 @@ export const lookupKeyword: LookupKeyword<LookupArgs, any> = async (args, contex
 };
 
 // The Explorer view (stats' /api/explore): one term in one storefront, no app chosen.
-export const exploreKeyword: ExploreKeyword<{ q?: string; country?: string }, any> = async (args, context) => {
+export const exploreKeyword: ExploreKeyword<{ q?: string; country?: string }, any> = async (args, context) => exploreTerm(context, args);
+
+// The Explorer's answer for one term and storefront, with the page's limits (120 lookups a minute and 4 at a time per
+// account). `keep: false` (the MCP server) leaves the account's record of looked-up terms as it is.
+export async function exploreTerm(context: Ctx, args: { q?: string; country?: string } | undefined, { keep = true } = {}) {
   requireUser(context);
   const t = term(args?.q);
   const country = String(args?.country ?? "US").toUpperCase();
@@ -290,11 +294,11 @@ export const exploreKeyword: ExploreKeyword<{ q?: string; country?: string }, an
     r.related = (pop?.rows || []).filter((x: any) => x.term !== t).slice(0, 15).map((x: any) => ({ term: x.term, popularity: x.popularity }));
   }
   if (r.competitionRaw) {
-    await remember(context, t, country, r.competitionRaw.top);
+    if (keep) await remember(context, t, country, r.competitionRaw.top);
     delete r.competitionRaw;
   }
   return r;
-};
+}
 
 type JobArgs = { connectionId?: string; slice?: number };
 
