@@ -17,25 +17,27 @@ export const DashboardPage = signedIn(Dashboard);
 // The first figures are asked for as soon as the page knows who is signed in, alongside the connections, instead of
 // after the dashboard's scripts have loaded: the database is a long round trip away, so these calls run side by side.
 // The scripts take each answer once (first()); every later call asks the server again.
-type Early = { facts?: Promise<unknown>; alerts?: Promise<unknown>; live?: Promise<unknown> };
+// Answers older than EARLY_MS are dropped (a redirect to Connections, then Back: the figures may have changed since).
+type Early = { at: number; facts?: Promise<unknown>; alerts?: Promise<unknown>; live?: Promise<unknown> };
+const EARLY_MS = 30_000;
 let early: Early | null = null;
 const factsNow = async () => { const r = await getDashboardFacts({}); return r && { ...r, facts: JSON.parse(r.factsJson) }; };
 function startEarly() {
-  if (early) return;
+  if (early && Date.now() - early.at < EARLY_MS) return;
   const quiet = <T,>(p: Promise<T>) => { p.catch(() => {}); return p; }; // a failure surfaces when the scripts read it
-  early = { facts: quiet(factsNow()), alerts: quiet(getDashboardAlerts({})), live: quiet(getLiveFeed()) };
+  early = { at: Date.now(), facts: quiet(factsNow()), alerts: quiet(getDashboardAlerts({})), live: quiet(getLiveFeed()) };
 }
-const first = (key: keyof Early, ask: () => Promise<unknown>) => () => {
-  const p = early?.[key];
-  if (p) { delete early![key]; return p; }
-  return ask();
+const first = (key: "facts" | "alerts" | "live", ask: () => Promise<unknown>) => () => {
+  const p = early && Date.now() - early.at < EARLY_MS ? early[key] : undefined;
+  if (early) delete early[key];
+  return p ?? ask();
 };
 
 // An account with no connection yet (a first sign-in) goes straight to Connections, under the same loading screen:
 // the dashboard is not drawn first. Settings stays reachable without one.
 function Dashboard({ user }: { user: User }) {
-  // Settings needs no figures: nothing to ask ahead there.
-  if (!/^#(settings|users)/.test(window.location.hash)) startEarly();
+  // Once per mount (not on every render). Settings needs no figures: nothing to ask ahead there.
+  useState(() => { if (!/^#(settings|users)/.test(window.location.hash)) startEarly(); return null; });
   preloadDashboard();
   const conns = useQuery(getConnections, undefined, { retry: false, refetchOnWindowFocus: false });
   const navigate = useNavigate();
@@ -47,7 +49,7 @@ function Dashboard({ user }: { user: User }) {
   }, []);
   const none = conns.data?.connections?.length === 0 && !/^#(settings|users)/.test(window.location.hash);
   useEffect(() => {
-    if (none) navigate("/connections", { replace: true });
+    if (none) { early = null; navigate("/connections", { replace: true }); }
   }, [none, navigate]);
   if ((conns.isLoading && !waited) || none) return <MagicLoader text="Magic is on its way" />;
   return <Board user={user} />;
