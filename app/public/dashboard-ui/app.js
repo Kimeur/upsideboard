@@ -375,7 +375,7 @@
   const BENCH = { tap: [0.04, 0.08], page: [0.25, 0.35], trial: [0.08, 0.15], paid: [0.35, 0.5] };
   const rateCls = (v, k) => (v == null ? '' : v >= BENCH[k][1] ? 'rate ok' : v >= BENCH[k][0] ? 'rate warn' : 'rate bad');
   const div = (a, b) => (b > 0 ? a / b : null);
-  const minibar = (v, max) => { const w = max > 0 ? Math.max(2, (v / max) * 100) : 0; return el('div', { class: 'minibar', role: 'img', 'aria-label': `${Math.round(w)}% of the maximum` }, Object.assign(el('i'), { style: `width:${w}%` })); };
+  const minibar = (v, max) => { const w = max > 0 && v > 0 ? Math.max(2, (v / max) * 100) : 0; /* a 0 gets an empty track, not a 2% sliver */ return el('div', { class: 'minibar', role: 'img', 'aria-label': `${Math.round(w)}% of the maximum` }, Object.assign(el('i'), { style: `width:${w}%` })); };
 
   // ---------- line chart: current vs previous period ----------
   const tip = $('#tip');
@@ -1318,7 +1318,13 @@
   const ST_TEST = { PREPARE_FOR_SUBMISSION: ['Draft', 'warn'], READY_FOR_REVIEW: ['Ready to submit', 'warn'], WAITING_FOR_REVIEW: ['Waiting for review', 'warn'], IN_REVIEW: ['In review', 'warn'], ACCEPTED: ['Accepted', 'ok'], APPROVED: ['Approved', 'ok'], REJECTED: ['Rejected', 'bad'], COMPLETED: ['Completed', ''], STOPPED: ['Stopped', ''] };
   const BADGE = { LIVE_EVENT: 'Live event', PREMIERE: 'Premiere', CHALLENGE: 'Challenge', COMPETITION: 'Competition', NEW_SEASON: 'New season', MAJOR_UPDATE: 'Major update', SPECIAL_EVENT: 'Special event' };
   const stateCell = (map, s) => { const [l, c] = map[s] || [s || '—', '']; return el('span', { class: c ? `rate ${c}` : null, text: l }); };
-  const shortDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: '2-digit' }) : '—');
+  // "Dec 11" this year, "Jan 10, 2027" otherwise: a two-digit year ("Jan 10, 27") reads like a day.
+  const shortDate = (iso) => {
+    if (!iso) return '—';
+    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00` : iso); // a bare day stays that day in every time zone
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+  };
 
   // Per page figures: the web export up to cov.seedUntil, Apple's reports after it (fetch side: pages.mjs). In the reports a
   // custom page row under 5 is left out, so after the export a custom page's 0 is "not published", shown as —.
