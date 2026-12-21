@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import type { User } from "wasp/entities";
 import { exploreKeyword, getConnections, getDashboardAlerts, getDashboardFacts, getFxRates, getKeywordTargets, getLiveFeed, getRankings, getStorePreview, lookupKeyword } from "wasp/client/operations";
 import markup from "./dashboard.html?raw";
-import { BASE, DashboardMount, MagicLoader } from "./DashboardMount";
+import { BASE, DashboardMount, MagicLoader, preloadDashboard } from "./DashboardMount";
 import { SettingsView, UserMenu } from "./SettingsViews";
 import { signedIn } from "./signedIn";
 
@@ -14,10 +14,32 @@ const OFF: string[] = [];
 
 export const DashboardPage = signedIn(Dashboard);
 
+// The first figures are asked for as soon as the page knows who is signed in, alongside the connections, instead of
+// after the dashboard's scripts have loaded: the database is a long round trip away, so these calls run side by side.
+// The scripts take each answer once (first()); every later call asks the server again.
+// Answers older than EARLY_MS are dropped (a redirect to Connections, then Back: the figures may have changed since).
+type Early = { at: number; facts?: Promise<unknown>; alerts?: Promise<unknown>; live?: Promise<unknown> };
+const EARLY_MS = 30_000;
+let early: Early | null = null;
+const factsNow = async () => { const r = await getDashboardFacts({}); return r && { ...r, facts: JSON.parse(r.factsJson) }; };
+function startEarly() {
+  if (early && Date.now() - early.at < EARLY_MS) return;
+  const quiet = <T,>(p: Promise<T>) => { p.catch(() => {}); return p; }; // a failure surfaces when the scripts read it
+  early = { at: Date.now(), facts: quiet(factsNow()), alerts: quiet(getDashboardAlerts({})), live: quiet(getLiveFeed()) };
+}
+const first = (key: "facts" | "alerts" | "live", ask: () => Promise<unknown>) => () => {
+  const p = early && Date.now() - early.at < EARLY_MS ? early[key] : undefined;
+  if (early) delete early[key];
+  return p ?? ask();
+};
+
 // An account with no connection yet (a first sign-in) goes straight to Connections, under the same loading screen:
 // the dashboard is not drawn first. Settings stays reachable without one.
 function Dashboard({ user }: { user: User }) {
-  const conns = useQuery(getConnections, undefined, { retry: false });
+  // Once per mount (not on every render). Settings needs no figures: nothing to ask ahead there.
+  useState(() => { if (!/^#(settings|users)/.test(window.location.hash)) startEarly(); return null; });
+  preloadDashboard();
+  const conns = useQuery(getConnections, undefined, { retry: false, refetchOnWindowFocus: false });
   const navigate = useNavigate();
   // A connections request that never answers must not hold the loader: after 10 s the dashboard mounts anyway.
   const [waited, setWaited] = useState(false);
@@ -27,7 +49,7 @@ function Dashboard({ user }: { user: User }) {
   }, []);
   const none = conns.data?.connections?.length === 0 && !/^#(settings|users)/.test(window.location.hash);
   useEffect(() => {
-    if (none) navigate("/connections", { replace: true });
+    if (none) { early = null; navigate("/connections", { replace: true }); }
   }, [none, navigate]);
   if ((conns.isLoading && !waited) || none) return <MagicLoader text="Magic is on its way" />;
   return <Board user={user} />;
@@ -47,7 +69,7 @@ function Board({ user }: { user: User }) {
       <DashboardMount
         markup={markup}
         loading="Magic is on its way"
-        bridge={() => ({ base: BASE, off: OFF, facts: async () => { const r = await getDashboardFacts({}); return r && { ...r, facts: JSON.parse(r.factsJson) }; }, alerts: () => getDashboardAlerts({}), live: () => getLiveFeed(), ranks: () => getRankings(), targets: () => getKeywordTargets(), kw: (what: string, params: Record<string, string>) => lookupKeyword({ what, ...params }), explore: (params: Record<string, string>) => exploreKeyword(params), store: (params: Record<string, string>) => getStorePreview(params), connections: () => getConnections(), fx: () => getFxRates() })}
+        bridge={() => ({ base: BASE, off: OFF, facts: first("facts", factsNow), alerts: first("alerts", () => getDashboardAlerts({})), live: first("live", () => getLiveFeed()), ranks: () => getRankings(), targets: () => getKeywordTargets(), kw: (what: string, params: Record<string, string>) => lookupKeyword({ what, ...params }), explore: (params: Record<string, string>) => exploreKeyword(params), store: (params: Record<string, string>) => getStorePreview(params), connections: () => getConnections(), fx: () => getFxRates() })}
       />
       {hosts.settings && createPortal(<SettingsView user={user} />, hosts.settings)}
       {hosts.menu && createPortal(<UserMenu user={user} />, hosts.menu)}
