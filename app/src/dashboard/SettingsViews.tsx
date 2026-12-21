@@ -71,6 +71,8 @@ const TAB_EVENT = "ub:settings-tab";
 // Old #users links open the Users tab.
 let lastTab: Tab = typeof window !== "undefined" && window.location.hash.startsWith("#users") ? "users" : "profile";
 export const openSettingsTab = (tab: Tab) => { lastTab = tab; window.dispatchEvent(new CustomEvent(TAB_EVENT, { detail: tab })); };
+// The dashboard script (app.js) opens a tab with the same event before showing Settings: remember it for the first draw.
+if (typeof window !== "undefined") window.addEventListener(TAB_EVENT, (e) => { const t = (e as CustomEvent<Tab>).detail; if (TABS.some((x) => x.id === t)) lastTab = t; });
 
 // The account menu at the foot of the sidebar: avatar and name, opening upward on Settings, Connections, the plan and
 // Log out. Settings and Users are views of the dashboard (hash links); Connections is its own page.

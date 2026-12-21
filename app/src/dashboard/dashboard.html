@@ -105,6 +105,10 @@
 
   <section class="view" id="view-overview" data-view="overview" aria-labelledby="h-overview">
     <h1 id="h-overview" class="visually-hidden">Overview</h1>
+    <article class="panel" id="since" aria-labelledby="h-since">
+      <header class="panel-h"><h2 id="h-since">Since your last visit</h2><p class="hint" id="since-hint"></p></header>
+      <div class="since" id="since-list"></div>
+    </article>
     <article class="panel" id="todo" aria-labelledby="h-todo">
       <header class="panel-h"><h2 id="h-todo">To do</h2><p class="hint">What needs action, across all apps.</p></header>
       <ul class="todo" id="todo-list"></ul>
@@ -271,6 +275,7 @@
   <section class="view" id="view-keywords" data-view="keywords" aria-labelledby="h-keywords" hidden>
     <h1 id="h-keywords" class="visually-hidden">Keywords</h1>
     <div class="kpis kw-kpis" id="kw-kpis" aria-label="Where you stand in App Store search"></div>
+    <p class="hint wide mcp-line" data-mcp>Ask your AI assistant (Claude, Cursor) for your rankings and terms to target with your MCP key: <a href="#settings" data-mcp-link>Settings, AI assistants</a>.</p>
     <article class="panel" id="kw-next-box" hidden>
       <header class="panel-h">
         <h2>Look at first</h2>
@@ -387,8 +392,11 @@
     <div class="op-head">
       <p class="op-intro">For each app, what would bring the most downloads or revenue, in order, with the figure that shows it and the next step.</p>
       <p class="hint wide" id="op-count" aria-live="polite"></p>
+      <p class="hint wide mcp-line" data-mcp>Ask your AI assistant (Claude, Cursor) for these opportunities with your MCP key: <a href="#settings" data-mcp-link>Settings, AI assistants</a>.</p>
     </div>
+    <div class="op-list" id="op-top"></div>
     <div class="op-list" id="op-list"></div>
+    <div class="op-list" id="op-done"></div>
     <section class="op-kw" aria-labelledby="h-op-kw">
       <div class="op-head">
         <h2 id="h-op-kw" class="op-kw-h">Keyword opportunities</h2>
