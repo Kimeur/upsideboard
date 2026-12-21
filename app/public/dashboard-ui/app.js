@@ -895,7 +895,87 @@
   }
 
   // ---------- views ----------
+  // ---------- "Since your last visit", at the top of the overview ----------
+  // A small snapshot in this browser (ratings, rankings, open opportunities). The one shown against is the snapshot of the
+  // previous visit: a visit starts when 6 hours or more have passed since the last snapshot. Downloads and revenue compare
+  // the last published day with the day before, whatever the visit.
+  const VISIT_KEY = 'ub.visit', VISIT_GAP = 6 * 3600_000;
+  let visitPrev; // undefined until read once per page load; null on a first visit
+  function visitRead() {
+    if (visitPrev !== undefined) return visitPrev;
+    let v = null; try { v = JSON.parse(localStorage.getItem(VISIT_KEY) || 'null'); } catch { v = null; }
+    visitPrev = !v?.cur ? null : Date.now() - Date.parse(v.cur.at) >= VISIT_GAP ? v.cur : v.base || null;
+    return visitPrev;
+  }
+  function visitWrite(cur) {
+    try { localStorage.setItem(VISIT_KEY, JSON.stringify({ base: visitPrev || null, cur: { ...cur, at: new Date().toISOString() } })); } catch { /* private mode */ }
+  }
+  let sinceLoad = null;
+  function sinceBlock() {
+    const host = $('#since-list');
+    if (!host) return;
+    const prev = visitRead();
+    if (!opsReady() && !sinceLoad && !OFF.has('keywords')) {
+      const done = () => { if (state.view === 'overview') sinceBlock(); };
+      sinceLoad = Promise.all([KW || kwTried ? null : loadKeywords(), RK || rkTried ? null : loadRanks()]).then(done, done);
+    }
+    const apps = scopedApps();
+    const tiles = [];
+    const tile = (label, value, subNode, view) => {
+      const t = el(view ? 'a' : 'div', { class: 'since-i', ...(view ? { href: `#${view}` } : {}) }, el('span', { class: 'since-l', text: label }), el('span', { class: 'since-v', text: value }), el('span', { class: 'since-s' }, subNode));
+      if (view) t.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return; ev.preventDefault(); go(view, state.app); });
+      tiles.push(t);
+    };
+    const day = (d) => agg('daily', d, d);
+    // Downloads and revenue: last published day against the one before.
+    const dl = state.os === 'android' ? F.play?.statsUntil : F.latestDownloadsDate;
+    if (dl) { const c = day(dl).downloads || 0, p = day(addDays(dl, -1)).downloads || 0; tile(`Downloads, ${dayFmt(dl)}`, fmt.int(c), [delta(c, p), ` vs ${dayFmt(addDays(dl, -1))}`], 'acquisition'); }
+    const sd = state.os === 'android' ? F.play?.statsUntil : F.latestSalesDate;
+    if (sd && apps.some((a) => a.model !== 'Free')) { const c = allRev(day(sd)), p = allRev(day(addDays(sd, -1))); tile(`Revenue, ${dayFmt(sd)}`, fmt.eur(c), [delta(c, p), ` vs ${dayFmt(addDays(sd, -1))}`], 'revenue'); }
+    // Ratings worldwide: new ones since the last visit.
+    const ratings = Object.fromEntries(apps.map((a) => [a.id, a.ratingWorld?.count || 0]));
+    const rTotal = Object.values(ratings).reduce((t, v) => t + v, 0);
+    if (rTotal) {
+      const before = prev?.ratings ? apps.reduce((t, a) => t + (prev.ratings[a.id] ?? ratings[a.id]), 0) : null;
+      const n = before == null ? null : rTotal - before;
+      tile('Ratings', n == null ? fmt.int(rTotal) : `${n > 0 ? '+' : ''}${fmt.int(n)}`, n == null ? 'worldwide, all your apps' : `new since your last visit, ${fmt.int(rTotal)} in all`, 'apps');
+    }
+    // Rankings: tracked terms that moved since the last visit (or since the day before on a first visit).
+    let ranks = null;
+    if (RK?.rows) {
+      const rows = RK.rows.filter((x) => x.tracked && x.ranks?.length && apps.some((a) => String(a.id) === String(x.appId)));
+      ranks = Object.fromEntries(rows.map((x) => [rkKey(x), x.ranks[x.ranks.length - 1][1]]));
+      const moves = rows.map((x) => {
+        const cur = x.ranks[x.ranks.length - 1][1];
+        const was = prev?.ranks ? (rkKey(x) in prev.ranks ? prev.ranks[rkKey(x)] : cur) : x.ranks.length > 1 ? x.ranks[x.ranks.length - 2][1] : cur;
+        return { x, cur, was, gain: rkEff(was) - rkEff(cur) };
+      }).filter((m) => m.gain);
+      const up = moves.filter((m) => m.gain > 0).length, down = moves.length - up;
+      const best = [...moves].sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain))[0];
+      const rk = (v) => (v > 0 ? `#${nf.format(v)}` : `outside the top ${nf.format(rkDepth())}`);
+      if (rows.length) tile('Rankings', moves.length ? `${nf.format(up)} up, ${nf.format(down)} down` : 'No change',
+        best ? `"${best.x.term}" ${rk(best.was)} to ${rk(best.cur)}` : `${nf.format(rows.length)} tracked term${rows.length !== 1 ? 's' : ''}${prev?.ranks ? ' since your last visit' : ' since the day before'}`, 'keywords');
+    }
+    // Opportunities: open ones, and how many are new.
+    let ops = null;
+    if (opsReady() && !OFF.has('opportunities')) {
+      const o = opsNow(range());
+      ops = o.open.map(opKey);
+      const opsDays = Math.round((Date.parse(range().end) - Date.parse(range().start)) / 864e5) + 1;
+      const fresh = prev?.ops && prev.opsDays === opsDays ? ops.filter((k) => !prev.ops.includes(k)).length : null;
+      const hi = o.open.filter((x) => x.impact === 'high').length;
+      tile('Opportunities', `${fmt.int(o.open.length)} open`, fresh ? `${nf.format(fresh)} new since your last visit${hi ? `, ${nf.format(hi)} high impact` : ''}` : hi ? `${nf.format(hi)} high impact` : 'none high impact', 'opportunities');
+    }
+    host.replaceChildren(...tiles);
+    $('#since').hidden = !tiles.length;
+    $('#since-hint').textContent = prev ? `Compared with your last visit, ${timeFmt(prev.at)}. Downloads and revenue: the last day Apple published.` : 'First visit on this browser: compared with the day before.';
+    // Only the full picture is remembered (all apps), so a visit scoped to one app does not hide the others' news.
+    const opsDays = Math.round((Date.parse(range().end) - Date.parse(range().start)) / 864e5) + 1;
+    if (!state.app && opsReady()) visitWrite({ ratings, ranks: ranks || prev?.ranks || null, ops: ops || prev?.ops || null, opsDays: ops ? opsDays : prev?.opsDays ?? null });
+  }
+
   function overview(r) {
+    sinceBlock();
     todoList($('#todo-list'), todoItems().filter((t) => !state.app || String(t.app) === String(state.app) || !t.app), 'Nothing is waiting right now.');
     const c = agg('daily', r.start, r.end), p = agg('daily', r.pStart, r.pEnd);
     const live = analyticsLive();
@@ -2400,12 +2480,47 @@
     appActivity();
   }
   const seenAt = () => { try { return localStorage.getItem('stats.alertsSeen') || ''; } catch { return ''; } };
+  // The side menu's number next to Opportunities: the high-impact ones still open (not marked done or dismissed),
+  // the same count the page shows. Unknown until the opportunities have been computed once.
+  let opOpenHigh = null;
   function drawBell() {
-    const n = (AL || []).filter((x) => x.level !== 'info' && x.at > seenAt()).length;
+    const n = opOpenHigh || 0;
     const b = $('#nav-alerts-n');
     b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n);
-    b.setAttribute('aria-label', `${n} unread alert${n !== 1 ? 's' : ''}`);
+    b.setAttribute('aria-label', `${n} high-impact opportunit${n !== 1 ? 'ies' : 'y'} open`);
   }
+  // Done or dismissed opportunities, kept in this browser. "Done" hides one for 30 days: if the figures still show the
+  // problem after that, it comes back. "Dismissed" hides it until restored. The key leaves out figures (counts in a title
+  // change from day to day), so the same advice keeps its mark.
+  const OP_KEY = 'ub.opHandled', OP_DONE_DAYS = 30;
+  const opKey = (x) => `${x.appId}|${x.lever}|${x.term ? `${x.term}|${x.country}` : String(x.title).replace(/\d[\d,.]*/g, '#')}`;
+  function opHandledAll() { try { return JSON.parse(localStorage.getItem(OP_KEY) || '{}') || {}; } catch { return {}; } }
+  function opHandled(x, all = opHandledAll()) {
+    const h = all[opKey(x)];
+    if (!h) return null;
+    if (h.how === 'done' && Date.now() - Date.parse(h.at) > OP_DONE_DAYS * 864e5) return null;
+    return h;
+  }
+  function opMark(x, how) {
+    const all = opHandledAll();
+    if (how) all[opKey(x)] = { how, at: new Date().toISOString() }; else delete all[opKey(x)];
+    try { localStorage.setItem(OP_KEY, JSON.stringify(all)); } catch { /* private mode */ }
+    render();
+  }
+  // Opportunities over the range, split into open and handled, computed once per range, app and data state.
+  let opCache = null;
+  function opsNow(r) {
+    const k = [F?.generatedAt, r.start, r.end, state.app, state.os, !!KW, !!RK, analyticsLive(), localStorage.getItem(OP_KEY) || ''].join('~');
+    if (opCache?.k !== k) {
+      const res = opportunities(r), all = opHandledAll();
+      const open = [], handled = [];
+      for (const x of res.items) (opHandled(x, all) ? handled : open).push(x);
+      opCache = { k, ...res, open, handled, isOpen: (x) => !opHandled(x, all) };
+      if (!state.app) { opOpenHigh = open.filter((x) => x.impact === 'high').length; drawBell(); }
+    }
+    return opCache;
+  }
+  const opsReady = () => (KW || kwTried) && (RK || rkTried);
   // ---------- the Opportunities view: opportunities by app, then what changed and the weekly summary ----------
   const IMPACT = { high: 'High', medium: 'Medium', watch: 'To watch' };
   const OP_VIEW = { acquisition: 'Acquisition', store: 'App Store page', keywords: 'Keywords', countries: 'Countries', revenue: 'Monetization', engagement: 'Engagement' };
@@ -2427,12 +2542,17 @@
   const opPrompt = (items) => Opportunities.prompt(items, { period: opPeriod, nf: (v) => nf.format(v) });
   const copyBtn = (label, items, cls = 'btn kw-act') => { const b = el('button', { type: 'button', class: cls, text: label }); b.addEventListener('click', () => copyText(b, opPrompt(items))); return b; };
   let opPeriod = '';
-  function opRow(x) {
+  function opMarkBtns(x, handled) {
+    const b = (label, how, cls) => { const e = el('button', { type: 'button', class: cls, text: label, 'aria-label': `${label}: ${x.title}, ${x.app}` }); e.addEventListener('click', () => opMark(x, how)); return e; };
+    return el('div', { class: 'op-mark' }, handled ? b('Restore', null, 'btn kw-act') : [b('Done', 'done', 'btn kw-act'), b('Dismiss', 'dismissed', 'linkbtn')]);
+  }
+  function opRow(x, withApp = false) {
     const link = el('a', { class: 'linkbtn', href: `#${x.view}?app=${encodeURIComponent(x.appId)}`, text: `See ${OP_VIEW[x.view]}` });
     link.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return; ev.preventDefault(); go(x.view, x.appId); });
     return el('li', { class: 'op' },
       el('span', { class: `prio ${x.level}`, text: IMPACT[x.impact] }),
       el('div', { class: 'op-main' },
+        withApp ? el('span', { class: 'op-for' }, appTag(x.appId, x.app)) : null,
         el('h3', { class: 'op-title', text: x.title }),
         el('p', { class: 'op-ev', text: `${x.evidence}.` }),
         el('p', { class: 'op-act' }, el('strong', { text: 'To do: ' }), x.action),
@@ -2442,7 +2562,8 @@
       el('div', { class: 'op-side' },
         x.gain ? el('p', { class: 'op-gain', title: `Estimate. ${x.gain.how}` }, el('span', { class: 'op-gain-v', text: `≈ +${nf.format(x.gain.value)} ${x.gain.unit}` }), el('span', { class: 'sub', text: `estimate for the period, ${x.gain.when}` })) : null,
         copyBtn('Copy prompt', x),
-        link));
+        link,
+        opMarkBtns(x, false)));
   }
   // "Keyword opportunities": per app, the terms it can still win, best expected gain first, each with its prompt.
   const KW_WHERE = { name: 'Start of name', subtitle: 'Subtitle', keywords: 'Keyword field', launch: 'Name, at launch' };
@@ -2465,7 +2586,7 @@
         el('details', { class: 'op-prompt' },
           el('summary', { text: 'Ready-to-paste prompt' }),
           el('pre', { class: 'op-prompt-text', tabindex: '0', text: opPrompt(x) }))),
-      el('div', { class: 'op-side' }, copyBtn('Copy prompt', x), link));
+      el('div', { class: 'op-side' }, copyBtn('Copy prompt', x), link, opMarkBtns(x, false)));
   }
   function kwOppsPanel() {
     const host = $('#op-kw');
@@ -2475,16 +2596,23 @@
     const per = scopedApps().map((a) => ({ a, ...Opportunities.keywordOpps({ id: a.id, name: a.name, live: !!a.icon, ...kwInputs(a.id) }, { depth: RK?.depth, fmt: { nf: (v) => nf.format(v), region: regionName } }) }))
       .filter((x) => x.items.length || x.dropped.length)
       .sort((u, v) => (v.items[0]?.score ?? -1) - (u.items[0]?.score ?? -1));
+    // Terms marked done or dismissed leave the lists (same marks as the opportunities above).
+    const marks = opHandledAll(), handled = [];
+    for (const x of per) { handled.push(...x.items.filter((y) => opHandled(y, marks))); x.items = x.items.filter((y) => !opHandled(y, marks)); }
     const total = per.reduce((t, x) => t + x.items.length, 0);
     $('#op-kw-hint').textContent = `${total ? `${nf.format(total)} term${total !== 1 ? 's' : ''} to work on` : 'No terms to work on for now'}, from the largest expected gain to the smallest. Set aside: terms already in the name or subtitle for that country, other apps' brands, off-topic terms, countries not served, terms that 5 or more top apps put at the start of their name, terms held by Apple apps.${stale ? ' The keyword file predates these rules: only tracked terms count until the next daily run.' : ''}`;
-    host.replaceChildren(...per.map((x) => el('article', { class: 'panel op-app' },
-      el('header', { class: 'panel-h' }, el('h2', {}, appLink(x.a.id)), el('span', { class: 'op-app-side' },
-        el('span', { class: 'hint', text: `${nf.format(x.items.length)} term${x.items.length !== 1 ? 's' : ''}${x.items.length > KW_PER_APP ? `, the first ${KW_PER_APP} here` : ''}` }),
-        x.items.length > 1 ? copyBtn('Copy all for this app', x.items.slice(0, KW_PER_APP)) : null)),
+    // Folded per app, like the opportunities: the summary says how many terms and the best expected gain.
+    host.replaceChildren(...per.map((x) => el('details', { class: 'panel op-app op-fold' },
+      el('summary', {}, el('span', { class: 'op-fold-h' }, el('strong', {}, appTag(x.a.id, x.a.name)),
+        el('span', { class: 'hint', text: `${nf.format(x.items.length)} term${x.items.length !== 1 ? 's' : ''}${x.items.length > KW_PER_APP ? `, the first ${KW_PER_APP} here` : ''}${x.items[0] ? `, best gain: ${x.items[0].gainLabel}` : ''}` }))),
+      x.items.length > 1 ? el('div', { class: 'op-fold-tools' }, copyBtn('Copy all for this app', x.items.slice(0, KW_PER_APP))) : null,
       x.items.length ? el('ol', { class: 'op-rows' }, x.items.slice(0, KW_PER_APP).map(kwOppRow)) : el('p', { class: 'op-note', text: 'No open terms: all the ones found were set aside.' }),
       x.dropped.length ? el('details', { class: 'kwo-dropped' },
         el('summary', { text: `${nf.format(x.dropped.length)} term${x.dropped.length !== 1 ? 's' : ''} set aside` }),
-        el('ul', {}, x.dropped.map((d) => el('li', { text: `${d.term} (${regionName(d.country)}) : ${d.reason}` })))) : null)));
+        el('ul', {}, x.dropped.map((d) => el('li', { text: `${d.term} (${regionName(d.country)}) : ${d.reason}` })))) : null)),
+      handled.length ? el('details', { class: 'panel op-app op-fold op-handled' },
+        el('summary', {}, el('span', { class: 'op-fold-h' }, el('strong', { text: 'Terms done or dismissed' }), el('span', { class: 'hint', text: `${nf.format(handled.length)}, kept in this browser.` }))),
+        el('ul', { class: 'op-rows' }, handled.map((y) => el('li', { class: 'op-quiet' }, appLink(y.appId), el('span', { class: 'op-note' }, el('span', { text: `${y.term} (${regionName(y.country)}). ${opHandled(y, marks)?.how === 'done' ? 'Done' : 'Dismissed'}.` }), opMarkBtns(y, true)))))) : '');
   }
   function opportunitiesView(r) {
     const host = $('#op-list'), count = $('#op-count');
@@ -2494,19 +2622,35 @@
     }
     if (opLoad) {
       count.textContent = 'Computing…';
+      $('#op-top').replaceChildren(); $('#op-done').replaceChildren();
       if (!$('.skel', host)) host.replaceChildren(...[0, 1, 2].map(() => el('article', { class: 'panel op-app', 'aria-hidden': 'true' }, el('div', { class: 'skel', style: 'height:22px;width:220px' }), el('div', { class: 'skel', style: 'height:132px' }))));
     } else {
-      const { apps, items } = opportunities(r);
+      const { apps, open, handled, isOpen } = opsNow(r);
       opPeriod = rangeLabel(r).toLowerCase();
-      const full = apps.filter((x) => x.items.length), calm = apps.filter((x) => !x.items.length);
+      const items = open;
+      const full = apps.filter((x) => x.items.some(isOpen)), calm = apps.filter((x) => !x.items.length);
       const strong = items.filter((x) => x.impact === 'high').length;
       const missing = [analyticsLive() ? '' : 'Apple Analytics reports have not arrived yet: search and the product page are not assessed.', KW ? '' : kwPending ? 'Keyword targets are still being computed.' : 'Keyword targets need an Apple Ads key (Connections page).', RK ? '' : 'Rankings not collected yet.'].filter(Boolean).join(' ');
-      count.textContent = `${items.length ? `${nf.format(items.length)} opportunit${items.length !== 1 ? 'ies' : 'y'} across ${nf.format(full.length)} app${full.length !== 1 ? 's' : ''}${strong ? `, ${nf.format(strong)} of them high impact` : ''}, ${rangeLabel(r).toLowerCase()}.` : `No opportunities found, ${rangeLabel(r).toLowerCase()}.`}${missing ? ` ${missing}` : ''}`;
-      const sub = (x) => `${appById(x.appId)?.model || ''} · ${nf.format(x.downloads)} download${x.downloads !== 1 ? 's' : ''} in the period`;
+      const done = handled.length ? ` ${nf.format(handled.length)} marked done or dismissed.` : '';
+      count.textContent = `${items.length ? `${nf.format(items.length)} open opportunit${items.length !== 1 ? 'ies' : 'y'} across ${nf.format(full.length)} app${full.length !== 1 ? 's' : ''}${strong ? `, ${nf.format(strong)} of them high impact` : ''}, ${rangeLabel(r).toLowerCase()}.` : handled.length ? `Every opportunity is done or dismissed, ${rangeLabel(r).toLowerCase()}.` : `No opportunities found, ${rangeLabel(r).toLowerCase()}.`}${done}${missing ? ` ${missing}` : ''}`;
+      // Start here: the biggest open ones across apps (high impact first, then the expected gain). The rest wait, folded per app.
+      const top = items.slice(0, 5), inTop = new Set(top);
+      $('#op-top').replaceChildren(...(top.length ? [el('article', { class: 'panel op-app op-top' },
+        el('header', { class: 'panel-h' }, el('h2', { text: 'Start here' }), el('p', { class: 'hint', text: 'The biggest open opportunities across your apps. Mark one done or dismiss it and the next one moves up.' })),
+        el('ol', { class: 'op-rows' }, top.map((x) => opRow(x, true))))] : []));
+      $('#op-done').replaceChildren(...(handled.length ? [el('details', { class: 'panel op-app op-fold op-handled' },
+        el('summary', {}, el('span', { class: 'op-fold-h' }, el('strong', { text: 'Done or dismissed' }), el('span', { class: 'hint', text: `${nf.format(handled.length)}, kept in this browser. Done ones come back after ${OP_DONE_DAYS} days if the figures still show them.` }))),
+        el('ul', { class: 'op-rows' }, handled.map((x) => { const h = opHandled(x); return el('li', { class: 'op-quiet' }, appLink(x.appId), el('span', { class: 'op-note' }, el('span', { text: `${x.title}. ${h?.how === 'done' ? 'Done' : 'Dismissed'} ${h ? dayFmt(h.at.slice(0, 10)) : ''}.` }), opMarkBtns(x, true))); })))] : []));
+      const sub = (x) => `${appById(x.appId)?.model ? `${appById(x.appId).model}, ` : ''}${nf.format(x.downloads)} download${x.downloads !== 1 ? 's' : ''} in the period`;
       host.replaceChildren(
-        ...full.map((x) => el('article', { class: 'panel op-app' },
-          el('header', { class: 'panel-h' }, el('h2', {}, appLink(x.appId, sub(x))), el('span', { class: 'op-app-side' }, el('span', { class: 'hint', text: `${nf.format(x.items.length)} opportunit${x.items.length !== 1 ? 'ies' : 'y'}` }), x.items.length > 1 ? copyBtn('Copy all for this app', x.items) : null)),
-          el('ol', { class: 'op-rows' }, x.items.map(opRow)))),
+        ...full.map((x) => {
+          const its = x.items.filter(isOpen), rest = its.filter((y) => !inTop.has(y)), hi = rest.filter((y) => y.impact === 'high').length;
+          if (!rest.length) return '';
+          return el('details', { class: 'panel op-app op-fold' },
+            el('summary', {}, el('span', { class: 'op-fold-h' }, el('strong', {}, appTag(x.appId, x.app)), el('span', { class: 'hint', text: `${nf.format(rest.length)} ${its.length > rest.length ? 'more ' : ''}open${hi ? `, ${nf.format(hi)} high impact` : ''}. ${sub(x)}` }))),
+            its.length > 1 ? el('div', { class: 'op-fold-tools' }, copyBtn('Copy all for this app', its)) : null,
+            el('ol', { class: 'op-rows' }, rest.map((y) => opRow(y))));
+        }),
         calm.length ? el('article', { class: 'panel op-app op-calm' },
           el('header', { class: 'panel-h' }, el('h2', { text: full.length ? 'No opportunities in the period' : 'Nothing to report in the period' })),
           el('ul', { class: 'op-rows' }, calm.map((x) => el('li', { class: 'op-quiet' }, appLink(x.appId), el('span', { class: 'op-note', text: x.note }))))) : '');
@@ -2526,7 +2670,7 @@
       { key: 'title', label: 'Change', cell: (x) => el('span', { class: `al-what${x.at > unread && x.level !== 'info' ? ' al-new' : ''}` }, el('span', { class: 'name wrap-ok', text: x.title }), el('span', { class: 'sub wrap-ok' }, x.app && appById(x.app) ? [appTag(x.app), ' · '] : null, x.text)), text: (x) => `${x.title} ${x.text}` },
     ], rows.map((x) => ({ ...x, appName: x.app ? appName(x.app) : 'All' })), { defaultSort: { key: 'at', dir: -1 }, pageSize: 10, search: false, empty: ['No changes here', 'Change the level or the app, or come back after the next update.'] });
     // Opening the view marks everything as read.
-    if (AL[0]) { try { localStorage.setItem('stats.alertsSeen', AL.reduce((m, x) => (x.at > m ? x.at : m), '')); } catch { /* private mode */ } drawBell(); }
+    if (AL[0]) { try { localStorage.setItem('stats.alertsSeen', AL.reduce((m, x) => (x.at > m ? x.at : m), '')); } catch { /* private mode */ } }
 
     const pick = $('#wk-pick'), body = $('#wk-body');
     pick.hidden = WK.length < 2;
@@ -3011,6 +3155,7 @@
     if (state.view in NO_OS) state.os = '';
     try { RENDER[state.view](r); } catch (e) { console.error(e); $(`#view-${state.view}`).prepend(el('p', { class: 'empty error view-error', text: 'Part of this view could not be drawn. Reload the page; if it persists, the data from the last update may be incomplete.' })); }
     finally { state.os = keepOs; }
+    if (!state.app && opsReady() && !OFF.has('opportunities')) { try { opsNow(r); } catch (e) { console.error(e); } }
     // The live strip follows the chosen app, and may have had its answer before the figures were there to draw it.
     if (state.view === 'overview') drawLive(true);
   }
@@ -3295,6 +3440,15 @@
       n.focus(); n.click();
     }));
     // Back, Forward or an address typed by hand: draw what the address says, without adding a history entry.
+    // The MCP key lines (Opportunities, Keywords) open Settings on its AI assistants tab; hidden where Settings is off (demo).
+    $$('[data-mcp]').forEach((p) => { p.hidden = OFF.has('settings'); });
+    document.addEventListener('click', (ev) => {
+      const a = ev.target.closest?.('[data-mcp-link]');
+      if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return;
+      ev.preventDefault();
+      window.dispatchEvent(new CustomEvent('ub:settings-tab', { detail: 'ai' }));
+      go('settings');
+    });
     addEventListener('hashchange', () => { const was = state.view; histReplace = true; readHash(); closePops(); render(); if (state.view !== was) window.scrollTo({ top: 0 }); });
     // Charts are sized from their box: redraw when the content column changes width (window resize, sidebar).
     let w = $('#main').clientWidth, timer = 0;
