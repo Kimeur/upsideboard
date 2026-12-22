@@ -193,12 +193,14 @@
     const base = [...new Set([T[name], T[`p:${name}`], T[`a:${name}`]].filter(Boolean).flatMap((t) => t.cols.filter((c) => !KEY_COLS.includes(c))))];
     const playCols = T[`p:${name}`] ? T[`p:${name}`].cols.filter((c) => !KEY_COLS.includes(c)) : [];
     // salesDownloads: the downloads of the days that have sales figures, to divide a sales figure by downloads.
-    const metrics = [...base, ...playCols.map((m) => `android_${m}`), ...(base.includes('downloads') ? ['salesDownloads'] : [])];
+    // viewDownloads: those of the days that have page views, for the page view → download rate.
+    const metrics = [...base, ...playCols.map((m) => `android_${m}`), ...(base.includes('downloads') ? ['salesDownloads', 'viewDownloads'] : [])];
     const out = new Map();
     for (const t of ts) {
       const i = t.idx, own = base.filter((m) => m in i), play = t === T[`p:${name}`], ads = t === T[`a:${name}`];
       const sEnd = play && state.os === 'android' ? b : salesEnd(b);
       const uEnd = Object.fromEntries(own.filter((m) => USAGE_METRICS.has(m)).map((m) => [m, play && state.os === 'android' ? b : usageEnd(b, m)]));
+      const vEnd = play && state.os === 'android' ? b : usageEnd(b, 'pageViews');
       for (const r of t.rows) {
         const d = r[i.date];
         if (d < a || d > b) continue;
@@ -209,6 +211,7 @@
         if (!o) { o = Object.fromEntries(metrics.map((m) => [m, 0])); out.set(k, o); }
         for (const m of own) { if ((d > sEnd && SALES_METRICS.has(m)) || d > uEnd[m]) continue; o[m] += r[i[m]] || 0; if (play) o[`android_${m}`] += r[i[m]] || 0; }
         if ('downloads' in i && d <= sEnd) o.salesDownloads += r[i.downloads] || 0;
+        if ('downloads' in i && d <= vEnd) o.viewDownloads += r[i.downloads] || 0;
       }
     }
     return keyFn ? out : out.get('_') || Object.fromEntries(metrics.map((m) => [m, 0]));
@@ -242,7 +245,7 @@
   // Small inline "icon + app name" for places where the app is secondary information (sub lines, lists, feeds).
   const appTag = (id, text) => el('span', { class: 'app-tag' }, appIcon(id, 16), el('span', { text: text ?? appName(id) }));
   const scopedApps = () => F.apps.filter((a) => !state.app || a.id === state.app);
-  const analyticsLive = () => !!F.latestAnalyticsDate && !usageNone;
+  const analyticsLive = () => !!F.latestAnalyticsDate && (!usageNone || android());
 
   // ---------- small pieces ----------
   function delta(cur, prev, { goodIsUp = true } = {}) {
@@ -1023,7 +1026,7 @@
       const prevV = j ? steps[j - 1].v : null;
       // Trials over the downloads of the days that have sales figures: the same window on both sides.
       const den = st.k === 'trials' ? c.salesDownloads : prevV;
-      const rate = j && den > 0 ? (st.k === 'pageViews' ? iosOnly(c, 'pageViews') : st.v) / den : null;
+      const rate = j && den > 0 ? (st.k === 'pageViews' ? iosOnly(c, 'pageViews') : st.k === 'downloads' ? c.viewDownloads : st.v) / den : null;
       const waiting = !live && j < 2;
       const h = waiting ? 0 : st.v / max;
       const col = el('div', { class: 'f-col', role: 'img', 'aria-label': `${st.l}: ${waiting ? 'pending' : nf.format(st.v)}${rate != null ? `, ${pct(rate)} of the previous step` : ''}` });
@@ -1102,11 +1105,11 @@
       { label: 'Impressions', m: 'impressions', cur: shown(c, 'impressions'), prev: shown(p, 'impressions'), format: fmt.int, na: !live },
       { label: 'Product page views', m: 'pageViews', cur: shown(c, 'pageViews'), prev: shown(p, 'pageViews'), format: fmt.int, na: !live },
       { label: 'Product page open rate', m: 'impressions', cur: div(iosOnly(c, 'pageViews'), c.impressions) ?? 0, prev: div(iosOnly(p, 'pageViews'), p.impressions) ?? 0, na: !live, format: fmt.pct },
-      { label: 'Product page conversion', m: 'pageViews', cur: div(c.downloads, c.pageViews) ?? 0, prev: div(p.downloads, p.pageViews) ?? 0, format: fmt.pct, na: !live },
+      { label: 'Product page conversion', m: 'pageViews', cur: div(c.viewDownloads, c.pageViews) ?? 0, prev: div(p.viewDownloads, p.pageViews) ?? 0, format: fmt.pct, na: !live },
       { label: 'Downloads', m: 'downloads', cur: c.downloads, prev: p.downloads, format: fmt.int },
       { label: 'Redownloads', m: 'redownloads', cur: c.redownloads, prev: p.redownloads, format: fmt.int },
     ]);
-    const src = [...agg('bySource', r.start, r.end, (row, i) => row[i.source]).entries()].map(([k, v]) => ({ name: k, ...withShown(v), tap: div(iosOnly(v, 'pageViews'), v.impressions), conv: div(v.downloads, v.pageViews) }));
+    const src = [...agg('bySource', r.start, r.end, (row, i) => row[i.source]).entries()].map(([k, v]) => ({ name: k, ...withShown(v), tap: div(iosOnly(v, 'pageViews'), v.impressions), conv: div(v.viewDownloads, v.pageViews) }));
     const shareKey = android() ? 'downloads' : 'impTot';
     const maxImp = Math.max(0, ...src.map((x) => x[shareKey]));
     table($('#t-sources'), 'sources', [
@@ -1117,7 +1120,7 @@
       { key: 'downloads', label: 'Downloads', num: true, fmt: fmt.int },
       { key: 'conv', label: 'Page → download', num: true, fmt: (v) => pct(v), cls: (x) => rateCls(x.conv, 'page') },
     ], src, { defaultSort: { key: shareKey, dir: -1 }, empty: live ? undefined : NOT_YET });
-    const pages = [...agg('byPage', r.start, r.end, (row, i) => row[i.pageType]).entries()].map(([k, v]) => ({ name: k, ...withShown(v), conv: div(v.downloads, v.pageViews) }));
+    const pages = [...agg('byPage', r.start, r.end, (row, i) => row[i.pageType]).entries()].map(([k, v]) => ({ name: k, ...withShown(v), conv: div(v.viewDownloads, v.pageViews) }));
     table($('#t-pages'), 'pages', [
       { key: 'name', label: 'Page type', cell: (x) => el('span', { class: 'name', text: PAGE_FR[x.name] || x.name }), text: (x) => PAGE_FR[x.name] || x.name },
       { key: 'impTot', m: 'impressions', label: 'Impressions', num: true, fmt: fmt.int },
@@ -1302,7 +1305,7 @@
   function countries(r) {
     drawGlobe(r);
     const live = analyticsLive();
-    const rows = [...agg('byCountry', r.start, r.end, (row, i) => row[i.country]).entries()].map(([cc, v]) => ({ cc, name: regionName(cc), ...withShown(v), conv: div(v.downloads, v.pageViews), paidRate: div(v.conversions, v.trials) }));
+    const rows = [...agg('byCountry', r.start, r.end, (row, i) => row[i.country]).entries()].map(([cc, v]) => ({ cc, name: regionName(cc), ...withShown(v), conv: div(v.viewDownloads, v.pageViews), paidRate: div(v.conversions, v.trials) }));
     const maxD = Math.max(0, ...rows.map((x) => x.downloads));
     table($('#t-countries'), 'countries', [
       { key: 'name', label: 'Country', cell: (x) => countryCell(x.cc), text: (x) => `${x.name} ${x.cc}` },
@@ -1456,7 +1459,7 @@
       const pendingNote = 'not yet published by Apple';
       const d = pageM.get(`${a.id}\u0001Default product page`) || { impressions: 0, pageViews: 0, downloads: 0 };
       const dv = pending ? NONE : d;
-      rows.push({ app: a.name, appId: a.id, name: 'Default product page', state: 'DEFAULT', ...dv, conv: pending ? null : div(d.downloads, d.pageViews), note: pending ? pendingNote : null });
+      rows.push({ app: a.name, appId: a.id, name: 'Default product page', state: 'DEFAULT', ...dv, conv: pending ? null : div(d.viewDownloads ?? d.downloads, d.pageViews), note: pending ? pendingNote : null });
       const known = new Set(S.pages.map((p) => p.name));
       const treat = new Map((S.tests || []).flatMap((t) => (t.treatments || []).map((n) => [n, t.name])));
       const custom = S.pages.map((p) => ({ name: p.name, live: p.live, url: p.url, state: p.live ? (p.state && !['ACCEPTED', 'APPROVED', 'READY_FOR_DISTRIBUTION'].includes(p.state) ? `LIVE+${p.state}` : 'APPROVED') : p.state }));
@@ -2735,7 +2738,7 @@
   // ---------- one app's own page: everything about it in one place ----------
   const RATE_ROWS = [
     ['tap', 'Impression → product page view', 'pageViews', 'impressions', true],
-    ['page', 'Product page view → download', 'downloads', 'pageViews', true],
+    ['page', 'Product page view → download', 'viewDownloads', 'pageViews', true],
     // Trials over the downloads of the days that have sales figures (see agg).
     ['trial', 'Download → trial', 'trials', 'salesDownloads', false],
     ['paid', 'Trial → paid', 'conversions', 'trials', false],
@@ -2868,7 +2871,7 @@
       { key: 'count', label: 'Ratings', num: true, fmt: fmt.int },
       { key: 'share', label: 'Share', cell: (x) => minibar(x.count, maxR) },
     ], rw.countries.map((x) => ({ ...x, name: regionName(x.cc) })), { defaultSort: { key: 'count', dir: -1 }, pageSize: 8, empty: ['No ratings yet', 'No ratings on the App Store, in any country.'] });
-    const src = [...agg('bySource', r.start, r.end, (row, i) => row[i.source]).entries()].map(([k, v]) => ({ name: k, ...withShown(v), conv: div(v.downloads, v.pageViews) }));
+    const src = [...agg('bySource', r.start, r.end, (row, i) => row[i.source]).entries()].map(([k, v]) => ({ name: k, ...withShown(v), conv: div(v.viewDownloads, v.pageViews) }));
     table($('#t-ap-sources'), 'ap-sources', [
       { key: 'name', label: 'Source', cell: (x) => el('span', { class: 'name', text: x.name }) },
       { key: 'impTot', m: 'impressions', label: 'Impressions', num: true, fmt: fmt.int },
