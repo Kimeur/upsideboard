@@ -145,13 +145,23 @@
     // that many days early, so they still compare windows of the same length.
     const gap = F.latestSalesDate && end > F.latestSalesDate ? Math.round((Date.parse(end) - Date.parse(F.latestSalesDate)) / 864e5) : 0;
     salesCut = gap ? new Map([[end, F.latestSalesDate], [pEnd, addDays(pEnd, -gap)]]) : null;
-    return { start, end, pStart, pEnd, days: n, salesGap: gap };
+    // Same for the Analytics figures, which Apple publishes one to two days late: a day not out yet is not a zero.
+    const aGap = F.latestAnalyticsDate && end > F.latestAnalyticsDate ? Math.min(n, Math.round((Date.parse(end) - Date.parse(F.latestAnalyticsDate)) / 864e5)) : 0;
+    usageCut = aGap ? new Map([[end, addDays(end, -aGap)], [pEnd, addDays(pEnd, -aGap)]]) : null;
+    usageNone = aGap === n;
+    return { start, end, pStart, pEnd, days: n, salesGap: gap, usageGap: aGap };
   }
   // Figures that only Apple's sales reports give: missing on the days the report isn't out yet.
+  const USAGE_VIEWS = new Set(['overview', 'acquisition', 'engagement', 'retention', 'crashes', 'countries', 'app']);
   const SALES_METRICS = new Set(['revenue', 'purchases', 'trials', 'conversions', 'cancels', 'refunds']);
   // Period end → last day to count sales figures (set by range()).
   let salesCut = null;
   const salesEnd = (b) => salesCut?.get(b) ?? b;
+  // Figures from Apple's Analytics reports, and the last day to count them (set by range()). usageNone: no day of the
+  // period is out yet. Downloads are not here: they come first, with their own last day (bounds).
+  const USAGE_METRICS = new Set(['impressions', 'pageViews', 'impressionsTotal', 'pageViewsTotal', 'redownloads', 'installs', 'deletions', 'sessions', 'sessionSeconds', 'activeDevices', 'crashes']);
+  let usageCut = null, usageNone = false;
+  const usageEnd = (b, m) => { const e = usageCut?.get(b) ?? b; return m === 'crashes' && F.crashesSeededUntil > e ? b : e; };
   function rangeLabel(r) {
     const preset = PRESETS.find(([k]) => k === state.preset);
     if (preset) return preset[1];
@@ -183,11 +193,14 @@
     const base = [...new Set([T[name], T[`p:${name}`], T[`a:${name}`]].filter(Boolean).flatMap((t) => t.cols.filter((c) => !KEY_COLS.includes(c))))];
     const playCols = T[`p:${name}`] ? T[`p:${name}`].cols.filter((c) => !KEY_COLS.includes(c)) : [];
     // salesDownloads: the downloads of the days that have sales figures, to divide a sales figure by downloads.
-    const metrics = [...base, ...playCols.map((m) => `android_${m}`), ...(base.includes('downloads') ? ['salesDownloads'] : [])];
+    // viewDownloads: those of the days that have page views, for the page view → download rate.
+    const metrics = [...base, ...playCols.map((m) => `android_${m}`), ...(base.includes('downloads') ? ['salesDownloads', 'viewDownloads'] : [])];
     const out = new Map();
     for (const t of ts) {
       const i = t.idx, own = base.filter((m) => m in i), play = t === T[`p:${name}`], ads = t === T[`a:${name}`];
       const sEnd = play && state.os === 'android' ? b : salesEnd(b);
+      const uEnd = Object.fromEntries(own.filter((m) => USAGE_METRICS.has(m)).map((m) => [m, play && state.os === 'android' ? b : usageEnd(b, m)]));
+      const vEnd = play && state.os === 'android' ? b : usageEnd(b, 'pageViews');
       for (const r of t.rows) {
         const d = r[i.date];
         if (d < a || d > b) continue;
@@ -196,8 +209,9 @@
         const k = keyFn ? keyFn(r, i) : '_';
         let o = out.get(k);
         if (!o) { o = Object.fromEntries(metrics.map((m) => [m, 0])); out.set(k, o); }
-        for (const m of own) { if (d > sEnd && SALES_METRICS.has(m)) continue; o[m] += r[i[m]] || 0; if (play) o[`android_${m}`] += r[i[m]] || 0; }
+        for (const m of own) { if ((d > sEnd && SALES_METRICS.has(m)) || d > uEnd[m]) continue; o[m] += r[i[m]] || 0; if (play) o[`android_${m}`] += r[i[m]] || 0; }
         if ('downloads' in i && d <= sEnd) o.salesDownloads += r[i.downloads] || 0;
+        if ('downloads' in i && d <= vEnd) o.viewDownloads += r[i.downloads] || 0;
       }
     }
     return keyFn ? out : out.get('_') || Object.fromEntries(metrics.map((m) => [m, 0]));
@@ -206,7 +220,7 @@
     const byDay = agg('daily', a, b, (r, i) => r[i.date]);
     // A sales figure stops at the last published day (its previous period as many days early).
     // allRevenue: store revenue plus AdMob ad revenue, cut like the sales figures.
-    const end = (SALES_METRICS.has(metric) || metric === 'allRevenue') && state.os !== 'android' ? salesEnd(b) : b;
+    const end = state.os === 'android' ? b : SALES_METRICS.has(metric) || metric === 'allRevenue' ? salesEnd(b) : USAGE_METRICS.has(metric) ? usageEnd(b, metric) : b;
     const v = metric === 'allRevenue' ? (x) => (x?.revenue || 0) + (x?.adRevenue || 0) : (x) => x?.[metric] || 0;
     const out = [];
     for (let d = a; d <= end; d = addDays(d, 1)) out.push({ date: d, v: v(byDay.get(d)) });
@@ -231,7 +245,7 @@
   // Small inline "icon + app name" for places where the app is secondary information (sub lines, lists, feeds).
   const appTag = (id, text) => el('span', { class: 'app-tag' }, appIcon(id, 16), el('span', { text: text ?? appName(id) }));
   const scopedApps = () => F.apps.filter((a) => !state.app || a.id === state.app);
-  const analyticsLive = () => !!F.latestAnalyticsDate;
+  const analyticsLive = () => !!F.latestAnalyticsDate && (!usageNone || android());
 
   // ---------- small pieces ----------
   function delta(cur, prev, { goodIsUp = true } = {}) {
@@ -1012,12 +1026,12 @@
       const prevV = j ? steps[j - 1].v : null;
       // Trials over the downloads of the days that have sales figures: the same window on both sides.
       const den = st.k === 'trials' ? c.salesDownloads : prevV;
-      const rate = j && den > 0 ? (st.k === 'pageViews' ? iosOnly(c, 'pageViews') : st.v) / den : null;
+      const rate = j && den > 0 ? (st.k === 'pageViews' ? iosOnly(c, 'pageViews') : st.k === 'downloads' ? c.viewDownloads : st.v) / den : null;
       const waiting = !live && j < 2;
       const h = waiting ? 0 : st.v / max;
       const col = el('div', { class: 'f-col', role: 'img', 'aria-label': `${st.l}: ${waiting ? 'pending' : nf.format(st.v)}${rate != null ? `, ${pct(rate)} of the previous step` : ''}` });
       const fill = el('div', { class: `f-fill${st.v === 0 ? ' muted' : ''}` });
-      fill.style.height = '100%'; fill.style.transform = `scaleY(${Math.max(h, st.v ? 0.012 : 0)})`;
+      fill.style.setProperty('--part', Math.max(h, st.v ? 0.012 : 0));
       col.append(fill);
       if (rate != null && !(waiting || (!live && j === 2))) col.append(el('span', { class: `f-rate ${st.bench ? rateCls(rate, st.bench).replace('rate ', '') : ''}`, text: pct(rate) }));
       return el('div', { class: 'f-step' }, el('span', { class: 'f-val', text: waiting ? '—' : nf.format(st.v) }), col, el('span', { class: 'f-lab', text: st.l }));
@@ -1091,11 +1105,11 @@
       { label: 'Impressions', m: 'impressions', cur: shown(c, 'impressions'), prev: shown(p, 'impressions'), format: fmt.int, na: !live },
       { label: 'Product page views', m: 'pageViews', cur: shown(c, 'pageViews'), prev: shown(p, 'pageViews'), format: fmt.int, na: !live },
       { label: 'Product page open rate', m: 'impressions', cur: div(iosOnly(c, 'pageViews'), c.impressions) ?? 0, prev: div(iosOnly(p, 'pageViews'), p.impressions) ?? 0, na: !live, format: fmt.pct },
-      { label: 'Product page conversion', m: 'pageViews', cur: div(c.downloads, c.pageViews) ?? 0, prev: div(p.downloads, p.pageViews) ?? 0, format: fmt.pct, na: !live },
+      { label: 'Product page conversion', m: 'pageViews', cur: div(c.viewDownloads, c.pageViews) ?? 0, prev: div(p.viewDownloads, p.pageViews) ?? 0, format: fmt.pct, na: !live },
       { label: 'Downloads', m: 'downloads', cur: c.downloads, prev: p.downloads, format: fmt.int },
       { label: 'Redownloads', m: 'redownloads', cur: c.redownloads, prev: p.redownloads, format: fmt.int },
     ]);
-    const src = [...agg('bySource', r.start, r.end, (row, i) => row[i.source]).entries()].map(([k, v]) => ({ name: k, ...withShown(v), tap: div(iosOnly(v, 'pageViews'), v.impressions), conv: div(v.downloads, v.pageViews) }));
+    const src = [...agg('bySource', r.start, r.end, (row, i) => row[i.source]).entries()].map(([k, v]) => ({ name: k, ...withShown(v), tap: div(iosOnly(v, 'pageViews'), v.impressions), conv: div(v.viewDownloads, v.pageViews) }));
     const shareKey = android() ? 'downloads' : 'impTot';
     const maxImp = Math.max(0, ...src.map((x) => x[shareKey]));
     table($('#t-sources'), 'sources', [
@@ -1106,7 +1120,7 @@
       { key: 'downloads', label: 'Downloads', num: true, fmt: fmt.int },
       { key: 'conv', label: 'Page → download', num: true, fmt: (v) => pct(v), cls: (x) => rateCls(x.conv, 'page') },
     ], src, { defaultSort: { key: shareKey, dir: -1 }, empty: live ? undefined : NOT_YET });
-    const pages = [...agg('byPage', r.start, r.end, (row, i) => row[i.pageType]).entries()].map(([k, v]) => ({ name: k, ...withShown(v), conv: div(v.downloads, v.pageViews) }));
+    const pages = [...agg('byPage', r.start, r.end, (row, i) => row[i.pageType]).entries()].map(([k, v]) => ({ name: k, ...withShown(v), conv: div(v.viewDownloads, v.pageViews) }));
     table($('#t-pages'), 'pages', [
       { key: 'name', label: 'Page type', cell: (x) => el('span', { class: 'name', text: PAGE_FR[x.name] || x.name }), text: (x) => PAGE_FR[x.name] || x.name },
       { key: 'impTot', m: 'impressions', label: 'Impressions', num: true, fmt: fmt.int },
@@ -1132,7 +1146,7 @@
   function engagement(r) {
     const c = agg('daily', r.start, r.end), p = agg('daily', r.pStart, r.pEnd);
     const live = analyticsLive();
-    const days = state.days;
+    const days = Math.max(1, r.days - (android() ? 0 : r.usageGap));
     kpiStrip($('#kpi-eng'), [
       { label: 'Sessions', m: 'sessions', cur: c.sessions, prev: p.sessions, format: fmt.int, na: !live },
       { label: 'Active devices per day', m: 'activeDevices', cur: c.activeDevices / days, prev: p.activeDevices / days, format: fmt.dec, na: !live },
@@ -1291,7 +1305,7 @@
   function countries(r) {
     drawGlobe(r);
     const live = analyticsLive();
-    const rows = [...agg('byCountry', r.start, r.end, (row, i) => row[i.country]).entries()].map(([cc, v]) => ({ cc, name: regionName(cc), ...withShown(v), conv: div(v.downloads, v.pageViews), paidRate: div(v.conversions, v.trials) }));
+    const rows = [...agg('byCountry', r.start, r.end, (row, i) => row[i.country]).entries()].map(([cc, v]) => ({ cc, name: regionName(cc), ...withShown(v), conv: div(v.viewDownloads, v.pageViews), paidRate: div(v.conversions, v.trials) }));
     const maxD = Math.max(0, ...rows.map((x) => x.downloads));
     table($('#t-countries'), 'countries', [
       { key: 'name', label: 'Country', cell: (x) => countryCell(x.cc), text: (x) => `${x.name} ${x.cc}` },
@@ -1445,7 +1459,7 @@
       const pendingNote = 'not yet published by Apple';
       const d = pageM.get(`${a.id}\u0001Default product page`) || { impressions: 0, pageViews: 0, downloads: 0 };
       const dv = pending ? NONE : d;
-      rows.push({ app: a.name, appId: a.id, name: 'Default product page', state: 'DEFAULT', ...dv, conv: pending ? null : div(d.downloads, d.pageViews), note: pending ? pendingNote : null });
+      rows.push({ app: a.name, appId: a.id, name: 'Default product page', state: 'DEFAULT', ...dv, conv: pending ? null : div(d.viewDownloads ?? d.downloads, d.pageViews), note: pending ? pendingNote : null });
       const known = new Set(S.pages.map((p) => p.name));
       const treat = new Map((S.tests || []).flatMap((t) => (t.treatments || []).map((n) => [n, t.name])));
       const custom = S.pages.map((p) => ({ name: p.name, live: p.live, url: p.url, state: p.live ? (p.state && !['ACCEPTED', 'APPROVED', 'READY_FOR_DISTRIBUTION'].includes(p.state) ? `LIVE+${p.state}` : 'APPROVED') : p.state }));
@@ -2416,7 +2430,7 @@
         { key: 'genreLabel', label: 'Category' },
         { key: 'rankInGenre', label: 'Rank', num: true, fmt: (v) => `#${nf.format(v)}` },
         { key: 'popularity', label: 'Popularity /100', num: true, cell: (x) => popCell(x.popularity) },
-      ], j.rows.map((x) => ({ ...x, genreLabel: GENRE_FR[x.genre] || x.genre })), { defaultSort: { key: 'popularity', dir: -1 }, ...noneYet('No very popular search contains this term', 'Only the 500 most frequent searches in each category are ranked, over the last full week.') });
+      ], j.rows.map((x) => ({ ...x, genreLabel: GENRE_FR[x.genre] || x.genre })), { defaultSort: { key: 'popularity', dir: -1 }, ...noneYet('No very popular search contains this term', 'Only the most frequent searches in each category are ranked, over the last full week.') });
     }, (e) => failTable($('#t-kws-popular'), e, 'kws-popular'));
     ask('hints', { q: term, country }, (j) => {
       hintsBox.replaceChildren(j.supported === false
@@ -2724,7 +2738,7 @@
   // ---------- one app's own page: everything about it in one place ----------
   const RATE_ROWS = [
     ['tap', 'Impression → product page view', 'pageViews', 'impressions', true],
-    ['page', 'Product page view → download', 'downloads', 'pageViews', true],
+    ['page', 'Product page view → download', 'viewDownloads', 'pageViews', true],
     // Trials over the downloads of the days that have sales figures (see agg).
     ['trial', 'Download → trial', 'trials', 'salesDownloads', false],
     ['paid', 'Trial → paid', 'conversions', 'trials', false],
@@ -2857,7 +2871,7 @@
       { key: 'count', label: 'Ratings', num: true, fmt: fmt.int },
       { key: 'share', label: 'Share', cell: (x) => minibar(x.count, maxR) },
     ], rw.countries.map((x) => ({ ...x, name: regionName(x.cc) })), { defaultSort: { key: 'count', dir: -1 }, pageSize: 8, empty: ['No ratings yet', 'No ratings on the App Store, in any country.'] });
-    const src = [...agg('bySource', r.start, r.end, (row, i) => row[i.source]).entries()].map(([k, v]) => ({ name: k, ...withShown(v), conv: div(v.downloads, v.pageViews) }));
+    const src = [...agg('bySource', r.start, r.end, (row, i) => row[i.source]).entries()].map(([k, v]) => ({ name: k, ...withShown(v), conv: div(v.viewDownloads, v.pageViews) }));
     table($('#t-ap-sources'), 'ap-sources', [
       { key: 'name', label: 'Source', cell: (x) => el('span', { class: 'name', text: x.name }) },
       { key: 'impTot', m: 'impressions', label: 'Impressions', num: true, fmt: fmt.int },
@@ -3173,7 +3187,8 @@
     $('#pick-range').classList.toggle('muted', state.view in NO_PERIOD);
     $('#view-title').textContent = title;
     const salesNote = r.salesGap && !android() ? `. Sales, trials and revenue up to ${longDay(F.latestSalesDate)}: Apple hasn't published the next day yet` : '';
-    $('#st-range').textContent = NO_PERIOD[state.view] || (r.days === 1 ? `${longDay(r.start)}, vs the previous day` : `From ${longDay(r.start)} to ${longDay(r.end)}, ${nf.format(r.days)} days, vs the previous ${nf.format(r.days)} days`) + salesNote;
+    const usageNote = r.usageGap && USAGE_VIEWS.has(state.view) && !android() ? `. App Analytics up to ${longDay(F.latestAnalyticsDate)}` : '';
+    $('#st-range').textContent = NO_PERIOD[state.view] || (r.days === 1 ? `${longDay(r.start)}, vs the previous day` : `From ${longDay(r.start)} to ${longDay(r.end)}, ${nf.format(r.days)} days, vs the previous ${nf.format(r.days)} days`) + salesNote + usageNote;
     document.title = `${unseen ? `(${unseen}) ` : ''}${title} · Upsideboard`;
     $(`#view-${state.view} > .view-error`)?.remove();
     // Data still on its way for this view: one skeleton in its place, then the whole view at once.

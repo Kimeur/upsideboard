@@ -16,8 +16,8 @@
   const MAX = 10;
   const VERDICT_CLS = { gagnable: 'rate ok', difficile: 'rate warn', eviter: 'rate bad' };
   // Apple Ads keyword suggestions answer the same popularity whatever the country asked (checked 18 Nov 2026), and on another
-  // scale than Search Term Popularity: shown as an approximation only, for terms outside the top 500 of the country.
-  const POP_SRC = { popularity: 'Search Term Popularity, last full week, for this country', suggestions: 'Approximation: term outside the 500 most frequent searches in this country. Value from Apple Ads suggestions, the same for every country and on another scale.' };
+  // scale than Search Term Popularity: shown as an approximation only, for terms outside the country's most frequent searches.
+  const POP_SRC = { popularity: 'Search Term Popularity, last full week, for this country', suggestions: 'Approximation: term outside the most frequent searches in this country. Value from Apple Ads suggestions, the same for every country and on another scale.' };
 
   // Countries from the address: known codes only, in order, without duplicates, at most MAX.
   const parseCountries = (s) => {
