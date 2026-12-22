@@ -1187,6 +1187,7 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .actions li > :not(.prio) { grid-column: 2 / -1; }
 @media (max-width: 40rem) { .kw-next li { grid-template-columns: minmax(0, 1fr) auto; } }
 /* Wide tables in a card: headers may wrap onto two lines, and the app name stays in view while the table scrolls sideways. */
+#t-crash-versions th { white-space: normal; }
 #t-apps th, #t-ret-subs th { white-space: normal; min-width: 4.5em; vertical-align: bottom; }
 #t-apps tbody td:first-child, #t-apps thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--color-panel); box-shadow: 1px 0 0 var(--color-rule); }
 #t-ret-subs th, #t-ret-subs td { padding-inline: 6px; }

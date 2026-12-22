@@ -145,23 +145,50 @@
     // that many days early, so they still compare windows of the same length.
     const gap = F.latestSalesDate && end > F.latestSalesDate ? Math.round((Date.parse(end) - Date.parse(F.latestSalesDate)) / 864e5) : 0;
     salesCut = gap ? new Map([[end, F.latestSalesDate], [pEnd, addDays(pEnd, -gap)]]) : null;
-    // Same for the Analytics figures, which Apple publishes one to two days late: a day not out yet is not a zero.
-    const aGap = F.latestAnalyticsDate && end > F.latestAnalyticsDate ? Math.min(n, Math.round((Date.parse(end) - Date.parse(F.latestAnalyticsDate)) / 864e5)) : 0;
-    usageCut = aGap ? new Map([[end, addDays(end, -aGap)], [pEnd, addDays(pEnd, -aGap)]]) : null;
-    usageNone = aGap === n;
-    return { start, end, pStart, pEnd, days: n, salesGap: gap, usageGap: aGap };
+    // Same for the Analytics figures, which Apple publishes one to two days late, each report at its own pace: a day
+    // not out yet is not a zero.
+    usageCut = {};
+    for (const k of Object.keys(USAGE_REPORTS)) {
+      const g = usageLast[k] && end > usageLast[k] ? Math.min(n, Math.round((Date.parse(end) - Date.parse(usageLast[k])) / 864e5)) : 0;
+      if (g) usageCut[k] = { days: g, none: g === n, at: new Map([[end, addDays(end, -g)], [pEnd, addDays(pEnd, -g)]]) };
+    }
+    return { start, end, pStart, pEnd, days: n, salesGap: gap };
   }
   // Figures that only Apple's sales reports give: missing on the days the report isn't out yet.
-  const USAGE_VIEWS = new Set(['overview', 'acquisition', 'engagement', 'retention', 'crashes', 'countries', 'app']);
+  // The reports each view draws from, for the note in the header.
+  const USAGE_VIEWS = { overview: ['views', 'sessions'], acquisition: ['views'], countries: ['views', 'sessions'], app: ['views'], engagement: ['sessions', 'installs'], retention: ['installs', 'sessions'], crashes: ['sessions'] };
+  const USAGE_NAMES = { views: 'Impressions and page views', sessions: 'Sessions', installs: 'Installs' };
   const SALES_METRICS = new Set(['revenue', 'purchases', 'trials', 'conversions', 'cancels', 'refunds']);
   // Period end → last day to count sales figures (set by range()).
   let salesCut = null;
   const salesEnd = (b) => salesCut?.get(b) ?? b;
-  // Figures from Apple's Analytics reports, and the last day to count them (set by range()). usageNone: no day of the
-  // period is out yet. Downloads are not here: they come first, with their own last day (bounds).
-  const USAGE_METRICS = new Set(['impressions', 'pageViews', 'impressionsTotal', 'pageViewsTotal', 'redownloads', 'installs', 'deletions', 'sessions', 'sessionSeconds', 'activeDevices', 'crashes']);
-  let usageCut = null, usageNone = false;
-  const usageEnd = (b, m) => { const e = usageCut?.get(b) ?? b; return m === 'crashes' && F.crashesSeededUntil > e ? b : e; };
+  // Figures from Apple's Analytics reports, by report. Downloads and redownloads are not here: they come first, with
+  // their own last day (bounds).
+  const USAGE_REPORTS = {
+    views: ['impressions', 'pageViews', 'impressionsTotal', 'pageViewsTotal'],
+    installs: ['installs', 'deletions'],
+    sessions: ['sessions', 'sessionSeconds', 'activeDevices', 'crashes'],
+  };
+  const USAGE_OF = Object.fromEntries(Object.entries(USAGE_REPORTS).flatMap(([k, ms]) => ms.map((m) => [m, k])));
+  // Report → last published day (setUsageLast, at each load) and → its cut for the period on screen (set by range()).
+  let usageLast = {}, usageCut = {};
+  // latestAnalyticsDate is the newest of all the reports. A report with nothing at all on the newest days, across every
+  // app, but figures within the 3 days before, is not out yet for those days. Longer without a figure: real zeros.
+  function setUsageLast() {
+    usageLast = {};
+    const top = F.latestAnalyticsDate;
+    if (!top) return;
+    const { rows, idx } = T.daily, from = addDays(top, -3);
+    for (const [k, ms] of Object.entries(USAGE_REPORTS)) {
+      const cols = ms.filter((m) => m !== 'crashes' && m in idx).map((m) => idx[m]);
+      let last = '';
+      for (const r of rows) if (r[0] > last && r[0] >= from && r[0] <= top && cols.some((c) => r[c] > 0)) last = r[0];
+      usageLast[k] = last || top;
+    }
+  }
+  const usageEnd = (b, m) => { const e = usageCut[USAGE_OF[m]]?.at.get(b) ?? b; return m === 'crashes' && F.crashesSeededUntil > e ? b : e; };
+  // No day of the period is out yet for this figure.
+  const usageNone = (m) => !android() && !!usageCut[USAGE_OF[m]]?.none;
   function rangeLabel(r) {
     const preset = PRESETS.find(([k]) => k === state.preset);
     if (preset) return preset[1];
@@ -199,7 +226,7 @@
     for (const t of ts) {
       const i = t.idx, own = base.filter((m) => m in i), play = t === T[`p:${name}`], ads = t === T[`a:${name}`];
       const sEnd = play && state.os === 'android' ? b : salesEnd(b);
-      const uEnd = Object.fromEntries(own.filter((m) => USAGE_METRICS.has(m)).map((m) => [m, play && state.os === 'android' ? b : usageEnd(b, m)]));
+      const uEnd = Object.fromEntries(own.filter((m) => m in USAGE_OF).map((m) => [m, play && state.os === 'android' ? b : usageEnd(b, m)]));
       const vEnd = play && state.os === 'android' ? b : usageEnd(b, 'pageViews');
       for (const r of t.rows) {
         const d = r[i.date];
@@ -220,7 +247,7 @@
     const byDay = agg('daily', a, b, (r, i) => r[i.date]);
     // A sales figure stops at the last published day (its previous period as many days early).
     // allRevenue: store revenue plus AdMob ad revenue, cut like the sales figures.
-    const end = state.os === 'android' ? b : SALES_METRICS.has(metric) || metric === 'allRevenue' ? salesEnd(b) : USAGE_METRICS.has(metric) ? usageEnd(b, metric) : b;
+    const end = state.os === 'android' ? b : SALES_METRICS.has(metric) || metric === 'allRevenue' ? salesEnd(b) : metric in USAGE_OF ? usageEnd(b, metric) : b;
     const v = metric === 'allRevenue' ? (x) => (x?.revenue || 0) + (x?.adRevenue || 0) : (x) => x?.[metric] || 0;
     const out = [];
     for (let d = a; d <= end; d = addDays(d, 1)) out.push({ date: d, v: v(byDay.get(d)) });
@@ -245,7 +272,8 @@
   // Small inline "icon + app name" for places where the app is secondary information (sub lines, lists, feeds).
   const appTag = (id, text) => el('span', { class: 'app-tag' }, appIcon(id, 16), el('span', { text: text ?? appName(id) }));
   const scopedApps = () => F.apps.filter((a) => !state.app || a.id === state.app);
-  const analyticsLive = () => !!F.latestAnalyticsDate && (!usageNone || android());
+  // With a figure's name: also out for at least one day of the period.
+  const analyticsLive = (m) => !!F.latestAnalyticsDate && !usageNone(m);
 
   // ---------- small pieces ----------
   function delta(cur, prev, { goodIsUp = true } = {}) {
@@ -270,7 +298,7 @@
   function kpiStrip(host, items) {
     host.replaceChildren(...items.map((k) => {
       const gap = osGap(k.m);
-      const na = android() && k.m ? !!gap : k.na;
+      const na = android() && k.m ? !!gap : k.na || usageNone(k.m);
       const naText = gap ? '—' : k.naText, naNote = gap || k.naNote;
       return el('div', { class: 'kpi' },
         el('span', { class: 'kpi-l', text: k.label }),
@@ -369,7 +397,8 @@
       return el('th', { class: c.num ? 'n' : null, scope: 'col', 'aria-sort': s.key === c.key ? (s.dir < 0 ? 'descending' : 'ascending') : null }, btn);
     }));
     const body = el('tbody', {}, shown.length ? shown.map((r) => el('tr', {}, cols.map((c) => {
-      const gap = osGap(c.m ?? (PLAY_METRICS.has(c.key) || STORE_METRICS.has(c.key) ? c.key : null), r.appId ?? r.id ?? state.app);
+      const cm = c.m ?? (PLAY_METRICS.has(c.key) || STORE_METRICS.has(c.key) ? c.key : null);
+        const gap = osGap(cm, r.appId ?? r.id ?? state.app) || (usageNone(cm) ? 'not published by Apple yet' : null);
       const td = el('td', { class: [c.num ? 'n' : '', gap ? 'gap' : c.cls ? c.cls(r) : ''].join(' ').trim() || null, title: gap || null });
       if (gap) td.textContent = '—';
       else if (c.cell) td.append(c.cell(r)); else td.textContent = r[c.key] == null ? '—' : (c.fmt ? c.fmt(r[c.key], r) : r[c.key]);
@@ -503,7 +532,7 @@
 
   function lineChart(host, cur, prev, { money = false, label = '', markers = [] } = {}) {
     // A sales figure over days whose report Apple hasn't published yet has no day to draw.
-    if (!cur.length) return emptyState(host, 'Not published by Apple yet', 'Apple publishes the sales report the morning after, Pacific time. It shows here at the next sync.');
+    if (!cur.length) return emptyState(host, 'Not published by Apple yet', 'Apple publishes sales the morning after, Pacific time, and App Analytics one to two days later. It shows here at the next sync.');
     host.replaceChildren();
     const W = host.clientWidth || 800, H = host.classList.contains('small') ? 200 : 260;
     const max = Math.max(money ? 0.01 : 1, d3.max(cur, (d) => d.v) || 0, d3.max(prev || [], (d) => d.v) || 0);
@@ -619,7 +648,7 @@
         });
       }
     } finally { state.app = was; }
-    return Opportunities.compute({ apps, analytics: analyticsLive(), depth: RK?.depth, bench: BENCH, fmt: { nf: (v) => nf.format(v), dec: (v) => nf1.format(v), pct, region: regionName } });
+    return Opportunities.compute({ apps, analytics: analyticsLive('impressions'), depth: RK?.depth, bench: BENCH, fmt: { nf: (v) => nf.format(v), dec: (v) => nf1.format(v), pct, region: regionName } });
   }
   // What the keyword rules need for one app. Keyword rows written before the topic and brand checks (rules < 3) are
   // left out until the next daily run rewrites them: advice built on them was the kind the app teams had to throw away.
@@ -888,7 +917,7 @@
 
   function retention(r) {
     const c = agg('daily', r.start, r.end), p = agg('daily', r.pStart, r.pEnd);
-    const live = analyticsLive();
+    const live = analyticsLive('installs');
     kpiStrip($('#kpi-ret'), [
       { label: 'First installs', m: 'installs', cur: c.installs, prev: p.installs, format: fmt.int, na: !live },
       { label: 'Deletions', m: 'deletions', cur: c.deletions, prev: p.deletions, format: fmt.int, na: !live, goodIsUp: false },
@@ -1027,13 +1056,13 @@
       // Trials over the downloads of the days that have sales figures: the same window on both sides.
       const den = st.k === 'trials' ? c.salesDownloads : prevV;
       const rate = j && den > 0 ? (st.k === 'pageViews' ? iosOnly(c, 'pageViews') : st.k === 'downloads' ? c.viewDownloads : st.v) / den : null;
-      const waiting = !live && j < 2;
+      const waiting = j < 2 && (!live || usageNone(st.k));
       const h = waiting ? 0 : st.v / max;
       const col = el('div', { class: 'f-col', role: 'img', 'aria-label': `${st.l}: ${waiting ? 'pending' : nf.format(st.v)}${rate != null ? `, ${pct(rate)} of the previous step` : ''}` });
       const fill = el('div', { class: `f-fill${st.v === 0 ? ' muted' : ''}` });
       fill.style.setProperty('--part', Math.max(h, st.v ? 0.012 : 0));
       col.append(fill);
-      if (rate != null && !(waiting || (!live && j === 2))) col.append(el('span', { class: `f-rate ${st.bench ? rateCls(rate, st.bench).replace('rate ', '') : ''}`, text: pct(rate) }));
+      if (rate != null && !(waiting || (j === 2 && (!live || usageNone('pageViews'))))) col.append(el('span', { class: `f-rate ${st.bench ? rateCls(rate, st.bench).replace('rate ', '') : ''}`, text: pct(rate) }));
       return el('div', { class: 'f-step' }, el('span', { class: 'f-val', text: waiting ? '—' : nf.format(st.v) }), col, el('span', { class: 'f-lab', text: st.l }));
     }));
     $('#funnel-hint').textContent = live ? 'The rate on each column is the share of the previous step.' : 'Impressions and product page views arrive with the Apple Analytics reports.';
@@ -1100,7 +1129,7 @@
 
   function acquisition(r) {
     const c = agg('daily', r.start, r.end), p = agg('daily', r.pStart, r.pEnd);
-    const live = analyticsLive();
+    const live = analyticsLive('impressions');
     kpiStrip($('#kpi-acq'), [
       { label: 'Impressions', m: 'impressions', cur: shown(c, 'impressions'), prev: shown(p, 'impressions'), format: fmt.int, na: !live },
       { label: 'Product page views', m: 'pageViews', cur: shown(c, 'pageViews'), prev: shown(p, 'pageViews'), format: fmt.int, na: !live },
@@ -1139,14 +1168,14 @@
       { key: 'name', label: 'Device', cell: (x) => el('span', { class: 'name', text: x.name }) },
       { key: 'downloads', label: 'Downloads', num: true, fmt: fmt.int },
       { key: 'share', label: 'Share', cell: (x) => minibar(x.downloads, maxD) },
-      { key: 'sessions', label: 'Sessions', num: true, fmt: (v) => (live ? nf.format(v) : '—') },
+      { key: 'sessions', label: 'Sessions', num: true, fmt: (v) => (analyticsLive('sessions') ? nf.format(v) : '—') },
     ], dev);
   }
 
   function engagement(r) {
     const c = agg('daily', r.start, r.end), p = agg('daily', r.pStart, r.pEnd);
     const live = analyticsLive();
-    const days = Math.max(1, r.days - (android() ? 0 : r.usageGap));
+    const days = Math.max(1, r.days - (android() ? 0 : usageCut.sessions?.days || 0));
     kpiStrip($('#kpi-eng'), [
       { label: 'Sessions', m: 'sessions', cur: c.sessions, prev: p.sessions, format: fmt.int, na: !live },
       { label: 'Active devices per day', m: 'activeDevices', cur: c.activeDevices / days, prev: p.activeDevices / days, format: fmt.dec, na: !live },
@@ -1161,7 +1190,8 @@
     } else if (!live) { emptyState($('#eng-chart'), ...NOT_YET); emptyState($('#inst-chart'), ...NOT_YET); }
     else {
       lineChart($('#eng-chart'), series('sessions', r.start, r.end), series('sessions', r.pStart, r.pEnd), { label: 'Sessions', markers: onChart(periodMarkers(r.start, r.end)) });
-      dualBars($('#inst-chart'), series('installs', r.start, r.end), series('deletions', r.start, r.end), 'Installs', 'Deletions');
+      if (usageNone('installs')) emptyState($('#inst-chart'), ...NOT_YET);
+      else dualBars($('#inst-chart'), series('installs', r.start, r.end), series('deletions', r.start, r.end), 'Installs', 'Deletions');
     }
     const ver = [...agg('byVersion', r.start, r.end, (row, i) => `${row[i.app]}\u0001${row[i.version]}`).entries()].map(([k, v]) => { const [a, n] = k.split('\u0001'); return { name: state.app ? n : `${appName(a)} ${n}`, appId: a, version: n, ...v, rate: div(iosOnly(v, 'crashes'), v.sessions) }; });
     table($('#t-versions'), 'versions', [
@@ -1173,7 +1203,7 @@
   }
 
   function crashes(r) {
-    const live = analyticsLive();
+    const live = analyticsLive('crashes');
     const c = agg('daily', r.start, r.end), p = agg('daily', r.pStart, r.pEnd);
     const rate = (x) => div(iosOnly(x, 'crashes'), x.sessions);
     const per1k = (v) => (v == null ? '—' : nf1.format(v * 1000));
@@ -1335,7 +1365,7 @@
     const host = $('#globe');
     if (G.metric === 'adRevenue' && !hasAds()) G.metric = 'downloads';
     $$('#map-metric button').forEach((b) => { b.setAttribute('aria-checked', String(b.dataset.m === G.metric)); if (b.dataset.m === 'adRevenue') b.hidden = !hasAds(); });
-    const live = analyticsLive();
+    const live = analyticsLive(G.metric);
     const needsAnalytics = ['impressions', 'sessions'].includes(G.metric);
     const mapGap = osGap(G.metric);
     const vals = new Map([...agg('byCountry', r.start, r.end, (row, i) => row[i.country]).entries()].map(([cc, v]) => [cc, v[G.metric] || 0]));
@@ -1571,7 +1601,11 @@
     el('time', { datetime: x.at, text: timeFmt(x.at) }),
     el('span', { class: 'lf-what' }, appIcon(evApp(x)?.id, 18), el('span', { text: liveWhat(x) })),
     el('span', { class: 'lf-eur', text: x.eur ? eur.format(x.eur) : '' }));
-  const FEED_EMPTY = 'No events received yet. The first purchase or trial will show up here within 20 seconds.';
+  // A webhook that never received anything is probably not set up on RevenueCat's side: say it rather than "connected".
+  const neverHeard = () => !!L && !L.hookAt && !L.events.length;
+  const feedEmpty = () => el('li', { class: 'empty' }, neverHeard()
+    ? el('span', {}, 'RevenueCat has never sent an event. Check that the webhook from your ', el('a', { href: '/connections', text: 'Connections page' }), ' is added in RevenueCat, then use its “Send test event” button.')
+    : el('span', { text: 'No events in the last 30 days. The next purchase or trial will show up here within 20 seconds.' }));
 
   function loadLive() { return (INF.live ??= loadLiveNow().finally(() => { INF.live = null; })); }
   async function loadLiveNow() {
@@ -1595,9 +1629,9 @@
       box.hidden = off;
       if (L && F) {
         const t = tally(liveEvents().filter((x) => parisDay(x.at) === parisDay(Date.now())));
-        $('#live-totals').replaceChildren(...LIVE_TOTALS.map(([k, l]) => el('div', {}, el('dt', { text: l }), el('dd', { text: k === 'revenue' ? eur.format(t.revenue || 0) : nf.format(t[k] || 0) }))));
+        $('#live-totals').replaceChildren(...LIVE_TOTALS.map(([k, l]) => el('div', {}, el('dt', { text: l }), el('dd', { text: neverHeard() ? '—' : k === 'revenue' ? eur.format(t.revenue || 0) : nf.format(t[k] || 0) }))));
         const latest = liveEvents().slice(0, 6);
-        $('#live-feed').replaceChildren(...(latest.length ? latest.map(feedItem) : [el('li', { class: 'empty' }, el('span', { text: FEED_EMPTY }))]));
+        $('#live-feed').replaceChildren(...(latest.length ? latest.map(feedItem) : [feedEmpty()]));
         box.removeAttribute('aria-busy'); box.style.minHeight = '';
         if (box.offsetHeight) mem('stats.liveH', box.offsetHeight);
       }
@@ -1607,11 +1641,11 @@
     appActivity();
   }
   function setStreamState() {
-    const txt = streamOk ? 'Live feed connected' : 'Live feed: reconnecting…';
-    const a = $('#lv-state-text'); if (a) a.textContent = streamOk ? 'Connected: new events show up within 20 seconds' : 'Reconnecting to the feed…';
-    $('#lv-dot')?.classList.toggle('on', streamOk);
+    const txt = !streamOk ? 'Live feed: reconnecting…' : neverHeard() ? 'Live feed: waiting for RevenueCat' : 'Live feed connected';
+    const a = $('#lv-state-text'); if (a) a.textContent = !streamOk ? 'Reconnecting to the feed…' : neverHeard() ? 'Waiting for the first event from RevenueCat' : 'Connected: new events show up within 20 seconds';
+    $('#lv-dot')?.classList.toggle('on', streamOk && !neverHeard());
     const s = $('#st-stream'); if (s) { s.textContent = txt; s.classList.toggle('warn', !streamOk); }
-    const p = $('#nav-pulse'); if (p) p.hidden = !streamOk;
+    const p = $('#nav-pulse'); if (p) p.hidden = !streamOk || neverHeard();
   }
 
   function liveView() {
@@ -1621,7 +1655,7 @@
     const tNow = tally(all.filter((x) => parisDay(x.at) === today));
     // Yesterday up to the same time of day, so the comparison is fair at 10 in the morning too.
     const tPrev = tally(all.filter((x) => parisDay(x.at) === yday && Date.parse(x.at) <= now - 864e5));
-    const k = (label, key, extra = {}) => ({ label, cur: tNow[key] || 0, prev: tPrev[key] || 0, format: key === 'revenue' ? fmt.eur : fmt.int, note: 'vs yesterday at the same time', ...extra });
+    const k = (label, key, extra = {}) => ({ label, cur: tNow[key] || 0, prev: tPrev[key] || 0, format: key === 'revenue' ? fmt.eur : fmt.int, note: 'vs yesterday at the same time', na: !L || neverHeard(), naText: '—', naNote: L ? 'No event received yet' : 'RevenueCat not connected', ...extra });
     // Downloads: Apple publishes them once a day, so the last published day and the 30 days up to it.
     const last = android() ? (playOpen() ? F.play.statsUntil : null) : F.latestSalesDate;
     const dayBefore = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
@@ -1645,7 +1679,7 @@
       k('Renewals', 'renewal'), k('Cancellations', 'cancellation', { goodIsUp: false }), k('Revenue today', 'revenue'),
     ]);
     $('#lv-last').textContent = !L ? (liveKnown ? 'RevenueCat is not connected: add its webhook on the Connections page to see purchases here as they happen.' : 'Loading the live feed.') : all[0] ? `Last event: ${timeFmt(all[0].at)}.` : L.hookAt ? `The webhook works (last call ${timeFmt(L.hookAt)}). Test and sandbox events are not shown: the first real purchase will appear here.` : 'Waiting for the first event.';
-    $('#lv-feed').replaceChildren(...(all.length ? all.slice(0, 14).map(feedItem) : [el('li', { class: 'empty' }, el('span', { text: FEED_EMPTY }))]));
+    $('#lv-feed').replaceChildren(...(all.length ? all.slice(0, 14).map(feedItem) : [feedEmpty()]));
 
     // Hour by hour, local time: today against yesterday.
     const hours = d3.range(24).map((h) => ({ h, cur: 0, prev: 0 }));
@@ -1757,7 +1791,9 @@
       streamOk = true;
       if (!j?.enabled) { if (L) { L = null; drawLive(); } setStreamState(); return; }
       if (!L) { L = { events: j.events || [], stored: true, hookAt: j.hookLastEventAt || null }; drawLive(); setStreamState(); return; }
+      const first = !L.hookAt && !!j.hookLastEventAt;
       L.hookAt = j.hookLastEventAt || null;
+      if (first) drawLive(); // the first call, even a test one, ends the "never sent an event" state
       const known = new Set(L.events.map((x) => x.id));
       const fresh = (j.events || []).filter((x) => !known.has(x.id)).reverse(); // oldest first, so the newest toast is last
       for (const x of fresh) onPurchase(x);
@@ -2559,7 +2595,7 @@
   // Opportunities over the range, split into open and handled, computed once per range, app and data state.
   let opCache = null;
   function opsNow(r) {
-    const k = [F?.generatedAt, r.start, r.end, state.app, state.os, !!KW, !!RK, analyticsLive(), localStorage.getItem(OP_KEY) || ''].join('~');
+    const k = [F?.generatedAt, r.start, r.end, state.app, state.os, !!KW, !!RK, analyticsLive('impressions'), localStorage.getItem(OP_KEY) || ''].join('~');
     if (opCache?.k !== k) {
       const res = opportunities(r), all = opHandledAll();
       const open = [], handled = [];
@@ -2679,7 +2715,7 @@
       const items = open;
       const full = apps.filter((x) => x.items.some(isOpen)), calm = apps.filter((x) => !x.items.length);
       const strong = items.filter((x) => x.impact === 'high').length;
-      const missing = [analyticsLive() ? '' : 'Apple Analytics reports have not arrived yet: search and the product page are not assessed.', KW ? '' : kwPending ? 'Keyword targets are still being computed.' : 'Keyword targets need an Apple Ads key (Connections page).', RK ? '' : 'Rankings not collected yet.'].filter(Boolean).join(' ');
+      const missing = [analyticsLive('impressions') ? '' : F.latestAnalyticsDate ? 'Apple has not published impressions for this period yet: search and the product page are not assessed.' : 'Apple Analytics reports have not arrived yet: search and the product page are not assessed.', KW ? '' : kwPending ? 'Keyword targets are still being computed.' : 'Keyword targets need an Apple Ads key (Connections page).', RK ? '' : 'Rankings not collected yet.'].filter(Boolean).join(' ');
       const done = handled.length ? ` ${nf.format(handled.length)} marked done or dismissed.` : '';
       count.textContent = `${items.length ? `${nf.format(items.length)} open opportunit${items.length !== 1 ? 'ies' : 'y'} across ${nf.format(full.length)} app${full.length !== 1 ? 's' : ''}${strong ? `, ${nf.format(strong)} of them high impact` : ''}, ${rangeLabel(r).toLowerCase()}.` : handled.length ? `Every opportunity is done or dismissed, ${rangeLabel(r).toLowerCase()}.` : `No opportunities found, ${rangeLabel(r).toLowerCase()}.`}${done}${missing ? ` ${missing}` : ''}`;
       // Start here: the biggest open ones across apps (high impact first, then the expected gain). The rest wait, folded per app.
@@ -2820,7 +2856,7 @@
 
     // Conversion, step by step.
     $('#ap-rates').replaceChildren(...RATE_ROWS.map(([k, label, num, den, needsAnalytics]) => {
-      const waiting = needsAnalytics && !live;
+      const waiting = needsAnalytics && !analyticsLive('pageViews');
       const v = waiting ? null : div(num === 'pageViews' && den === 'impressions' ? iosOnly(c, 'pageViews') : c[num], c[den]);
       return el('div', {},
         el('dt', { text: label }),
@@ -3187,7 +3223,8 @@
     $('#pick-range').classList.toggle('muted', state.view in NO_PERIOD);
     $('#view-title').textContent = title;
     const salesNote = r.salesGap && !android() ? `. Sales, trials and revenue up to ${longDay(F.latestSalesDate)}: Apple hasn't published the next day yet` : '';
-    const usageNote = r.usageGap && USAGE_VIEWS.has(state.view) && !android() ? `. App Analytics up to ${longDay(F.latestAnalyticsDate)}` : '';
+    const late = android() ? [] : (USAGE_VIEWS[state.view] || []).filter((k) => usageCut[k]);
+    const usageNote = late.map((k) => `. ${USAGE_NAMES[k]} up to ${longDay(usageLast[k])}`).join('');
     $('#st-range').textContent = NO_PERIOD[state.view] || (r.days === 1 ? `${longDay(r.start)}, vs the previous day` : `From ${longDay(r.start)} to ${longDay(r.end)}, ${nf.format(r.days)} days, vs the previous ${nf.format(r.days)} days`) + salesNote + usageNote;
     document.title = `${unseen ? `(${unseen}) ` : ''}${title} · Upsideboard`;
     $(`#view-${state.view} > .view-error`)?.remove();
@@ -3290,6 +3327,7 @@
       if (F && next.generatedAt === stamp) { drawStatus(); return; }
       F = next; stamp = next.generatedAt; evAppMemo.clear();
       for (const k of ['daily', 'bySource', 'byCountry', 'byDevice', 'byPage', 'byReferrer', 'byVersion', 'byProduct', 'byProductPage']) if (F[k]) T[k] = unpack(F[k]);
+      setUsageLast();
       for (const k of Object.keys(T)) if (k.startsWith('p:') || k.startsWith('a:')) delete T[k];
       // AdMob ad revenue (facts.admob), when connected.
       // Only the shape with ad measures of their own: an older one (revenue, impressions) would add to the store's.
