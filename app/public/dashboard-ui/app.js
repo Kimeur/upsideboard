@@ -2013,8 +2013,24 @@
       else emptyState(td, 'Terms to aim for need Apple Ads', 'They are picked from the most frequent App Store searches, which only Apple Ads gives. Add an Apple Ads key to a connection (Connections page): the first list takes a few hours, then it is renewed each week with Apple\'s figures. Positions and the explorer work without it.');
       host.append(el('tbody', {}, el('tr', {}, td))); return;
     }
-    tools.hidden = legend.hidden = false;
     const csel = $('#kw-country'), all = kwRows();
+    // The chosen app has no term at all: no filter can change that, so say why and offer what works.
+    const picked = state.app && !all.length ? appById(state.app) : null;
+    tools.hidden = legend.hidden = !!picked;
+    if (picked) {
+      tableReset(host, 'keywords');
+      const td = el('td');
+      // On sale as the server judges it (ranks.ts isLive): only those apps get terms. Without version data, a store icon stands in.
+      const vs = versionsOf(picked.id), onSale = vs.length ? vs.some((v) => /READY_FOR_(DISTRIBUTION|SALE)/.test(v.state)) : !!picked.icon;
+      if (onSale) emptyState(td, `No terms for ${picked.name} this week`, 'None of the most frequent searches in its categories and main countries shares a word with its name, subtitle or keywords. The list is renewed each week, and an app that has just gone on sale joins the next one. In the meantime, look up any term in the Explorer.');
+      else emptyState(td, `${picked.name} has no terms yet`, 'Terms are picked for apps on sale, from the words of their App Store page. Until then, look up any term in the Explorer.');
+      const btn = (label, cls, fn) => { const b = el('button', { type: 'button', class: cls, text: label }); b.addEventListener('click', fn); return b; };
+      $('.empty', td).append(el('div', { class: 'acts' },
+        btn('Open the Explorer', 'btn primary', () => { state.tab = 'explorer'; render(); }),
+        btn('Show all apps', 'btn', () => { state.app = ''; state.page.keywords = 0; render(); })));
+      host.replaceChildren(el('tbody', {}, el('tr', {}, td)));
+      return;
+    }
     const countries = [...new Set((KW.rows || []).map((r) => r.country))].sort((a, b) => regionName(a).localeCompare(regionName(b)));
     if (csel.options.length !== countries.length + 1) {
       const keep = csel.value;
@@ -2036,7 +2052,7 @@
       { key: 'rankSort', label: 'Your rank', num: true, cell: (x) => el('span', { class: x.ourRank == null ? 'rk-pos out' : 'rk-pos', text: x.ourRank == null ? 'not in top 200' : `#${x.ourRank}` }), cls: (x) => (x.ourRank != null && x.ourRank <= 10 ? 'rate ok' : '') },
       { key: 'verdict', label: 'Verdict', cell: (x) => verdictTag(x.verdict, x.unknown) },
       { key: 'live', label: 'Live', cell: (x) => { const b = el('button', { type: 'button', class: 'btn kw-act', text: 'Explore', 'aria-label': `Explore "${x.term}", ${regionName(x.country)}` }); b.addEventListener('click', () => kwsOpen(x.term, x.country, String(x.appId))); return b; } },
-    ], inCountry.filter(test(kwVerdict)).map((x) => ({ ...x, countryName: regionName(x.country), rankSort: x.ourRank ?? 999 })), { defaultSort: { key: 'popularity', dir: -1 }, limit: 300, pageSize: 10, search: true, empty: ['No terms for this filter', 'Try another verdict, country or app. Only the 500 most frequent searches in each category are known.'] });
+    ], inCountry.filter(test(kwVerdict)).map((x) => ({ ...x, countryName: regionName(x.country), rankSort: x.ourRank ?? 999 })), { defaultSort: { key: 'popularity', dir: -1 }, limit: 300, pageSize: 10, search: true, empty: ['No terms for this filter', 'Try another verdict, country or app. Only the most frequent searches in each category are known.'] });
   }
   function kwSetup() {
     if (kwSetup.done) return;
