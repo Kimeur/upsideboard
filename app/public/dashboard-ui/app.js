@@ -3,6 +3,15 @@
 // compares with the period before, and draws each view. State (view, app, days, trend metric) lives in the URL hash.
 (() => {
   'use strict';
+  // This file is served fresh on every load, but the markup comes with the page's bundle, which a browser may still
+  // hold from before a deploy. Different markup version (MARKUP here, data-markup on #main in dashboard.html): reload
+  // the page once to fetch the current one, instead of drawing into elements that are not there.
+  const MARKUP = '2';
+  if ((document.getElementById('main')?.dataset.markup || '') !== MARKUP) {
+    let again = false;
+    try { again = sessionStorage.getItem('ub.markup') === MARKUP; sessionStorage.setItem('ub.markup', MARKUP); } catch { again = true; }
+    if (!again) { location.reload(); return; }
+  }
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const nf = new Intl.NumberFormat('en-US');
