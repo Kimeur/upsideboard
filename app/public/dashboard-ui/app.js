@@ -2013,8 +2013,22 @@
       else emptyState(td, 'Terms to aim for need Apple Ads', 'They are picked from the most frequent App Store searches, which only Apple Ads gives. Add an Apple Ads key to a connection (Connections page): the first list takes a few hours, then it is renewed each week with Apple\'s figures. Positions and the explorer work without it.');
       host.append(el('tbody', {}, el('tr', {}, td))); return;
     }
-    tools.hidden = legend.hidden = false;
     const csel = $('#kw-country'), all = kwRows();
+    // The chosen app has no term at all: no filter can change that, so say why and offer what works.
+    const picked = state.app && !all.length ? appById(state.app) : null;
+    tools.hidden = legend.hidden = !!picked;
+    if (picked) {
+      tableReset(host, 'keywords');
+      const td = el('td');
+      if (picked.icon) emptyState(td, `No popular search matches ${picked.name}`, 'None of the most frequent searches in its categories and countries shares a word with its name, subtitle or keywords. The list is renewed each week. In the meantime, look up any term in the Explorer.');
+      else emptyState(td, `${picked.name} has no terms yet`, 'Terms are picked for apps already on sale, from the words of their App Store page. Until then, look up any term in the Explorer.');
+      const btn = (label, cls, fn) => { const b = el('button', { type: 'button', class: cls, text: label }); b.addEventListener('click', fn); return b; };
+      $('.empty', td).append(el('div', { class: 'acts' },
+        btn('Open the Explorer', 'btn primary', () => { state.tab = 'explorer'; render(); }),
+        btn('Show all apps', 'btn', () => { state.app = ''; state.page.keywords = 0; render(); })));
+      host.replaceChildren(el('tbody', {}, el('tr', {}, td)));
+      return;
+    }
     const countries = [...new Set((KW.rows || []).map((r) => r.country))].sort((a, b) => regionName(a).localeCompare(regionName(b)));
     if (csel.options.length !== countries.length + 1) {
       const keep = csel.value;

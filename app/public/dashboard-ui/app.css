@@ -388,7 +388,9 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 .kws-term { font-weight: 600; font-size: var(--text-lg); letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .kws-pop { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-xs); }
 .kws-pop-n { font-family: var(--font-display); font-weight: 600; font-size: var(--text-3xl); letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
-.chip { display: inline-block; font-size: 10px; font-weight: 600; padding: 2px var(--space-xs); border-radius: var(--radius-pill); border: 1px solid currentColor; }
+/* site.css (loaded on every page) has a .chip button too: undo its 34px height, pointer and hover border here. */
+.chip { display: inline-block; min-height: 0; line-height: 1.5; cursor: inherit; white-space: nowrap; font-size: 10px; font-weight: 600; padding: 2px var(--space-xs); border-radius: var(--radius-pill); border: 1px solid currentColor; }
+.chip:hover { border-color: currentColor; }
 .kws-ours { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2xs); }
 .kws-ours li { display: flex; align-items: center; gap: var(--space-xs); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -734,6 +736,7 @@ body { background: var(--color-paper); font-size: var(--text-sm); }
 
 /* No figures yet: the buttons on their own line under the text. */
 .empty > span { display: block; }
+.tbl td .empty { white-space: normal; } /* cells do not wrap: a long message was cut at the card's edge */
 .empty .acts { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-md); }
 .empty .btn { display: inline-flex; align-items: center; text-decoration: none; }
 
