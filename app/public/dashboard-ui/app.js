@@ -2020,8 +2020,10 @@
     if (picked) {
       tableReset(host, 'keywords');
       const td = el('td');
-      if (picked.icon) emptyState(td, `No popular search matches ${picked.name}`, 'None of the most frequent searches in its categories and countries shares a word with its name, subtitle or keywords. The list is renewed each week. In the meantime, look up any term in the Explorer.');
-      else emptyState(td, `${picked.name} has no terms yet`, 'Terms are picked for apps already on sale, from the words of their App Store page. Until then, look up any term in the Explorer.');
+      // On sale as the server judges it (ranks.ts isLive): only those apps get terms. Without version data, a store icon stands in.
+      const vs = versionsOf(picked.id), onSale = vs.length ? vs.some((v) => /READY_FOR_(DISTRIBUTION|SALE)/.test(v.state)) : !!picked.icon;
+      if (onSale) emptyState(td, `No terms for ${picked.name} this week`, 'None of the most frequent searches in its categories and main countries shares a word with its name, subtitle or keywords. The list is renewed each week, and an app that has just gone on sale joins the next one. In the meantime, look up any term in the Explorer.');
+      else emptyState(td, `${picked.name} has no terms yet`, 'Terms are picked for apps on sale, from the words of their App Store page. Until then, look up any term in the Explorer.');
       const btn = (label, cls, fn) => { const b = el('button', { type: 'button', class: cls, text: label }); b.addEventListener('click', fn); return b; };
       $('.empty', td).append(el('div', { class: 'acts' },
         btn('Open the Explorer', 'btn primary', () => { state.tab = 'explorer'; render(); }),
@@ -2050,7 +2052,7 @@
       { key: 'rankSort', label: 'Your rank', num: true, cell: (x) => el('span', { class: x.ourRank == null ? 'rk-pos out' : 'rk-pos', text: x.ourRank == null ? 'not in top 200' : `#${x.ourRank}` }), cls: (x) => (x.ourRank != null && x.ourRank <= 10 ? 'rate ok' : '') },
       { key: 'verdict', label: 'Verdict', cell: (x) => verdictTag(x.verdict, x.unknown) },
       { key: 'live', label: 'Live', cell: (x) => { const b = el('button', { type: 'button', class: 'btn kw-act', text: 'Explore', 'aria-label': `Explore "${x.term}", ${regionName(x.country)}` }); b.addEventListener('click', () => kwsOpen(x.term, x.country, String(x.appId))); return b; } },
-    ], inCountry.filter(test(kwVerdict)).map((x) => ({ ...x, countryName: regionName(x.country), rankSort: x.ourRank ?? 999 })), { defaultSort: { key: 'popularity', dir: -1 }, limit: 300, pageSize: 10, search: true, empty: ['No terms for this filter', 'Try another verdict, country or app. Only the 500 most frequent searches in each category are known.'] });
+    ], inCountry.filter(test(kwVerdict)).map((x) => ({ ...x, countryName: regionName(x.country), rankSort: x.ourRank ?? 999 })), { defaultSort: { key: 'popularity', dir: -1 }, limit: 300, pageSize: 10, search: true, empty: ['No terms for this filter', 'Try another verdict, country or app. Only the most frequent searches in each category are known.'] });
   }
   function kwSetup() {
     if (kwSetup.done) return;
