@@ -272,7 +272,8 @@
   // Small inline "icon + app name" for places where the app is secondary information (sub lines, lists, feeds).
   const appTag = (id, text) => el('span', { class: 'app-tag' }, appIcon(id, 16), el('span', { text: text ?? appName(id) }));
   const scopedApps = () => F.apps.filter((a) => !state.app || a.id === state.app);
-  const analyticsLive = () => !!F.latestAnalyticsDate;
+  // With a figure's name: also out for at least one day of the period.
+  const analyticsLive = (m) => !!F.latestAnalyticsDate && !usageNone(m);
 
   // ---------- small pieces ----------
   function delta(cur, prev, { goodIsUp = true } = {}) {
@@ -396,7 +397,8 @@
       return el('th', { class: c.num ? 'n' : null, scope: 'col', 'aria-sort': s.key === c.key ? (s.dir < 0 ? 'descending' : 'ascending') : null }, btn);
     }));
     const body = el('tbody', {}, shown.length ? shown.map((r) => el('tr', {}, cols.map((c) => {
-      const gap = osGap(c.m ?? (PLAY_METRICS.has(c.key) || STORE_METRICS.has(c.key) ? c.key : null), r.appId ?? r.id ?? state.app);
+      const cm = c.m ?? (PLAY_METRICS.has(c.key) || STORE_METRICS.has(c.key) ? c.key : null);
+        const gap = osGap(cm, r.appId ?? r.id ?? state.app) || (usageNone(cm) ? 'not published by Apple yet' : null);
       const td = el('td', { class: [c.num ? 'n' : '', gap ? 'gap' : c.cls ? c.cls(r) : ''].join(' ').trim() || null, title: gap || null });
       if (gap) td.textContent = '—';
       else if (c.cell) td.append(c.cell(r)); else td.textContent = r[c.key] == null ? '—' : (c.fmt ? c.fmt(r[c.key], r) : r[c.key]);
@@ -646,7 +648,7 @@
         });
       }
     } finally { state.app = was; }
-    return Opportunities.compute({ apps, analytics: analyticsLive(), depth: RK?.depth, bench: BENCH, fmt: { nf: (v) => nf.format(v), dec: (v) => nf1.format(v), pct, region: regionName } });
+    return Opportunities.compute({ apps, analytics: analyticsLive('impressions'), depth: RK?.depth, bench: BENCH, fmt: { nf: (v) => nf.format(v), dec: (v) => nf1.format(v), pct, region: regionName } });
   }
   // What the keyword rules need for one app. Keyword rows written before the topic and brand checks (rules < 3) are
   // left out until the next daily run rewrites them: advice built on them was the kind the app teams had to throw away.
@@ -915,7 +917,7 @@
 
   function retention(r) {
     const c = agg('daily', r.start, r.end), p = agg('daily', r.pStart, r.pEnd);
-    const live = analyticsLive();
+    const live = analyticsLive('installs');
     kpiStrip($('#kpi-ret'), [
       { label: 'First installs', m: 'installs', cur: c.installs, prev: p.installs, format: fmt.int, na: !live },
       { label: 'Deletions', m: 'deletions', cur: c.deletions, prev: p.deletions, format: fmt.int, na: !live, goodIsUp: false },
@@ -1127,7 +1129,7 @@
 
   function acquisition(r) {
     const c = agg('daily', r.start, r.end), p = agg('daily', r.pStart, r.pEnd);
-    const live = analyticsLive();
+    const live = analyticsLive('impressions');
     kpiStrip($('#kpi-acq'), [
       { label: 'Impressions', m: 'impressions', cur: shown(c, 'impressions'), prev: shown(p, 'impressions'), format: fmt.int, na: !live },
       { label: 'Product page views', m: 'pageViews', cur: shown(c, 'pageViews'), prev: shown(p, 'pageViews'), format: fmt.int, na: !live },
@@ -1166,7 +1168,7 @@
       { key: 'name', label: 'Device', cell: (x) => el('span', { class: 'name', text: x.name }) },
       { key: 'downloads', label: 'Downloads', num: true, fmt: fmt.int },
       { key: 'share', label: 'Share', cell: (x) => minibar(x.downloads, maxD) },
-      { key: 'sessions', label: 'Sessions', num: true, fmt: (v) => (live ? nf.format(v) : '—') },
+      { key: 'sessions', label: 'Sessions', num: true, fmt: (v) => (analyticsLive('sessions') ? nf.format(v) : '—') },
     ], dev);
   }
 
@@ -1188,7 +1190,8 @@
     } else if (!live) { emptyState($('#eng-chart'), ...NOT_YET); emptyState($('#inst-chart'), ...NOT_YET); }
     else {
       lineChart($('#eng-chart'), series('sessions', r.start, r.end), series('sessions', r.pStart, r.pEnd), { label: 'Sessions', markers: onChart(periodMarkers(r.start, r.end)) });
-      dualBars($('#inst-chart'), series('installs', r.start, r.end), series('deletions', r.start, r.end), 'Installs', 'Deletions');
+      if (usageNone('installs')) emptyState($('#inst-chart'), ...NOT_YET);
+      else dualBars($('#inst-chart'), series('installs', r.start, r.end), series('deletions', r.start, r.end), 'Installs', 'Deletions');
     }
     const ver = [...agg('byVersion', r.start, r.end, (row, i) => `${row[i.app]}\u0001${row[i.version]}`).entries()].map(([k, v]) => { const [a, n] = k.split('\u0001'); return { name: state.app ? n : `${appName(a)} ${n}`, appId: a, version: n, ...v, rate: div(iosOnly(v, 'crashes'), v.sessions) }; });
     table($('#t-versions'), 'versions', [
@@ -1200,7 +1203,7 @@
   }
 
   function crashes(r) {
-    const live = analyticsLive();
+    const live = analyticsLive('crashes');
     const c = agg('daily', r.start, r.end), p = agg('daily', r.pStart, r.pEnd);
     const rate = (x) => div(iosOnly(x, 'crashes'), x.sessions);
     const per1k = (v) => (v == null ? '—' : nf1.format(v * 1000));
@@ -1362,7 +1365,7 @@
     const host = $('#globe');
     if (G.metric === 'adRevenue' && !hasAds()) G.metric = 'downloads';
     $$('#map-metric button').forEach((b) => { b.setAttribute('aria-checked', String(b.dataset.m === G.metric)); if (b.dataset.m === 'adRevenue') b.hidden = !hasAds(); });
-    const live = analyticsLive();
+    const live = analyticsLive(G.metric);
     const needsAnalytics = ['impressions', 'sessions'].includes(G.metric);
     const mapGap = osGap(G.metric);
     const vals = new Map([...agg('byCountry', r.start, r.end, (row, i) => row[i.country]).entries()].map(([cc, v]) => [cc, v[G.metric] || 0]));
@@ -2592,7 +2595,7 @@
   // Opportunities over the range, split into open and handled, computed once per range, app and data state.
   let opCache = null;
   function opsNow(r) {
-    const k = [F?.generatedAt, r.start, r.end, state.app, state.os, !!KW, !!RK, analyticsLive(), localStorage.getItem(OP_KEY) || ''].join('~');
+    const k = [F?.generatedAt, r.start, r.end, state.app, state.os, !!KW, !!RK, analyticsLive('impressions'), localStorage.getItem(OP_KEY) || ''].join('~');
     if (opCache?.k !== k) {
       const res = opportunities(r), all = opHandledAll();
       const open = [], handled = [];
@@ -2712,7 +2715,7 @@
       const items = open;
       const full = apps.filter((x) => x.items.some(isOpen)), calm = apps.filter((x) => !x.items.length);
       const strong = items.filter((x) => x.impact === 'high').length;
-      const missing = [analyticsLive() ? '' : 'Apple Analytics reports have not arrived yet: search and the product page are not assessed.', KW ? '' : kwPending ? 'Keyword targets are still being computed.' : 'Keyword targets need an Apple Ads key (Connections page).', RK ? '' : 'Rankings not collected yet.'].filter(Boolean).join(' ');
+      const missing = [analyticsLive('impressions') ? '' : F.latestAnalyticsDate ? 'Apple has not published impressions for this period yet: search and the product page are not assessed.' : 'Apple Analytics reports have not arrived yet: search and the product page are not assessed.', KW ? '' : kwPending ? 'Keyword targets are still being computed.' : 'Keyword targets need an Apple Ads key (Connections page).', RK ? '' : 'Rankings not collected yet.'].filter(Boolean).join(' ');
       const done = handled.length ? ` ${nf.format(handled.length)} marked done or dismissed.` : '';
       count.textContent = `${items.length ? `${nf.format(items.length)} open opportunit${items.length !== 1 ? 'ies' : 'y'} across ${nf.format(full.length)} app${full.length !== 1 ? 's' : ''}${strong ? `, ${nf.format(strong)} of them high impact` : ''}, ${rangeLabel(r).toLowerCase()}.` : handled.length ? `Every opportunity is done or dismissed, ${rangeLabel(r).toLowerCase()}.` : `No opportunities found, ${rangeLabel(r).toLowerCase()}.`}${done}${missing ? ` ${missing}` : ''}`;
       // Start here: the biggest open ones across apps (high impact first, then the expected gain). The rest wait, folded per app.
@@ -2853,7 +2856,7 @@
 
     // Conversion, step by step.
     $('#ap-rates').replaceChildren(...RATE_ROWS.map(([k, label, num, den, needsAnalytics]) => {
-      const waiting = needsAnalytics && !live;
+      const waiting = needsAnalytics && !analyticsLive('pageViews');
       const v = waiting ? null : div(num === 'pageViews' && den === 'impressions' ? iosOnly(c, 'pageViews') : c[num], c[den]);
       return el('div', {},
         el('dt', { text: label }),
