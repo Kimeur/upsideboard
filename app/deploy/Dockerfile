@@ -30,6 +30,9 @@ RUN REACT_APP_API_URL="$PUBLIC_URL/api" npx vite build \
  && rm -f .wasp/out/web-app/build/csp-script-hashes.conf
 # No robots.txt in public/ (the public repository, for self-hosted installs): keep crawlers out.
 RUN [ -f public/robots.txt ] || printf 'User-agent: *\nDisallow: /\n' > .wasp/out/web-app/build/robots.txt
+# Pages cached before the dashboard imported the opportunities rules as a module still load them as a classic
+# script from this address: serve the same file there (one source, src/shared/opportunities.js).
+RUN cp src/shared/opportunities.js .wasp/out/web-app/build/dashboard-ui/opportunities.js
 
 # 2. Server bundle (mirrors the Dockerfile that `wasp build` writes to .wasp/out/Dockerfile).
 FROM node:24.22.1-alpine3.23 AS server-builder
