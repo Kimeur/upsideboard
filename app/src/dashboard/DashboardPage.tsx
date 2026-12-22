@@ -3,11 +3,12 @@ import { useNavigate } from "react-router";
 import { useQuery } from "wasp/client/operations";
 import { createPortal } from "react-dom";
 import type { User } from "wasp/entities";
-import { exploreKeyword, getConnections, getDashboardAlerts, getDashboardFacts, getFxRates, getKeywordTargets, getLiveFeed, getRankings, getStorePreview, lookupKeyword } from "wasp/client/operations";
+import { getConnections, getDashboardAlerts, getDashboardFacts, getFxRates, getKeywordTargets, getLiveFeed, getRankings } from "wasp/client/operations";
 import markup from "./dashboard.html?raw";
 import { BASE, DashboardMount, MagicLoader, preloadDashboard } from "./DashboardMount";
 import { SettingsView, UserMenu } from "./SettingsViews";
 import { signedIn } from "./signedIn";
+import { slowQuery } from "./slowQuery";
 
 // Views whose data has no backend in this app yet: hidden, and their loaders ask nothing. (None left.)
 const OFF: string[] = [];
@@ -69,7 +70,7 @@ function Board({ user }: { user: User }) {
       <DashboardMount
         markup={markup}
         loading="Magic is on its way"
-        bridge={() => ({ base: BASE, off: OFF, facts: first("facts", factsNow), alerts: first("alerts", () => getDashboardAlerts({})), live: first("live", () => getLiveFeed()), ranks: () => getRankings(), targets: () => getKeywordTargets(), kw: (what: string, params: Record<string, string>) => lookupKeyword({ what, ...params }), explore: (params: Record<string, string>) => exploreKeyword(params), store: (params: Record<string, string>) => getStorePreview(params), connections: () => getConnections(), fx: () => getFxRates() })}
+        bridge={() => ({ base: BASE, off: OFF, facts: first("facts", factsNow), alerts: first("alerts", () => getDashboardAlerts({})), live: first("live", () => getLiveFeed()), ranks: () => getRankings(), targets: () => getKeywordTargets(), kw: (what: string, params: Record<string, string>) => slowQuery("lookup-keyword", { what, ...params }), explore: (params: Record<string, string>) => slowQuery("explore-keyword", params), store: (params: Record<string, string>) => slowQuery("get-store-preview", params), connections: () => getConnections(), fx: () => getFxRates() })}
       />
       {hosts.settings && createPortal(<SettingsView user={user} />, hosts.settings)}
       {hosts.menu && createPortal(<UserMenu user={user} />, hosts.menu)}
