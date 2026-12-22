@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { HttpError } from "wasp/server";
 import type { CreateMcpKey, DeleteMcpKey, GetMcpKey } from "wasp/server/operations";
+import { exploreTerm, getKeywordTargets, getRankings } from "../keywords/operations";
 import { hashSecret, isProduction, present } from "../live/events";
 import { handleMessage, toolError, toolResult } from "./protocol";
 import { hasTool, runTool, ToolError, TOOLS } from "./tools";
@@ -80,7 +81,22 @@ export const mcpDelete = async (_req: any, res: any, _context: any) => methodNot
 function accountStore(entities: any, userId: string) {
   let conns: Promise<any[]> | null = null;
   const facts = new Map<string, Promise<any>>();
+  // The Keywords view's own reads, run as the key owner: they filter on context.user.
+  const asOwner = { user: { id: userId }, entities };
+  let ranks: Promise<any> | null = null;
+  let targets: Promise<any> | null = null;
   return {
+    // Tracked positions and terms to aim for, merged over the owner's connections (getRankings, getKeywordTargets).
+    ranks() {
+      return (ranks ??= getRankings(undefined, asOwner as any));
+    },
+    targets() {
+      return (targets ??= getKeywordTargets(undefined, asOwner as any));
+    },
+    // One Explorer lookup, with the page's per-account limits. Leaves the owner's record of looked-up terms unchanged.
+    explore(term: string, country: string) {
+      return exploreTerm(asOwner, { q: term, country }, { keep: false });
+    },
     connections() {
       conns ??= entities.StoreConnection.findMany({
         where: { userId },

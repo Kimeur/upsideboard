@@ -1,5 +1,7 @@
 // Opportunities: for each app, what would bring the most downloads or revenue, with the figure that shows it and the next step.
-// Pure logic, no DOM: loaded by the page before app.js (it sets `globalThis.Opportunities`) and imported as is by the Node tests.
+// Pure logic, no DOM, one file for the browser and the server: the dashboard imports it before app.js (DashboardMount.tsx;
+// it sets `globalThis.Opportunities`), and the MCP server (src/mcp/tools.ts) and the Node tests import it as is, so an
+// assistant gets the same items, figures and wording as the Opportunities view.
 // Every rule asks for a minimum volume, so a rate computed on a handful of events is never shown as a problem.
 (() => {
   const BENCH = { tap: [0.04, 0.08], page: [0.25, 0.35], trial: [0.08, 0.15], paid: [0.35, 0.5] };
