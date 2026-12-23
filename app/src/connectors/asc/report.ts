@@ -385,14 +385,22 @@ export async function fetchAscRaw(io, opts) {
       const v = await io.json(`/v1/apps/${a.id}/appStoreVersions?limit=4&fields[appStoreVersions]=versionString,appStoreState,appVersionState,platform,createdDate`);
       for (const x of v.data || []) if ((x.attributes.platform || 'IOS') === 'IOS') S.versions.push({ version: x.attributes.versionString, state: x.attributes.appVersionState || x.attributes.appStoreState || null, created: (x.attributes.createdDate || '').slice(0, 10) || null });
     } catch (e) { refused('versions', e); log(`versions ${a.id}: ${e.message}`); }
+    // How many search keywords a live page is linked to, over its languages. null: Apple did not say.
+    const linkedKeywords = async (version) => {
+      try {
+        const locs = await io.all(`/v1/appCustomProductPageVersions/${version}/appCustomProductPageLocalizations?fields[appCustomProductPageLocalizations]=locale,searchKeywords&include=searchKeywords&limit=200`);
+        const counts = locs.map((l) => l.relationships?.searchKeywords).map((k) => k?.meta?.paging?.total ?? k?.data?.length).filter((n) => n != null);
+        return counts.length ? counts.reduce((x, y) => x + y, 0) : null;
+      } catch (e) { log(`page keywords ${a.id}: ${e.message}`); return null; }
+    };
     try {
       const c = await io.json(`/v1/apps/${a.id}/appCustomProductPages?limit=200&include=appCustomProductPageVersions`);
-      const versions = Object.fromEntries((c.included || []).filter((x) => x.type === 'appCustomProductPageVersions').map((x) => [x.id, x.attributes]));
+      const versions = Object.fromEntries((c.included || []).filter((x) => x.type === 'appCustomProductPageVersions').map((x) => [x.id, { id: x.id, ...x.attributes }]));
       for (const p of c.data || []) {
         const vs = (p.relationships?.appCustomProductPageVersions?.data || []).map((v) => versions[v.id]).filter(Boolean);
         const latest = vs.sort((x, y) => Number(y.version || 0) - Number(x.version || 0))[0];
-        const live = p.attributes.visible !== false && vs.some((v) => ['ACCEPTED', 'APPROVED', 'READY_FOR_DISTRIBUTION', 'READY_FOR_SALE'].includes(v.state));
-        S.pages.push({ name: p.attributes.name, visible: p.attributes.visible, url: p.attributes.url, state: latest?.state || null, live });
+        const onSale = p.attributes.visible !== false ? vs.find((v) => ['ACCEPTED', 'APPROVED', 'READY_FOR_DISTRIBUTION', 'READY_FOR_SALE'].includes(v.state)) : null;
+        S.pages.push({ name: p.attributes.name, visible: p.attributes.visible, url: p.attributes.url, state: latest?.state || null, live: !!onSale, keywords: onSale ? await linkedKeywords(onSale.id) : null });
       }
     } catch (e) { refused('pages', e); log(`cpp ${a.id}: ${e.message}`); }
     try {

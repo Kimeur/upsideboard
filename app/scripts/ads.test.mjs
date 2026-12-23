@@ -115,6 +115,19 @@ test('niche: unknown words are judged in every script', () => {
   assert.equal(P.unknownWord('スマホ診断', v('スマホ,写真')), 'スマホ診断');
 });
 
+test('niche: Japanese voicing marks and Indic vowel signs make other words; short katakana words are compared whole', () => {
+  const v = (keywords) => P.nicheOf({ listing: [{ name: '', subtitle: '', keywords }] }).vocab;
+  const fish = v('釣り,バス,ゲーム');
+  for (const t of ['パスワード', 'ワンタイムパスワード', 'ウイルスバスター', 'バスケットライブ', '詐欺バスター lite', 'ハス']) assert.ok(!P.matches(t, fish), t);
+  assert.ok(P.matches('バス釣り', v('バス')) && P.matches('バス', fish) && P.matches('ﾊﾞｽ 釣果', fish), 'half-width letters too');
+  assert.ok(P.matches('オフラインゲーム', fish), 'a longer katakana word still counts inside a compound');
+  assert.equal(P.unknownWord('パスワード', fish), 'パスワード', 'written as it was typed');
+  assert.ok(!P.matches('काल', v('कल')) && P.matches('मछली पकड़ना', v('मछली')));
+  assert.ok(!P.matches('❤️ game', v('☀️ weather')), 'the invisible mark of an emoji is not a word');
+  assert.equal(P.unknownWord('לוח שנה', v('לוח־שנה')), null, 'the Hebrew hyphen separates words');
+  assert.ok(P.matches('peche', v('pêche')) && P.matches('ёлка', v('елка')), 'accents are still ignored');
+});
+
 test('verdicts follow the stats rules', () => {
   const c = (startsWith, name, ratings) => ({ startsWith, list: [{ name, ratings }] });
   assert.equal(P.verdict(null, 50, 'x'), 'Unknown');
