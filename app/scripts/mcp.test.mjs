@@ -279,7 +279,7 @@ test('growth tools: listed, read-only; the Explorer is the only one that reaches
 test('get_opportunities: the page\'s items, wording and prompt, over the page\'s default period (last 30 days)', async () => {
   const r = await runTool('get_opportunities', {}, growthStore());
   // Last day = the later of the sales and downloads days; 30 days back; the previous period just before.
-  assert.deepEqual(r.period, { label: 'Last 30 days', from: '2026-11-07', to: '2026-12-06', previous_from: '2026-10-08', previous_to: '2026-11-06', sales_until: '2026-12-04' });
+  assert.deepEqual(r.period, { label: 'Last 30 days', from: '2026-11-07', to: '2026-12-06', previous_from: '2026-10-08', previous_to: '2026-11-06', sales_until: '2026-12-04', views_until: '2026-12-06' });
   const [app] = r.apps;
   assert.equal(app.app, 'Notes');
   const trials = app.opportunities.find((o) => o.kind === 'funnel-trial');
@@ -300,6 +300,25 @@ test('get_opportunities: the page\'s items, wording and prompt, over the page\'s
   assert.deepEqual(one.opportunities, app.opportunities);
   assert.equal(one.prompt_all, O.prompt(one.opportunities.map((o) => ({ ...o, appId: '111', app: 'Notes', gain: o.estimated_gain })), { period: 'last 30 days' }));
   assert.match(r.summary, /^\d+ open opportunities across 1 app, \d+ of them high impact, last 30 days\.$/);
+});
+
+test('get_opportunities: page view → download rate over the days that have page views; none published, not assessed', async () => {
+  // Downloads run to 2026-12-06, installs too, but the impressions and page views report stops on 2026-12-04.
+  const f = growthFacts();
+  const at = (m) => COLS.indexOf(m);
+  for (const r of f.daily.rows) {
+    r[at('downloads')] = r[0] > '2026-12-04' ? 100 : 4;
+    if (r[0] > '2026-12-04') r[at('impressions')] = r[at('pageViews')] = 0;
+  }
+  const r = await runTool('get_opportunities', {}, growthStore({ f }));
+  assert.equal(r.period.views_until, '2026-12-04');
+  const page = r.apps[0].opportunities.find((o) => o.kind === 'funnel-page');
+  // 28 days: 1,120 views and 112 downloads, not the 312 of all 30 days.
+  assert.match(page.evidence, /^1,120 product page views, 112 downloads: 10%/);
+  assert.match(page.estimated_gain.how, /minus the current 112\.$/);
+  const day = await runTool('get_opportunities', { period: '1d' }, growthStore({ f }));
+  assert.match(day.summary, /Apple has not published impressions for this period yet/);
+  assert.ok(!day.apps.some((x) => x.opportunities.some((o) => o.kind === 'funnel-page' || o.kind === 'funnel-tap')));
 });
 
 test('get_opportunities: presets and custom periods as on the page; missing files are said; wrong period refused', async () => {

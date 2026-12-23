@@ -477,6 +477,18 @@ function dashTables(F) {
   return T;
 }
 
+// app.js setUsageLast(), for the impressions and page views report: the last day Apple has published it. A report with
+// nothing on the newest App Analytics days, in any app, but figures within the 3 days before, is not out yet for them.
+function viewsUntil(F) {
+  const top = F.latestAnalyticsDate, cols = F.daily?.cols;
+  if (!top || !cols) return top || null;
+  const from = addDays(top, -3), di = cols.indexOf("date");
+  const at = [...VIEW_METRICS].map((m) => cols.indexOf(m)).filter((i) => i >= 0);
+  let last = "";
+  for (const r of F.daily.rows) if (r[di] > last && r[di] >= from && r[di] <= top && at.some((i) => r[i] > 0)) last = r[di];
+  return last || top;
+}
+
 // app.js bounds() and range(): the period, the one before it, and the days whose sales report is not out yet.
 function dashRange(F, args) {
   const rows = F.daily?.rows || [];
@@ -503,25 +515,29 @@ function dashRange(F, args) {
   const pStart = addDays(start, -n), pEnd = addDays(start, -1);
   const gap = F.latestSalesDate && end > F.latestSalesDate ? Math.round((Date.parse(end) - Date.parse(F.latestSalesDate)) / 864e5) : 0;
   const salesCut = gap ? new Map([[end, F.latestSalesDate], [pEnd, addDays(pEnd, -gap)]]) : null;
+  const views = viewsUntil(F), vGap = views && end > views ? Math.min(n, Math.round((Date.parse(end) - Date.parse(views)) / 864e5)) : 0;
+  const viewsCut = vGap ? new Map([[end, addDays(end, -vGap)], [pEnd, addDays(pEnd, -vGap)]]) : null;
   const label = p ? PERIODS[p] : start === end ? longDay(start) : `${dayFmt(start)} – ${dayFmt(end)}`;
-  return { start, end, pStart, pEnd, days: n, salesGap: gap, salesCut, label };
+  return { start, end, pStart, pEnd, days: n, salesGap: gap, salesCut, viewsCut, viewsNone: vGap === n, viewsUntil: vGap ? views : end, label };
 }
 
 // app.js agg() with the platform switch on "All" (the Opportunities view ignores it): sums a table over [a, b] for one
-// app, grouped by a key function or not grouped. Sales figures stop at the last day Apple published them.
+// app, grouped by a key function or not grouped. Sales figures, impressions and page views stop at the last day Apple
+// published them; salesDownloads and viewDownloads count the downloads of those same days, for the rates.
 const KEY_COLS = ["date", "app", "os", "source", "country", "device", "pageType", "referrer", "version", "product", "page"];
 const SALES_METRICS = new Set(["revenue", "purchases", "trials", "conversions", "cancels", "refunds"]);
-function makeAgg(T, salesCut) {
-  const salesEnd = (b) => salesCut?.get(b) ?? b;
+const VIEW_METRICS = new Set(["impressions", "pageViews", "impressionsTotal", "pageViewsTotal"]);
+function makeAgg(T, salesCut, viewsCut) {
+  const salesEnd = (b) => salesCut?.get(b) ?? b, viewsEnd = (b) => viewsCut?.get(b) ?? b;
   return function agg(name, a, b, app, keyFn = null) {
     const ts = [T[name], T[`p:${name}`], T[`a:${name}`]].filter(Boolean);
     const base = [...new Set(ts.flatMap((t) => t.cols.filter((c) => !KEY_COLS.includes(c))))];
     const playCols = T[`p:${name}`] ? T[`p:${name}`].cols.filter((c) => !KEY_COLS.includes(c)) : [];
-    const metrics = [...base, ...playCols.map((m) => `android_${m}`), ...(base.includes("downloads") ? ["salesDownloads"] : [])];
+    const metrics = [...base, ...playCols.map((m) => `android_${m}`), ...(base.includes("downloads") ? ["salesDownloads", "viewDownloads"] : [])];
     const out = new Map();
     for (const t of ts) {
       const i = t.idx, own = base.filter((m) => m in i), play = t === T[`p:${name}`];
-      const sEnd = salesEnd(b);
+      const sEnd = salesEnd(b), vEnd = viewsEnd(b);
       for (const r of t.rows) {
         const d = r[i.date];
         if (d < a || d > b) continue;
@@ -529,8 +545,9 @@ function makeAgg(T, salesCut) {
         const k = keyFn ? keyFn(r, i) : "_";
         let o = out.get(k);
         if (!o) { o = Object.fromEntries(metrics.map((m) => [m, 0])); out.set(k, o); }
-        for (const m of own) { if (d > sEnd && SALES_METRICS.has(m)) continue; o[m] += r[i[m]] || 0; if (play) o[`android_${m}`] += r[i[m]] || 0; }
+        for (const m of own) { if ((d > sEnd && SALES_METRICS.has(m)) || (d > vEnd && VIEW_METRICS.has(m))) continue; o[m] += r[i[m]] || 0; if (play) o[`android_${m}`] += r[i[m]] || 0; }
         if ("downloads" in i && d <= sEnd) o.salesDownloads += r[i.downloads] || 0;
+        if ("downloads" in i && d <= vEnd) o.viewDownloads += r[i.downloads] || 0;
       }
     }
     return keyFn ? out : out.get("_") || Object.fromEntries(metrics.map((m) => [m, 0]));
@@ -586,7 +603,7 @@ async function keywordFiles(store) {
 
 // What app.js opportunities(r) gathers for each app in scope.
 function opportunityInputs(F, T, r, apps, KW, RK, rk) {
-  const agg = makeAgg(T, r.salesCut);
+  const agg = makeAgg(T, r.salesCut, r.viewsCut);
   const firstDay = new Map();
   if (T.daily) for (const row of T.daily.rows) { const id = row[T.daily.idx.app], d = row[T.daily.idx.date]; if (!firstDay.has(id) || d < firstDay.get(id)) firstDay.set(id, d); }
   return apps.map((a) => {
@@ -626,19 +643,19 @@ async function getOpportunities(args, store) {
   const T = dashTables(facts);
   const scoped = (Array.isArray(facts.apps) ? facts.apps : []).filter((a) => !ids || ids.has(String(a.id)));
   const inputs = opportunityInputs(facts, T, r, scoped, KW, RK, rk);
-  const { apps, items } = Opportunities.compute({ apps: inputs, analytics: !!facts.latestAnalyticsDate, depth: RK?.depth, fmt: DASH_FMT });
+  const { apps, items } = Opportunities.compute({ apps: inputs, analytics: !!facts.latestAnalyticsDate && !r.viewsNone, depth: RK?.depth, fmt: DASH_FMT });
   const period = r.label.toLowerCase();
   const full = apps.filter((x) => x.items.length);
   const strong = items.filter((x) => x.impact === "high").length;
   const missing = [
-    facts.latestAnalyticsDate ? "" : "Apple Analytics reports have not arrived yet: search and the product page are not assessed.",
+    facts.latestAnalyticsDate ? (r.viewsNone ? "Apple has not published impressions for this period yet: search and the product page are not assessed." : "") : "Apple Analytics reports have not arrived yet: search and the product page are not assessed.",
     KW ? "" : kwPending ? "Keyword targets are still being computed." : "Keyword targets need an Apple Ads key (Connections page).",
     RK ? "" : "Rankings not collected yet.",
   ].filter(Boolean).join(" ");
   const model = Object.fromEntries(scoped.map((a) => [String(a.id), a.model ?? null]));
   return {
     connection_id: conn.id,
-    period: { label: r.label, from: r.start, to: r.end, previous_from: r.pStart, previous_to: r.pEnd, sales_until: r.salesGap ? facts.latestSalesDate : r.end },
+    period: { label: r.label, from: r.start, to: r.end, previous_from: r.pStart, previous_to: r.pEnd, sales_until: r.salesGap ? facts.latestSalesDate : r.end, views_until: facts.latestAnalyticsDate ? r.viewsUntil : null },
     summary: `${items.length ? `${nfEn.format(items.length)} open opportunit${items.length !== 1 ? "ies" : "y"} across ${nfEn.format(full.length)} app${full.length !== 1 ? "s" : ""}${strong ? `, ${nfEn.format(strong)} of them high impact` : ""}, ${period}.` : `No opportunities found, ${period}.`}${missing ? ` ${missing}` : ""}`,
     note: "Opportunities marked done or dismissed on the dashboard are remembered in that browser only, so every one is listed here.",
     apps: apps.map((x) => ({

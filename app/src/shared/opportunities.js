@@ -194,6 +194,9 @@
       const n = (k, o = c) => o[k] || 0;
       // Downloads of the days that have sales figures (trials come from the sales report, which Apple publishes later).
       const dlS = 'salesDownloads' in c ? n('salesDownloads') : n('downloads');
+      // Downloads of the days that have page views, for the page view → download rate (Apple publishes the views later).
+      const viewDl = (o) => ('viewDownloads' in o ? o.viewDownloads : o.downloads) || 0;
+      const dlV = viewDl(c);
       const subs = a.model === 'Subscription', paid = a.model === 'Subscription' || a.model === 'In-app purchase';
       const items = [];
       const add = (lever, impact, title, evidence, action, view, gain = null, tone = null) => {
@@ -203,7 +206,7 @@
       };
 
       // ----- funnel, against the benchmarks -----
-      const tap = div(n('pageViews'), n('impressions')), page = div(n('downloads'), n('pageViews')), trial = div(n('trials'), dlS), paidRate = div(n('conversions'), n('trials'));
+      const tap = div(n('pageViews'), n('impressions')), page = div(dlV, n('pageViews')), trial = div(n('trials'), dlS), paidRate = div(n('conversions'), n('trials'));
       if (data.analytics && n('impressions') >= MIN.impressions && tap < B.tap[0]) {
         const target = n('impressions') * B.tap[0], extra = target - n('pageViews');
         const known = n('pageViews') >= 30 && page != null && page <= 1;
@@ -216,10 +219,10 @@
       if (data.analytics && n('pageViews') >= MIN.pageViews && page < B.page[0]) {
         const target = n('pageViews') * B.page[0];
         add('funnel-page', page < B.page[0] * 0.6 ? 'high' : 'medium', 'Product page converts poorly',
-          `${F.nf(n('pageViews'))} product page views, ${F.nf(n('downloads'))} ${pl(n('downloads'), 'download', 'downloads')}: ${F.pct(page)}, ${range('page')}`,
+          `${F.nf(n('pageViews'))} product page views, ${F.nf(dlV)} ${pl(dlV, 'download', 'downloads')}: ${F.pct(page)}, ${range('page')}`,
           'Redo the first three screenshots and the subtitle: the benefit must be clear from the first image.', 'store',
-          { value: Math.round(target - n('downloads')), unit: 'downloads', when: `if the product page reaches ${F.pct(B.page[0], 0)}`,
-            how: `${F.nf(n('pageViews'))} product page views × ${F.pct(B.page[0], 0)} = ${F.nf(Math.round(target))} downloads, minus the current ${F.nf(n('downloads'))}.` });
+          { value: Math.round(target - dlV), unit: 'downloads', when: `if the product page reaches ${F.pct(B.page[0], 0)}`,
+            how: `${F.nf(n('pageViews'))} product page views × ${F.pct(B.page[0], 0)} = ${F.nf(Math.round(target))} downloads, minus the current ${F.nf(dlV)}.` });
       }
       if (subs && dlS >= MIN.downloads && trial < B.trial[0]) {
         const target = dlS * B.trial[0];
@@ -255,12 +258,12 @@
       }
       if (data.analytics && n('impressions') >= MIN.impressions && page != null) {
         const topImp = Math.max(0, ...countries.map((x) => x.impressions || 0));
-        const best = countries.filter((x) => x.pageViews >= MIN.countryPageViews && x.downloads / x.pageViews >= B.page[1] && x.downloads / x.pageViews >= page * 1.3
-          && x.impressions < n('impressions') * 0.15 && x.impressions < topImp).sort((u, v) => v.downloads - u.downloads)[0];
+        const best = countries.filter((x) => x.pageViews >= MIN.countryPageViews && viewDl(x) / x.pageViews >= B.page[1] && viewDl(x) / x.pageViews >= page * 1.3
+          && x.impressions < n('impressions') * 0.15 && x.impressions < topImp).sort((u, v) => viewDl(v) - viewDl(u))[0];
         if (best) {
-          const rate = best.downloads / best.pageViews;
-          add('country-promising', best.downloads >= MIN.countryDownloads ? 'medium' : 'watch', `Country that converts well but gets little exposure: ${F.region(best.cc)}`,
-            `${F.region(best.cc)}: ${F.nf(best.pageViews)} product page views, ${F.nf(best.downloads)} downloads${rate <= 1 ? ` (${F.pct(rate, 0)}, against ${F.pct(page, 0)} on average)` : ''}, but only ${F.pct(best.impressions / n('impressions'), 0)} of your impressions`,
+          const dl = viewDl(best), rate = dl / best.pageViews;
+          add('country-promising', dl >= MIN.countryDownloads ? 'medium' : 'watch', `Country that converts well but gets little exposure: ${F.region(best.cc)}`,
+            `${F.region(best.cc)}: ${F.nf(best.pageViews)} product page views, ${F.nf(dl)} downloads${rate <= 1 ? ` (${F.pct(rate, 0)}, against ${F.pct(page, 0)} on average)` : ''}, but only ${F.pct(best.impressions / n('impressions'), 0)} of your impressions`,
             'Translate the product page for this country, or target it with a custom product page and local keywords.', 'countries');
         }
       }
