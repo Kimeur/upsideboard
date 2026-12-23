@@ -83,6 +83,34 @@ test('niche: genres from the categories, markets where the listing is live, word
   assert.deepEqual(P.nicheOf({ categories: [], listing: [] }), { genres: [], markets: [], vocab: new Set() });
 });
 
+test('niche: a word only counts in the storefront its language serves', () => {
+  const app = { brand: 'Fold', listing: [
+    { locale: 'en-US', cc: 'US', live: true, primary: true, name: 'Days Left Widget: Fold', subtitle: '', keywords: 'calendar' },
+    { locale: 'es-ES', cc: 'ES', live: true, name: 'Cuenta atrás', subtitle: '', keywords: 'metas' },
+    { locale: 'uk', cc: 'UA', live: true, name: 'Скільки днів до', subtitle: 'Віджет', keywords: 'до,час,година' },
+  ] };
+  const ua = P.vocabFor(app, 'UA');
+  assert.ok(!P.matches('meta ai', ua) && P.matches('meta ai', P.vocabFor(app, 'ES')));
+  assert.ok(P.matches('widget', ua), 'English counts next to the local language');
+  assert.ok(!P.matches('сканер документов', ua), 'a short word inside another one is not a match');
+  assert.ok(!P.matches('часы', ua));
+  assert.ok(P.matches('віджети', ua), 'another ending of a listing word');
+});
+
+test('niche: unknown words are judged in every script', () => {
+  const v = (keywords) => P.nicheOf({ listing: [{ name: '', subtitle: '', keywords }] }).vocab;
+  assert.equal(P.unknownWord('виджет любви', v('виджет')), 'любви');
+  assert.equal(P.unknownWord('виджеты бесплатно для айфона', v('виджет')), null);
+  assert.ok(!P.matches('حساب المعدل', v('مع,كلمة')));
+  assert.equal(P.unknownWord('تحضيري المعلم', v('تحضير')), 'المعلم');
+  assert.equal(P.unknownWord('구글캘린더', v('캘린더')), '구글캘린더');
+  assert.equal(P.unknownWord('사진 편집', v('사진,정리')), '편집');
+  assert.equal(P.unknownWord('사진정리 앱', v('사진,정리')), null);
+  assert.equal(P.unknownWord('無料パズルゲーム', v('パズルゲーム')), null);
+  assert.equal(P.unknownWord('オフラインゲーム', v('オフライン,パズルゲーム')), null, 'a word known inside a longer one');
+  assert.equal(P.unknownWord('スマホ診断', v('スマホ,写真')), 'スマホ診断');
+});
+
 test('verdicts follow the stats rules', () => {
   const c = (startsWith, name, ratings) => ({ startsWith, list: [{ name, ratings }] });
   assert.equal(P.verdict(null, 50, 'x'), 'Unknown');
@@ -135,7 +163,7 @@ test('keyword targets: a pass past its deadline returns its progress; the next s
   assert.ok(whole.rows.length > 0);
   const markets = [...new Set(whole.rows.map((r) => `${r.appId}|${r.country}`))];
   // Every market already done: nothing is fetched again, the carried rows come back as they were.
-  const carried = await P.keywordTargets({ ads, account: '42', apps: [tide], gap: 1, progress: { week: whole.week, done: markets, rows: [{ term: 'kept' }], errors: 0 } });
+  const carried = await P.keywordTargets({ ads, account: '42', apps: [tide], gap: 1, progress: { rules: P.RULES, week: whole.week, done: markets, rows: [{ term: 'kept' }], errors: 0 } });
   assert.deepEqual(carried.rows, [{ term: 'kept' }]);
   // Another week: the progress is dropped and the pass starts over.
   const stale = await P.keywordTargets({ ads, account: '42', apps: [tide], gap: 1, progress: { week: { start: '2000-01-02' }, done: markets, rows: [{ term: 'old' }], errors: 0 } });
