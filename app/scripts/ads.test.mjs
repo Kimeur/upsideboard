@@ -76,6 +76,9 @@ test('niche: genres from the categories, markets where the listing is live, word
   for (const w of ['jotly', 'for', 'pour', 'des', 'la']) assert.ok(!n.vocab.has(w), w);
   assert.ok(P.matches('tide chart', n.vocab));
   assert.ok(P.matches('surfing tides', n.vocab), 'plural of a listing word');
+  assert.ok(!P.matches('times', n.vocab), 'a vague word alone says nothing');
+  assert.ok(P.matches('tide times', n.vocab));
+  assert.equal(P.unknownWord('tide times', n.vocab), null);
   assert.ok(!P.matches('weather radar', n.vocab));
   assert.ok(!P.matches('meta ai', new Set(['ais', 'tide'])), 'a filler word never matches through a stem');
   assert.equal(P.unknownWord('tide chart boston', n.vocab), 'boston');
