@@ -22,6 +22,14 @@ export class AscError extends Error {
   }
 }
 
+// The connection's status after a failed sync. Apple sometimes answers one 401 or 403 to a key that is fine, so the
+// first refusal of a key that has already synced counts as a failed sync ("error"); refused again at the next try,
+// or on its very first sync, the key is "broken". Both are retried at the next full sync.
+export function statusAfterFailure(e: unknown, before: { status: string; lastSyncAt: Date | null }): "error" | "broken" {
+  if (!(e instanceof AscError) || (e.kind !== "auth" && e.kind !== "forbidden")) return "error";
+  return before.lastSyncAt && before.status !== "error" && before.status !== "broken" ? "error" : "broken";
+}
+
 const API = "https://api.appstoreconnect.apple.com";
 
 // Rebuilds a clean PEM whatever happened to the line breaks (copied text, env vars, quotes).
