@@ -195,7 +195,7 @@ export const TOOLS = [
     name: "explore_keyword",
     title: "Explore a keyword",
     description:
-      "The Explorer: any search term compared across up to 5 App Store countries, looked up live. For each country: popularity out of 100 (with an Apple Ads key), a verdict (winnable, hard, avoid), how many of the first 25 names start with the term, the #1 app and its ratings, a difficulty score, where your apps rank, the first ten apps, the App Store's suggestions and related searches. Slower than the other tools (Apple is asked a few seconds apart) and limited to 120 lookups a minute.",
+      "The Explorer: any search term compared across up to 5 App Store countries, looked up live. For each country: popularity out of 100 (with an Apple Ads key), a verdict (winnable, hard, avoid), how many of the first 25 names start with the term, the #1 app and its ratings, a difficulty score, where your apps rank, the first ten apps, the App Store's suggestions and related searches. Slower than the other tools (Apple is asked a few seconds apart): look up one term at a time, as calls made in parallel wait in line. A popularity of 5 is Apple's lowest value and means too few searches to measure. Limited to 120 lookups a minute.",
     inputSchema: {
       type: "object",
       properties: {
@@ -588,6 +588,7 @@ function kwInputs(id, KW, RK, rk) {
   const sid = String(id);
   return {
     kw: (KW?.rules >= 3 ? KW.rows || [] : []).filter((k) => String(k.appId) === sid),
+    kwListed: KW?.rules >= 3,
     ranks: (RK?.rows || []).filter((x) => x.tracked && x.ranks?.length && String(x.appId) === sid).map(rk.rkRow),
     only: (RK?.markets || KW?.markets || {})[sid] || null,
     listings: RK?.listings?.[sid] || null,
@@ -618,6 +619,7 @@ function opportunityInputs(F, T, r, apps, KW, RK, rk) {
       id: a.id, name: a.name, model: a.model, live: !!a.icon, ratings: a.ratings,
       cur: agg("daily", r.start, r.end, a.id), prev: agg("daily", r.pStart, r.pEnd, a.id),
       prevCovered: firstDay.has(a.id) && firstDay.get(a.id) <= r.pStart,
+      viewDays: F.latestAnalyticsDate ? Math.max(0, Math.round((Date.parse(F.latestAnalyticsDate < r.end ? F.latestAnalyticsDate : r.end) - Date.parse(firstDay.get(a.id) > r.start ? firstDay.get(a.id) : r.start)) / 864e5) + 1) : 0,
       countries: [...by("byCountry", r.start, r.end, "country")].map(([cc, x]) => ({ cc, ...x })),
       downloads7: F.latestSalesDate && T.byCountry ? Object.fromEntries([...by("byCountry", addDays(F.latestSalesDate, -6), F.latestSalesDate, "country")].map(([cc, x]) => [cc, x.downloads || 0])) : null,
       sources: [...new Set([...sc.keys(), ...sp.keys()])].map((name) => ({ name, cur: sc.get(name)?.downloads || 0, prev: sp.get(name)?.downloads || 0 })),
@@ -858,7 +860,14 @@ async function getKeywordTargets(args, store) {
 }
 
 // The Explorer page's messages for a failed country.
-const EXPLORE_ERR = { 429: "Too many searches at once. Try again in a moment.", 503: "Many searches are waiting for Apple right now. Try again in a moment." };
+const EXPLORE_ERR = {
+  429: "Not looked up: this account already has too many searches running. Ask again for this country, one term at a time.",
+  503: "Not looked up: many searches are waiting for Apple right now. Ask again for this country in a minute.",
+};
+// Lookups asked in parallel wait for a place rather than fail; an assistant gives up on a tool after about a minute.
+const EXPLORE_WAIT_MS = 35_000;
+// The lowest value Apple Ads gives, returned even for a made-up term (checked 23 Dec 2026).
+const POP_FLOOR = 5;
 const POP_SRC = { popularity: "Search Term Popularity, last full week, for this country", suggestions: "Approximation: term outside the 500 most frequent searches in this country. Value from Apple Ads suggestions, the same for every country and on another scale." };
 async function exploreKeyword(args, store) {
   const t = String(str(args.term, "term") ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -871,13 +880,13 @@ async function exploreKeyword(args, store) {
   if (countries.length > EXPLORE_MAX) throw new ToolError(`At most ${EXPLORE_MAX} countries at once.`);
   const ownIds = new Set((await allApps(store)).map((a) => String(a.id)));
   // At most 3 countries asked at once, like the page: the server takes 4 lookups per account at a time.
-  const out = new Array(countries.length);
+  const out = new Array(countries.length), until = Date.now() + EXPLORE_WAIT_MS;
   let next = 0;
   const worker = async () => {
     while (next < countries.length) {
       const i = next++, cc = countries[i];
       try {
-        out[i] = exploreRow(cc, await store.explore(t, cc), ownIds);
+        out[i] = exploreRow(cc, await store.explore(t, cc, Math.max(0, until - Date.now())), ownIds);
       } catch (e) {
         out[i] = { country: cc, country_name: regionName(cc), error: EXPLORE_ERR[e?.statusCode] ?? "Apple did not respond for this country. Try again." };
       }
@@ -889,11 +898,13 @@ async function exploreKeyword(args, store) {
 function exploreRow(cc, d, ownIds) {
   const comp = d.competition;
   const pop = d.popularity || {};
+  const floor = !pop.unavailable && pop.source === "suggestions" && pop.value != null && pop.value <= POP_FLOOR;
   return {
     country: cc,
     country_name: regionName(cc),
     popularity: pop.unavailable ? null : pop.value ?? null,
-    popularity_note: pop.unavailable ? "No Apple Ads key: add one on the Connections page to see popularity and related searches." : pop.value == null ? "Apple gives no popularity for this term in this country: too rare, or unknown." : POP_SRC[pop.source],
+    popularity_too_small: floor || undefined,
+    popularity_note: floor ? `${POP_FLOOR} is the lowest value Apple gives, even for a term nobody types: too few searches to measure. Do not compare it with another ${POP_FLOOR}.` : pop.unavailable ? "No Apple Ads key: add one on the Connections page to see popularity and related searches." : pop.value == null ? "Apple gives no popularity for this term in this country: too rare, or unknown." : POP_SRC[pop.source],
     verdict: comp ? comp.verdict.label : null,
     verdict_why: comp ? comp.verdict.why : null,
     names_starting_with_term_top25: comp ? comp.startsWith : null,

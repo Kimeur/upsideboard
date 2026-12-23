@@ -208,3 +208,16 @@ test('ranks: each connection tracks its fair share of the daily iTunes budget, b
   assert.equal(fairShare(0), 300);
   assert.equal(fairShare(10, 2000), 120);
 });
+
+test('an account runs 4 lookups at once: the page is told so at once, an assistant waits for a place', async () => {
+  const run = L.accountSlots(4, 5);
+  let running = 0, most = 0;
+  const job = () => run('a', async () => { most = Math.max(most, ++running); await new Promise((r) => setTimeout(r, 20)); running--; return 1; }, 2000);
+  const all = Array.from({ length: 20 }, job);
+  await assert.rejects(run('a', async () => 1), L.Full);
+  assert.equal(await run('b', async () => 1), 1);
+  assert.equal((await Promise.all(all)).length, 20);
+  assert.equal(most, 4);
+  await assert.rejects(run('a', async () => { throw new Error('x'); }), /x/);
+  assert.equal(await run('a', async () => 1), 1);
+});

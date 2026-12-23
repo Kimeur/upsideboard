@@ -20,6 +20,8 @@
     prevDownloads: 10, // momentum: the period before must hold something
     ratings: 20, // fewer ratings than this is "few"
     ratingsToJudge: 5, // an average is judged from this many ratings
+    topTerms: 3, topShare: 3.5, topDays: 7, // first places nobody searches: at least 3 countries, under 3.5 impressions a day each, held 7 days
+    heavyCountry: 0.3, // one country holds this share of the impressions: the tap rate is also read without it
     popularity: 50, // Apple search popularity (1 to 100) from which a target term counts as "medium"
     top1Ratings: 5000, // a term to take: the #1 app on it has fewer ratings than this (the Explorer's "winnable")
   };
@@ -39,9 +41,10 @@
   // Every candidate goes through the same checks (kwCheck), learned from advice the app teams had to throw away:
   // a term already in that country's name or subtitle, another app's brand, a term off the app's topic, a country the
   // app does not serve, a term five or more top apps already start their name with, or one Apple's own apps hold.
-  const fold = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘`´]/g, "'");
-  const squash = (s) => fold(s).replace(/[^\p{L}\p{N}]/gu, '');
-  const wordsOf = (s) => fold(s).replace(/&/g, ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  // Accents go, but not the marks that make another letter (Japanese voicing, Indic and Thai vowel signs): as unaccent() in keywords/lookup.ts.
+  const fold = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u0591-\u05c7\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed]/g, '').normalize('NFC').replace(/[’‘`´]/g, "'");
+  const squash = (s) => fold(s).replace(/[^\p{L}\p{N}\p{M}]/gu, '');
+  const wordsOf = (s) => fold(s).replace(/&/g, ' ').split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean);
   // Words that never make a term on their own: storefront fillers and the small words of the main store languages.
   const FILLER = new Set(`a an and the for of to in on my with by at is your app apps free iphone ipad ios mobile online offline best new
     et de du des la le les l d pour en un une au aux avec sans mon ma mes gratuit gratuite appli application
@@ -82,19 +85,26 @@
     }
     return null;
   }
-  // A term whose position swings back and forth (two reversals of 15 places or more in its last 8 readings) may be noise
-  // from the search API rather than a real move: e.g. 31 → 62 → 40 → 68. It is marked, never hidden: a real drop can swing too. ranks: [[day, place]], 0 = not in the depth.
+  // A term whose position swings back and forth in its last 8 readings may be noise from the search API rather than a real
+  // move: two reversals of 15 places or more (31 → 62 → 40 → 68), or a single one of 40 or more each way (147 → 36 → not
+  // ranked). It is marked, never hidden: a real drop can swing too. ranks: [[day, place]], 0 = not in the depth.
   function jumpy(ranks, depth = 200) {
     const v = (ranks || []).slice(-8).map((x) => (x[1] > 0 ? x[1] : depth + 1));
-    let flips = 0, dir = 0;
-    for (let i = 1; i < v.length; i++) {
-      const d = v[i] - v[i - 1];
-      if (Math.abs(d) < 15) continue;
-      const s = Math.sign(d);
-      if (dir && s !== dir) flips++;
-      dir = s;
+    if (!v.length) return false;
+    // The turning points: a move counts once it reaches 15 places, however many days it takes.
+    let lo = v[0], hi = v[0], end = v[0], dir = 0;
+    const turns = [];
+    for (const x of v) {
+      if (!dir) {
+        if (x - lo >= 15) { turns.push(lo); dir = 1; end = x; }
+        else if (hi - x >= 15) { turns.push(hi); dir = -1; end = x; }
+        else { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+      } else if ((x - end) * dir > 0) end = x;
+      else if (Math.abs(x - end) >= 15) { turns.push(end); dir = -dir; end = x; }
     }
-    return flips >= 2;
+    turns.push(end);
+    const legs = turns.slice(1).map((x, i) => Math.abs(x - turns[i]));
+    return legs.length >= 3 || (legs.length === 2 && Math.min(...legs) >= 40);
   }
   // Why a term must not be advised to this app in this country, or null when it may be.
   // a: { only, listings, live }, row: { term, country, source, verdict, unknown, offTopic, startsWith, top1Name, topNames, top1Ratings, apple }
@@ -135,13 +145,16 @@
       const prev = rows.get(key(k));
       if (!prev || (k.popularity || 0) > (prev.popularity || 0)) rows.set(key(k), { ...k, rank: k.ourRank ?? null });
     }
+    const items = [], dropped = [];
     // Tracked positions give today's place; a tracked term outside the keyword file joins with an unknown popularity.
     for (const r of a.ranks || []) {
       const hit = rows.get(key(r));
       if (hit) { hit.rank = r.cur; hit.source = r.source; if (hit.offTopic == null) hit.offTopic = r.offTopic; continue; }
+      // Tracked because an earlier target list held it, and the current one (a.kwListed) no longer does: not advised any
+      // more, unless the app ranks for it, which shows it is on topic.
+      if (r.source === 'keyword' && a.kwListed && !(r.cur > 0)) { dropped.push({ term: r.term, country: r.country, reason: 'no longer in the target list' }); continue; }
       if (r.source === 'keyword' || r.source === 'manual') rows.set(key(r), { term: r.term, country: r.country, source: r.source, rank: r.cur, popularity: null, offTopic: r.offTopic, unknown: r.unknown, startsWith: null, top1Ratings: null });
     }
-    const items = [], dropped = [];
     for (const r of rows.values()) {
       const why = kwCheck(a, r);
       if (why) { dropped.push({ term: r.term, country: r.country, reason: why }); continue; }
@@ -179,7 +192,7 @@
     return { items, dropped };
   }
 
-  // data: { apps: [{ id, name, model, live, ratings, cur, prev, prevCovered, countries, downloads7, sources, pages, pageImpressions, kw, ranks, only, listings }],
+  // data: { apps: [{ id, name, model, live, ratings, cur, prev, prevCovered, viewDays (days of the period with impressions published), countries, downloads7, sources, pages, pageImpressions, kw, ranks, only, listings }],
   //         analytics (Apple's Analytics reports have arrived), depth (how deep positions are looked up), bench, fmt }
   // Returns { items (all opportunities, biggest first), apps: [{ appId, app, items, note }] (biggest best opportunity first) }.
   function compute(data) {
@@ -207,7 +220,16 @@
 
       // ----- funnel, against the benchmarks -----
       const tap = div(n('pageViews'), n('impressions')), page = div(dlV, n('pageViews')), trial = div(n('trials'), dlS), paidRate = div(n('conversions'), n('trials'));
-      if (data.analytics && n('impressions') >= MIN.impressions && tap < B.tap[0]) {
+      const countries = (a.countries || []).filter((x) => x.cc && x.cc !== 'ZZ' && (!a.only?.length || a.only.includes(x.cc)));
+      // One country with many impressions and few taps can pull the whole rate under the benchmark: the listing is then
+      // fine everywhere else, and the advice is about that country.
+      const without = (x) => { const imp = n('impressions') - x.impressions; return imp >= MIN.impressions ? div(n('pageViews') - (x.pageViews || 0), imp) : 0; };
+      const heavy = countries.filter((x) => x.impressions >= n('impressions') * MIN.heavyCountry && without(x) >= B.tap[0]).sort((u, v) => v.impressions - u.impressions)[0];
+      if (data.analytics && n('impressions') >= MIN.impressions && tap < B.tap[0] && heavy) {
+        add('tap-country', 'watch', `Taps from search pulled down by one country: ${F.region(heavy.cc)}`,
+          `${F.region(heavy.cc)}: ${F.nf(heavy.impressions)} of ${F.nf(n('impressions'))} impressions (${F.pct(heavy.impressions / n('impressions'), 0)}), ${F.pct((heavy.pageViews || 0) / heavy.impressions)} open the product page. Without it: ${F.pct(without(heavy))}, ${range('tap')} (${F.pct(tap)} with it)`,
+          'Keep the icon and the name elsewhere. In this country, check which term brings these impressions and that the name, subtitle and first screenshot are in its language.', 'countries');
+      } else if (data.analytics && n('impressions') >= MIN.impressions && tap < B.tap[0]) {
         const target = n('impressions') * B.tap[0], extra = target - n('pageViews');
         const known = n('pageViews') >= 30 && page != null && page <= 1;
         add('funnel-tap', tap < B.tap[0] * 0.6 ? 'high' : 'medium', 'Few taps from search',
@@ -246,7 +268,6 @@
       }
 
       // ----- countries -----
-      const countries = (a.countries || []).filter((x) => x.cc && x.cc !== 'ZZ' && (!a.only?.length || a.only.includes(x.cc)));
       if (paid && n('trials') + n('conversions') + n('revenue') > 0) {
         for (const x of countries.filter((x) => x.downloads >= MIN.countryDownloads && !x.trials && !x.revenue && !x.conversions).sort((u, v) => v.downloads - u.downloads).slice(0, 2)) {
           const target = x.downloads * B.trial[0];
@@ -296,9 +317,18 @@
           const w = a.pageWindow;
           const q = idleNames.slice(0, 3).map((n) => `"${n}"`);
           const shown = idle > 3 ? `${q.join(', ')} and ${F.nf(idle - 3)} other${pl(idle - 3, '', 's')}` : q.length > 1 ? `${q.slice(0, -1).join(', ')} and ${q.at(-1)}` : q[0];
+          // How many search keywords each page is linked to (keywords), when Apple said.
+          const idlePages = a.pages.filter((x) => x.live && !a.pageImpressions[x.name]);
+          const linked = idlePages.filter((x) => x.keywords > 0).length, bare = idlePages.filter((x) => x.keywords === 0).map((x) => `"${x.name}"`);
+          const merge = `${pl(idle, 'remove it if it repeats', 'merge or remove the ones that repeat')} the default product page.`;
+          const advice = linked === idle
+            ? `${pl(idle, 'This page is', 'These pages are')} already linked to search keywords. A page shows only when people search its keywords and your app ranks for them: link keywords with more searches, or bring traffic with an Apple Ads campaign or ${pl(idle, 'its', 'their')} link; otherwise, ${merge}`
+            : linked && bare.length
+              ? `${F.nf(linked)} of these pages ${pl(linked, 'is', 'are')} already linked to search keywords. Link the others (${bare.slice(0, 3).join(', ')}${bare.length > 3 ? ` and ${F.nf(bare.length - 3)} more` : ''}) in App Store Connect (the page tab, "Keywords"), or bring traffic with an Apple Ads campaign or their link; otherwise, ${merge}`
+              : `Link ${pl(idle, 'this page', 'these pages')} to specific keywords in App Store Connect (the page tab, "Keywords")${bare.length ? '' : ' if that is not done yet'}, or to an Apple Ads campaign, or share ${pl(idle, 'its', 'their')} link; otherwise, ${merge}`;
           add('pages-idle', idle >= 3 ? 'medium' : 'watch', `Custom product page${pl(idle, '', 's')} with no traffic`,
             `${F.nf(idle)} live page${pl(idle, '', 's')} out of ${F.nf(a.pages.filter((x) => x.live).length)} with no impressions published by Apple${w ? ` over ${F.nf(w.days)} days` : ''}: ${shown}. Apple publishes nothing under 5 per country per day, and no results before 5 first-time downloads`,
-            `Link ${pl(idle, 'this page', 'these pages')} to specific keywords in App Store Connect (the page tab, "Keywords") or to an Apple Ads campaign, or share ${pl(idle, 'its', 'their')} link; otherwise, ${pl(idle, 'remove it if it repeats', 'merge or remove the ones that repeat')} the default product page.`, 'store');
+            advice, 'store');
         }
       }
 
@@ -351,9 +381,23 @@
       if (near.length) add('rank-near', 'medium', near.length > 1 ? `${F.nf(near.length)} terms just outside the top 10` : 'One term just outside the top 10',
         `${near.slice(0, 3).map((x) => `"${x.term}" ${pos(x.cur)} (${F.region(x.country)})`).join('; ')}${near.length > 3 ? `; and ${F.nf(near.length - 3)} ${pl(near.length - 3, 'other', 'others')}` : ''}`,
         `Use ${pl(near.length, 'this term', 'these terms')} in the subtitle or keyword field for that country: a few places are enough to be seen.`, 'keywords');
-      // Smoothed positions when the page gives them (median of 3 days), so a one-day swing is not a lost position.
+      // First places that bring almost no one: the app is in the top 3, yet its country gives a handful of impressions.
+      const top3 = ranks.filter((x) => x.cur >= 1 && x.cur <= 3 && (!a.only?.length || a.only.includes(x.country)) && (x.ranks || []).slice(-MIN.topDays).filter((v) => v[1] >= 1 && v[1] <= 3).length >= MIN.topDays);
+      if (data.analytics && a.live && a.viewDays >= 14 && top3.length) {
+        const imp = new Map(countries.map((x) => [x.cc, x.impressions || 0])), of = (cc) => imp.get(cc) || 0;
+        const all = [...new Set(top3.map((x) => x.country))], quiet = all.filter((cc) => of(cc) < MIN.topShare * a.viewDays).sort((u, v) => of(u) - of(v));
+        if (quiet.length >= MIN.topTerms && quiet.length * 2 >= all.length) {
+          const show = quiet.slice(0, 3).map((cc) => { const x = top3.find((t) => t.country === cc); return `"${x.term}" ${pos(x.cur)} (${F.region(cc)}): ${F.nf(of(cc))} ${pl(of(cc), 'impression', 'impressions')}`; });
+          add('rank-quiet', 'medium', 'Ranks well on terms few people search',
+            `Top 3 on ${F.nf(top3.length)} ${pl(top3.length, 'term', 'terms')} in ${F.nf(all.length)} ${pl(all.length, 'country', 'countries')}, but ${F.nf(quiet.length)} of these countries gave under ${F.nf(Math.round(MIN.topShare * a.viewDays))} impressions each in ${F.nf(a.viewDays)} days, all sources together: ${show.join('; ')}${quiet.length > 3 ? `; and ${F.nf(quiet.length - 3)} ${pl(quiet.length - 3, 'other', 'others')}` : ''}`,
+            'A better place on these terms will not bring more people. In these countries, look for a term with a measured popularity (Explorer), put it at the start of the name and move the current one to the subtitle, one country at a time.', 'keywords');
+        }
+      }
+      // Smoothed positions when the page gives them (median of 3 days), so a one-day swing is not a lost position. The drop
+      // must also show in the readings themselves, which are the ones written here and in the rankings table.
       const sm = (x) => (x.curMed != null && x.weekAgoMed != null ? { ...x, cur: x.curMed, weekAgo: x.weekAgoMed, change: (x.weekAgoMed || 201) - (x.curMed || 201) } : x);
-      const fell = ranks.map(sm).filter((x) => (!a.only?.length || a.only.includes(x.country)) && x.weekAgo > 0 && x.weekAgo <= 50 && x.change != null && x.change <= -5);
+      const down = (x) => x.weekAgo > 0 && x.change != null && x.change <= -5;
+      const fell = ranks.filter((x) => (!a.only?.length || a.only.includes(x.country)) && down(x) && down(sm(x)) && sm(x).weekAgo <= 50);
       // Terms that swing back and forth are marked "unstable" and listed after the steady ones.
       const shaky = (x) => jumpy(x.ranks, depth);
       const lost = fell.sort((u, v) => shaky(u) - shaky(v) || u.weekAgo - v.weekAgo);

@@ -10,25 +10,20 @@ import * as popularityModule from "./popularity";
 import * as ranksModule from "./ranks";
 
 // The ported modules are untyped JavaScript (// @ts-nocheck): TypeScript would type their parameters from the defaults.
-const { Busy, competition, EXPLORE_COUNTRIES, explore, hints, itunesStats, noteTop, topHistory } = lookupModule as any;
+const { accountSlots, Busy, competition, EXPLORE_COUNTRIES, explore, Full, hints, itunesStats, noteTop, topHistory } = lookupModule as any;
 
 // A page lookup waits at most 15 s for its turn in the shared iTunes queue, and an account has at most 4 lookups
 // waiting at once, so one account cannot hold up everyone else (or the daily job) with a long line.
 const MAX_WAIT_MS = 15_000;
-const inFlight = new Map<string, number>();
-async function queued<T>(userId: string, fn: () => Promise<T>): Promise<T> {
-  const n = inFlight.get(userId) ?? 0;
-  if (n >= 4) throw new HttpError(429, "rate");
-  inFlight.set(userId, n + 1);
+// waitMs: an assistant's lookups (the MCP server) may wait for one of the four places; the page's are answered at once.
+const slot = accountSlots(4);
+async function queued<T>(userId: string, fn: () => Promise<T>, waitMs = 0): Promise<T> {
   try {
-    return await fn();
+    return await slot(userId, fn, waitMs);
   } catch (e) {
+    if (e instanceof Full) throw new HttpError(429, "rate");
     if (e instanceof Busy) throw new HttpError(503, "busy");
     throw e;
-  } finally {
-    const left = (inFlight.get(userId) ?? 1) - 1;
-    if (left > 0) inFlight.set(userId, left);
-    else inFlight.delete(userId);
   }
 }
 const { fairShare, JOB_BUDGET, namesFromStore, ranksView, runRanks } = ranksModule as any;
@@ -271,8 +266,9 @@ export const lookupKeyword: LookupKeyword<LookupArgs, any> = async (args, contex
 export const exploreKeyword: ExploreKeyword<{ q?: string; country?: string }, any> = async (args, context) => exploreTerm(context, args);
 
 // The Explorer's answer for one term and storefront, with the page's limits (120 lookups a minute and 4 at a time per
-// account). `keep: false` (the MCP server) leaves the account's record of looked-up terms as it is.
-export async function exploreTerm(context: Ctx, args: { q?: string; country?: string } | undefined, { keep = true } = {}) {
+// account). `keep: false` (the MCP server) leaves the account's record of looked-up terms as it is; `waitMs`: how long
+// to wait for a place when four are already running.
+export async function exploreTerm(context: Ctx, args: { q?: string; country?: string } | undefined, { keep = true, waitMs = 0 } = {}) {
   requireUser(context);
   const t = term(args?.q);
   const country = String(args?.country ?? "US").toUpperCase();
@@ -286,7 +282,7 @@ export async function exploreTerm(context: Ctx, args: { q?: string; country?: st
   // which stopped the whole server.
   const ref = a ? await refApp(context) : null;
   const [r, pop]: any[] = await Promise.all([
-    queued(context.user!.id, () => explore(t, country, { ourIds: ids, maxWait: MAX_WAIT_MS })),
+    queued(context.user!.id, () => explore(t, country, { ourIds: ids, maxWait: MAX_WAIT_MS }), waitMs),
     a ? explorePopularity(a.ads, a.account, t, country, ref).catch(() => null) : Promise.resolve(null),
   ]);
   if (a) {

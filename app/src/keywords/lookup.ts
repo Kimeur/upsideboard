@@ -15,7 +15,11 @@ export const ITUNES_GAP_MS = 3000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BACKGROUND_POLL_MS = 500;
-export const squash = (x) => String(x || "").toLowerCase().normalize("NFKD").replace(/&/g, "and").replace(/[^\p{L}\p{N}]/gu, "");
+// Lower case, without accents (Latin, Greek, Cyrillic), Hebrew points or Arabic short vowels. Every other mark is part
+// of the letter and stays: without its voicing marks "パス" (pass) would read as "ハス", like "バス" (bass), and without
+// its vowel signs a Hindi or Thai word would read as another one.
+export const unaccent = (x) => String(x || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f\u0591-\u05c7\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed]/g, "").normalize("NFC");
+export const squash = (x) => unaccent(x).replace(/&/g, "and").replace(/[^\p{L}\p{N}\p{M}]/gu, "");
 
 // ---------- iTunes Search: one queue, one cache ----------
 let lastCall = 0;
@@ -89,6 +93,25 @@ async function turn(gap, maxWait, background = false, until = Infinity) {
   }
 }
 
+// At most `max` calls at once per account. waitMs: how long a caller waits for a free place; 0 answers "full" at once.
+export class Full extends Error {}
+export function accountSlots(max, pollMs = 200) {
+  const used = new Map();
+  return async (account, fn, waitMs = 0) => {
+    const until = Date.now() + waitMs;
+    while ((used.get(account) ?? 0) >= max) {
+      if (Date.now() >= until) throw new Full("full");
+      await sleep(pollMs);
+    }
+    used.set(account, (used.get(account) ?? 0) + 1);
+    try { return await fn(); }
+    finally {
+      const left = used.get(account) - 1;
+      if (left > 0) used.set(account, left); else used.delete(account);
+    }
+  };
+}
+
 // The first DEPTH results for a term, trimmed to the fields the dashboard reads. Shared by everyone: the answer does
 // not depend on who asks. maxAge: how old an answer the caller accepts (an hour for a page; the daily jobs take one
 // from earlier the same day).
@@ -149,7 +172,7 @@ export async function hints(term, country) {
 
 // ---------- competition ----------
 // How an app name uses the term: 'start' (the name begins with it), 'in' (every word of the term is in the name), or null.
-const words = (x) => String(x || "").toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const words = (x) => unaccent(x).split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean);
 export function titleMatch(name, term) {
   const n = squash(name), t = squash(term);
   if (!n || !t) return null;

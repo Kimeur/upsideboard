@@ -5,7 +5,7 @@
 //   popular(ads, term, country)         the top App Store searches containing the term (Search Term Popularity);
 //   nicheOf(app)                        what an app is about, read from its own store listing (no list in the code);
 //   keywordTargets(...)                 the daily "terms to aim for" of an account (stats' keywords.json).
-import { Busy, competition, squash } from "./lookup";
+import { Busy, competition, squash, unaccent } from "./lookup";
 
 export const GENRES = ["BUSINESS", "EDUCATION", "ENTERTAINMENT", "FINANCE", "FOOD_DRINK", "GAMES", "HEALTH_FITNESS", "LIFESTYLE", "PHOTO_VIDEO", "PRODUCTIVITY_UTILITIES", "SHOPPING", "SOCIAL_NETWORKING", "SPORTS", "TRAVEL"];
 // App Store Connect category → Apple Ads popularity genre.
@@ -125,10 +125,9 @@ const STOP = `a an and the for of to in on my with near me by at is it's your yo
  של עם על את בלי חינם אפליקציה אפליקציות אייפון για με και το τα του της στο δωρεάν εφαρμογή εφαρμογές
  के का की में से और लिए मुफ्त फ्री ऐप एप
  無料 アプリ 免費 免费 應用 应用 軟體 软件 무료 앱 어플 ฟรี แอป แอพ`.split(/\s+/);
-// Composed again once the marks are gone: a Hangul syllable counts as one character, not as its two or three letters.
-const plain = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").normalize("NFC");
+const plain = unaccent;
 const stop = new Set(STOP.map(plain));
-const wordsOf = (s) => plain(s).replace(/&/g, " and ").split(/[^\p{L}\p{N}']+/u).filter(Boolean);
+const wordsOf = (s) => plain(s).replace(/&/g, " and ").split(/[^\p{L}\p{N}\p{M}']+/u).filter(Boolean);
 
 // The niche of one app, from its own listing in every locale: Apple Ads genres (its categories), storefronts (where its
 // listing is localized), and the words of its names, subtitles and keyword fields (minus the brand and filler words).
@@ -179,13 +178,20 @@ function sameWord(a, b) {
 // Words too vague to put a term in the niche on their own: "times" in Japan is a car park, whatever "tide times" says in
 // the listing. They stay known words: "tide times" is kept for its "tide".
 const VAGUE = new Set("time times day days hour hours one first".split(" "));
+// Letters of a word, vowel signs not counted.
+const letters = (w) => w.replace(/\p{M}/gu, "").length;
+// The text without a listing word written inside it, or the text unchanged when it is not there. A katakana word of one or
+// two characters only counts as a word of its own: "バス" (bass) is not in "バスケット" (basketball) or "ウイルスバスター".
+const KATA = "[\\p{Script=Katakana}ー]";
+const shortKata = new RegExp(`^${KATA}{1,2}$`, "u");
+const without = (text, v) => (shortKata.test(v) ? text.replace(new RegExp(`(?<!${KATA})${v}(?!${KATA})`, "gu"), " ") : text.split(v).join(" "));
 const gluedIn = (vocab) => [...vocab].filter((v) => GLUED.test(v) && v.length > 1).sort((a, b) => b.length - a.length);
 
 // A popular search may be about the app when one of its words is a word of the app's listing (or, in a script without
 // spaces, when it holds one). Filler words and Latin words of one or two letters never make a match ("ai" is not "ais").
 export function matches(term, vocab) {
   const inside = gluedIn(vocab);
-  return wordsOf(term).some((w) => !weak(w) && !VAGUE.has(bareOf(w)) && (GLUED.test(w) ? inside.some((v) => w.includes(v)) : [...vocab].some((v) => sameWord(bareOf(w), v))));
+  return wordsOf(term).some((w) => !weak(w) && !VAGUE.has(bareOf(w)) && (GLUED.test(w) ? inside.some((v) => without(w, v) !== w) : [...vocab].some((v) => sameWord(bareOf(w), v))));
 }
 // The first word of the term that is neither in the app's listing nor a filler word: most of the time another brand,
 // an organisation, a place or another kind of app. null when every word is known.
@@ -193,12 +199,12 @@ export function unknownWord(term, vocab) {
   const inside = gluedIn(vocab), fillers = [...stop].filter((w) => GLUED.test(w));
   for (const w of wordsOf(term)) {
     const bare = bareOf(w);
-    if (/^\d+$/.test(w) || w.length === 1 || stop.has(w) || stop.has(bare)) continue;
+    if (/^\d+$/.test(w) || letters(w) <= 1 || stop.has(w) || stop.has(bare)) continue;
     if (GLUED.test(w)) {
       // What is left once the known words are taken out ("구글캘린더" minus "캘린더" leaves "구글"). One character is a particle.
       let rest = w;
-      for (const v of [...inside, ...fillers]) rest = rest.split(v).join(" ");
-      if (rest.split(/[\s\p{N}']+/u).some((x) => x.length > 1 && !stop.has(x) && !vocab.has(x) && !inside.some((v) => v.includes(x)))) return w;
+      for (const v of [...inside, ...fillers]) rest = without(rest, v);
+      if (rest.split(/[\s\p{N}']+/u).some((x) => letters(x) > 1 && !stop.has(x) && !vocab.has(x) && !inside.some((v) => v.includes(x)))) return w;
       continue;
     }
     if (![...vocab].some((v) => sameWord(bare, v))) return w;
@@ -219,8 +225,9 @@ export function verdict(c, pop, term, unknown) {
 }
 
 // The dashboard reads the rows when rules >= 3 (the stats dashboard's keywords.json). A new number makes every account's
-// list be computed again: 4 = words compared per storefront language, and unknown words judged in every script; 5 = vague words ("times") no longer enough alone.
-export const RULES = 5;
+// list be computed again: 4 = words compared per storefront language, and unknown words judged in every script; 5 = vague words ("times") no longer enough alone;
+// 6 = Japanese voicing marks and Indic and Thai vowel signs kept, short katakana words compared whole.
+export const RULES = 6;
 // The terms to aim for, per live app and storefront (stats' keywords.json).
 // apps: [{ id, name, brand, categories, listing }]; the Search Term Popularity tables are read once per country and genre.
 // Resumable: progress ({ rules, week, done: ["<app>|<country>"], rows, errors }) carries what earlier slices finished, and at

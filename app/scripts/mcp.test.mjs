@@ -401,9 +401,82 @@ test('explore_keyword: one row per country, own apps marked, failed countries sa
   assert.deepEqual(us.your_apps, [{ app_id: '111', rank: 3 }]); // an id outside the account is not "yours"
   assert.equal(us.top10[1].yours, true);
   assert.deepEqual(us.suggestions, ['idea board free']);
-  assert.deepEqual(r.countries[2], { country: 'JP', country_name: 'Japan', error: 'Too many searches at once. Try again in a moment.' });
+  assert.deepEqual(r.countries[2], { country: 'JP', country_name: 'Japan', error: 'Not looked up: this account already has too many searches running. Ask again for this country, one term at a time.' });
   assert.deepEqual((await runTool('explore_keyword', { term: 'idea board' }, s)).countries.map((x) => x.country), ['US']);
   await assert.rejects(runTool('explore_keyword', { term: 'x' }, s), ToolError);
   await assert.rejects(runTool('explore_keyword', { term: 'idea', countries: ['CN'] }, s), /Unknown or unsupported country CN/);
   await assert.rejects(runTool('explore_keyword', { term: 'idea', countries: EXPLORE_COUNTRIES.slice(0, 6) }, s), /At most 5/);
+});
+
+test('explore_keyword: popularity 5 is Apple\'s floor, said as such; lookups may wait for a place', async () => {
+  const waits = [];
+  const at = (value, source) => growthStore({ explore: async (term, country, waitMs) => { waits.push(waitMs); return { term, country, popularity: { value, source, unavailable: false }, related: [], hints: { rows: [] }, competition: null }; } });
+  const low = (await runTool('explore_keyword', { term: 'zqxv' }, at(5, 'suggestions'))).countries[0];
+  assert.equal(low.popularity_too_small, true);
+  assert.match(low.popularity_note, /lowest value Apple gives/);
+  const ok = (await runTool('explore_keyword', { term: 'idea' }, at(35, 'suggestions'))).countries[0];
+  assert.equal(ok.popularity_too_small, undefined);
+  assert.ok(waits.every((w) => w > 30_000));
+});
+
+// ---- the opportunity rules themselves ----
+const days = (list) => list.map((v, i) => [addDays('2026-12-14', i), v]);
+const rankRow = (term, country, list, o = {}) => {
+  const r = days(list), eff = (v) => (v === 0 ? 201 : v), m = (a) => { const s = a.map(eff).sort((x, y) => x - y)[1]; return s > 200 ? 0 : s; };
+  return { term, country, source: 'name', ranks: r, cur: list.at(-1), weekAgo: list.at(-8), change: eff(list.at(-8)) - eff(list.at(-1)), curMed: m(list.slice(-3)), weekAgoMed: m(list.slice(-10, -7)), ...o };
+};
+const rules = (a) => O.compute({ analytics: true, apps: [{ id: '1', name: 'Fish', model: 'Free', live: true, cur: {}, prev: {}, viewDays: 30, ...a }] }).apps[0].items;
+
+test('a lost position must show in the readings, not only in the smoothed ones, and is written as read', () => {
+  const items = rules({ ranks: [
+    rankRow('up', 'SA', [45, 45, 101, 101, 72, 78, 78, 87, 89, 54]), // smoothed 45 → 87, read 101 → 54
+    rankRow('flat', 'HR', [29, 29, 31, 31, 31, 31, 31, 36, 36, 31]),
+    rankRow('one day', 'DK', [2, 2, 3, 3, 4, 4, 4, 4, 4, 23]),
+    rankRow('down', 'CA', [43, 43, 48, 48, 49, 50, 50, 68, 69, 70]),
+  ] });
+  const lost = items.find((x) => x.lever === 'rank-lost');
+  assert.equal(lost.title, 'One ranking down over 7 days');
+  assert.match(lost.evidence, /^"down" \(CA\): #48 → #70/);
+});
+
+test('unstable: two reversals of 15 places, or one of 40 each way; a plain drop is not', () => {
+  assert.ok(O.jumpy(days([152, 152, 142, 147, 147, 147, 36, 0])));
+  assert.ok(O.jumpy(days([31, 62, 40, 68])));
+  assert.ok(!O.jumpy(days([67, 67, 68, 68, 68, 68, 69, 0])));
+  assert.ok(!O.jumpy(days([48, 48, 48, 77, 77, 49])));
+  assert.ok(!O.jumpy([]));
+});
+
+test('few taps from search: one heavy country is named when the rate is fine without it', () => {
+  const cur = { impressions: 2283, pageViews: 88, downloads: 17 };
+  const vn = rules({ cur, countries: [{ cc: 'VN', impressions: 939, pageViews: 21 }, { cc: 'US', impressions: 1344, pageViews: 67 }] });
+  assert.ok(!vn.some((x) => x.lever === 'funnel-tap'));
+  assert.match(vn.find((x) => x.lever === 'tap-country').evidence, /^VN: 939 of 2,283 impressions \(41%\), 2\.2% open the product page\. Without it: 5%/);
+  const all = rules({ cur, countries: [{ cc: 'VN', impressions: 939, pageViews: 36 }, { cc: 'US', impressions: 1344, pageViews: 52 }] });
+  assert.ok(all.some((x) => x.lever === 'funnel-tap') && !all.some((x) => x.lever === 'tap-country'));
+});
+
+test('first places nobody searches: said when most top 3 countries give a handful of impressions', () => {
+  const ones = ['MX', 'NO', 'TW', 'VN'].map((cc) => rankRow(`t ${cc}`, cc, Array(10).fill(1)));
+  const countries = [{ cc: 'MX', impressions: 1 }, { cc: 'NO', impressions: 2 }, { cc: 'TW', impressions: 6 }, { cc: 'VN', impressions: 939 }];
+  const x = rules({ ranks: ones, countries }).find((i) => i.lever === 'rank-quiet');
+  assert.match(x.evidence, /^Top 3 on 4 terms in 4 countries, but 3 of these countries gave under 105 impressions each in 30 days, all sources together: "t MX" #1 \(MX\): 1 impression;/);
+  assert.ok(!rules({ ranks: ones, countries, viewDays: 7 }).some((i) => i.lever === 'rank-quiet'), 'too few days');
+  assert.ok(!rules({ ranks: ones, countries: countries.map((c) => ({ ...c, impressions: 900 })) }).some((i) => i.lever === 'rank-quiet'));
+});
+
+test('idle custom product pages: linking keywords is advised only for pages without any', () => {
+  const page = (name, keywords) => ({ name, live: true, state: 'APPROVED', keywords });
+  const act = (pages) => rules({ pages, pageImpressions: {} }).find((x) => x.lever === 'pages-idle').action;
+  assert.match(act([page('Bass', 4), page('Carp', 2)]), /^These pages are already linked to search keywords\./);
+  assert.match(act([page('Bass', 4), page('Carp', 0)]), /^1 of these pages is already linked to search keywords\. Link the others \("Carp"\)/);
+  assert.match(act([page('Bass', 0)]), /^Link this page to specific keywords .*"Keywords"\), or/);
+  assert.match(act([page('Bass', null), page('Carp')]), /if that is not done yet/);
+});
+
+test('a term tracked from an old target list is no longer advised once the list dropped it', () => {
+  const a = { id: '1', name: 'Fish', live: true, listings: [{ cc: 'UA', primary: true, name: 'Fish', subtitle: '' }], kw: [], ranks: [{ term: 'часы', country: 'UA', source: 'keyword', cur: 0, offTopic: false }] };
+  assert.equal(O.keywordOpps(a).items.length, 1); // no list yet
+  const r = O.keywordOpps({ ...a, kwListed: true });
+  assert.deepEqual([r.items.length, r.dropped[0].reason], [0, 'no longer in the target list']);
 });

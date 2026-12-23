@@ -637,6 +637,8 @@
           id: a.id, name: a.name, model: a.model, live: !!a.icon, ratings: a.ratings,
           cur: agg('daily', r.start, r.end), prev: agg('daily', r.pStart, r.pEnd),
           prevCovered: firstDay.has(a.id) && firstDay.get(a.id) <= r.pStart,
+          // Days of the period with impressions published, from the app's first day.
+          viewDays: F.latestAnalyticsDate ? Math.max(0, Math.round((Date.parse(F.latestAnalyticsDate < r.end ? F.latestAnalyticsDate : r.end) - Date.parse(firstDay.get(a.id) > r.start ? firstDay.get(a.id) : r.start)) / 864e5) + 1) : 0,
           countries: [...by('byCountry', r.start, r.end, 'country')].map(([cc, x]) => ({ cc, ...x })),
           // First-time downloads per country over the last 7 days of sales: a lost position with none behind it is not a fault in the listing.
           downloads7: F.latestSalesDate && T.byCountry ? Object.fromEntries([...by('byCountry', addDays(F.latestSalesDate, -6), F.latestSalesDate, 'country')].map(([cc, x]) => [cc, x.downloads || 0])) : null,
@@ -656,6 +658,7 @@
     const sid = String(id);
     return {
       kw: (KW?.rules >= 3 ? KW.rows || [] : []).filter((k) => String(k.appId) === sid),
+      kwListed: KW?.rules >= 3,
       ranks: (RK?.rows || []).filter((x) => x.tracked && x.ranks?.length && String(x.appId) === sid).map(rkRow),
       only: (RK?.markets || KW?.markets || {})[sid] || null,
       listings: RK?.listings?.[sid] || null,
@@ -2432,7 +2435,7 @@
       const stats = [];
       if (parts.popErr) stats.push(fail('Popularity', parts.popErr));
       else if (parts.pop === undefined) stats.push(wait('Popularity'));
-      else stats.push(slot('Popularity', [el('span', { class: 'kws-pop-n', text: parts.pop == null ? '—' : nf.format(parts.pop) }), parts.pop == null ? null : el('span', { class: 'sub', text: 'out of 100' })], parts.pop == null ? 'Apple gives no popularity for this term: too rare, or unknown.' : parts.pop <= 5 ? 'The Apple floor: almost nobody types this term.' : 'Apple Ads popularity, last week.'));
+      else stats.push(slot('Popularity', [el('span', { class: 'kws-pop-n', text: parts.pop == null ? '—' : nf.format(parts.pop) }), parts.pop == null ? null : el('span', { class: 'sub', text: 'out of 100' })], parts.pop == null ? 'Apple gives no popularity for this term: too rare, or unknown.' : parts.pop <= 5 ? '5 is the lowest value Apple gives: too few searches to measure.' : 'Apple Ads popularity, last week.'));
       const c = parts.comp;
       if (parts.compErr) stats.push(fail('Difficulty', parts.compErr), fail('Name verdict', parts.compErr), fail('Your best app', parts.compErr));
       else if (c === undefined) stats.push(wait('Difficulty'), wait('Name verdict'), wait('Your best app'));

@@ -94,8 +94,8 @@ function accountStore(entities: any, userId: string) {
       return (targets ??= getKeywordTargets(undefined, asOwner as any));
     },
     // One Explorer lookup, with the page's per-account limits. Leaves the owner's record of looked-up terms unchanged.
-    explore(term: string, country: string) {
-      return exploreTerm(asOwner, { q: term, country }, { keep: false });
+    explore(term: string, country: string, waitMs = 0) {
+      return exploreTerm(asOwner, { q: term, country }, { keep: false, waitMs });
     },
     connections() {
       conns ??= entities.StoreConnection.findMany({

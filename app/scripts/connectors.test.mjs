@@ -293,3 +293,22 @@ test("facts: last day of Analytics downloads, for a dashboard ahead of the sales
   const none = buildFacts(await fetchAscRaw(fakeIo({ analytics: false }).io, { vendor: "123456", days: 3, now: NOW, worldRatings: false }));
   assert.equal(none.latestDownloadsDate, null);
 });
+
+test("custom product pages: search keywords linked to a live page are counted over its languages; unknown when Apple refuses", async () => {
+  const run = async (locs) => {
+    const { io } = fakeIo(), json = io.json, all = io.all;
+    io.json = async (p, m) => p.includes("/appCustomProductPages?")
+      ? { data: [{ attributes: { name: "Bass", visible: true, url: "u" }, relationships: { appCustomProductPageVersions: { data: [{ id: "v1" }, { id: "v2" }] } } }],
+          included: [{ type: "appCustomProductPageVersions", id: "v1", attributes: { version: "1", state: "APPROVED" } }, { type: "appCustomProductPageVersions", id: "v2", attributes: { version: "2", state: "PREPARE_FOR_SUBMISSION" } }] }
+      : json(p, m);
+    io.all = async (p) => { if (p.includes("/appCustomProductPageLocalizations")) { assert.ok(p.includes("/v1/appCustomProductPageVersions/v1/")); return locs(); } return all(p); };
+    const f = buildFacts(await fetchAscRaw(io, { vendor: "123456", days: 2, now: NOW, worldRatings: false }));
+    return f.store["111"].pages[0];
+  };
+  const loc = (k) => ({ relationships: { searchKeywords: k } });
+  const page = await run(() => [loc({ data: [{ id: "a" }, { id: "b" }] }), loc({ meta: { paging: { total: 12 } }, data: [{ id: "a" }] }), loc({ data: [] })]);
+  assert.deepEqual([page.live, page.keywords], [true, 14]);
+  assert.equal((await run(() => [loc({ data: [] })])).keywords, 0);
+  assert.equal((await run(() => [{ relationships: {} }])).keywords, null);
+  assert.equal((await run(() => { throw new Error("403"); })).keywords, null);
+});
