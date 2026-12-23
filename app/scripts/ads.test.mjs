@@ -101,6 +101,7 @@ test('niche: unknown words are judged in every script', () => {
   const v = (keywords) => P.nicheOf({ listing: [{ name: '', subtitle: '', keywords }] }).vocab;
   assert.equal(P.unknownWord('виджет любви', v('виджет')), 'любви');
   assert.equal(P.unknownWord('виджеты бесплатно для айфона', v('виджет')), null);
+  assert.ok(!P.matches('планшет', v('план')), 'plan is not tablet');
   assert.ok(!P.matches('حساب المعدل', v('مع,كلمة')));
   assert.equal(P.unknownWord('تحضيري المعلم', v('تحضير')), 'المعلم');
   assert.equal(P.unknownWord('구글캘린더', v('캘린더')), '구글캘린더');

@@ -167,14 +167,14 @@ const bareOf = (w) => w.replace(/'s$|'$/g, "");
 const weak = (w) => stop.has(w) || stop.has(bareOf(w)) || (LATIN.test(w) && w.length < 3);
 // Without the Arabic article ("المعلم" is "معلم").
 const core = (w) => (/^ال\p{L}{3,}$/u.test(w) ? w.slice(2) : w);
-// Same word, give or take its ending: English plurals, or up to three letters after a shared start of four or more in the
+// Same word, give or take its ending: English plurals, or up to two letters after a shared start of four or more in the
 // other alphabets ("виджет" and "виджеты").
 function sameWord(a, b) {
   if (a === b) return true;
   if (LATIN.test(a) !== LATIN.test(b) || GLUED.test(a) || GLUED.test(b)) return false;
   if (LATIN.test(a)) return stem(a).length >= 3 && stem(a) === stem(b);
   const [x, y] = [core(a), core(b)].sort((u, v) => u.length - v.length);
-  return x === y || (x.length >= 4 && y.length - x.length <= 3 && y.startsWith(x));
+  return x === y || (x.length >= 4 && y.length - x.length <= 2 && y.startsWith(x));
 }
 const gluedIn = (vocab) => [...vocab].filter((v) => GLUED.test(v) && v.length > 1).sort((a, b) => b.length - a.length);
 
