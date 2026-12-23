@@ -118,8 +118,15 @@ export async function explorePopularity(ads, account, term, country, refApp) {
 // Filler words of the languages the App Store mostly serves: never a sign that a term is about the app.
 const STOP = `a an and the for of to in on my with near me by at is it's your you app apps free pro plus best top new easy simple daily online offline
  mobile iphone ipad ios lite hd ai et de du des la le les l d pour en un une au aux avec sans mon ma mes gratuit gratuite gratuits appli application
- und für fur der die das mit ohne mein meine kostenlos y el los las para con sin mi gratis e o do da dos das em com sem meu minha`.split(/\s+/);
-const plain = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
+ und für fur der die das mit ohne mein meine kostenlos y el los las para con sin mi gratis e o do da dos das em com sem meu minha
+ для до на не по от из за или без мой моя бесплатно бесплатный бесплатные безкоштовно приложение приложения додаток додатки программа айфон айфона
+ в с и к о у з і й та від при про що как что
+ في من مع على عن الى إلى او أو بدون مجاني مجانا مجانية تطبيق تطبيقات برنامج ايفون للايفون
+ של עם על את בלי חינם אפליקציה אפליקציות אייפון για με και το τα του της στο δωρεάν εφαρμογή εφαρμογές
+ के का की में से और लिए मुफ्त फ्री ऐप एप
+ 無料 アプリ 免費 免费 應用 应用 軟體 软件 무료 앱 어플 ฟรี แอป แอพ`.split(/\s+/);
+// Composed again once the marks are gone: a Hangul syllable counts as one character, not as its two or three letters.
+const plain = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").normalize("NFC");
 const stop = new Set(STOP.map(plain));
 const wordsOf = (s) => plain(s).replace(/&/g, " and ").split(/[^\p{L}\p{N}']+/u).filter(Boolean);
 
@@ -145,27 +152,53 @@ export function nicheOf(app, maxMarkets = 8) {
   return { genres, markets, vocab };
 }
 
-// A popular search is about the app when one of its words is a word of the app's listing (or, for a script we cannot
-// split into words, when it holds one). Plurals and simple endings count ("recipe" matches "recipes").
-// Filler words and Latin words of one or two letters never make a match ("ai" is not "ais").
+// The listing words that count in one storefront: its own languages, English (indexed next to them almost everywhere) and
+// the app's primary language. "metas" in the Spanish keyword field says nothing about "meta ai" searched in Ukraine.
+export function vocabFor(app, country) {
+  return nicheOf({ ...app, listing: (app.listing || []).filter((x) => x.cc === country || x.primary || /^en\b/i.test(x.locale || "")) }).vocab;
+}
+
+const LATIN = /^[\p{Script=Latin}\p{N}']+$/u;
+// Scripts written without spaces (or, for Korean, with words glued together): a word is looked for inside the text.
+// Everywhere else (Cyrillic, Arabic, Hebrew, Greek, Indic…) words are compared whole: "до" is not a word of "документов".
+const GLUED = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}]/u;
 const stem = (w) => w.replace(/(ies|es|s)$/, "");
-const weak = (w) => stop.has(w) || stop.has(w.replace(/'s$|'$/g, "")) || (/^[\p{Script=Latin}\p{N}']+$/u.test(w) && w.length < 3);
+const bareOf = (w) => w.replace(/'s$|'$/g, "");
+const weak = (w) => stop.has(w) || stop.has(bareOf(w)) || (LATIN.test(w) && w.length < 3);
+// Without the Arabic article ("المعلم" is "معلم").
+const core = (w) => (/^ال\p{L}{3,}$/u.test(w) ? w.slice(2) : w);
+// Same word, give or take its ending: English plurals, or up to two letters after a shared start of four or more in the
+// other alphabets ("виджет" and "виджеты").
+function sameWord(a, b) {
+  if (a === b) return true;
+  if (LATIN.test(a) !== LATIN.test(b) || GLUED.test(a) || GLUED.test(b)) return false;
+  if (LATIN.test(a)) return stem(a).length >= 3 && stem(a) === stem(b);
+  const [x, y] = [core(a), core(b)].sort((u, v) => u.length - v.length);
+  return x === y || (x.length >= 4 && y.length - x.length <= 2 && y.startsWith(x));
+}
+const gluedIn = (vocab) => [...vocab].filter((v) => GLUED.test(v) && v.length > 1).sort((a, b) => b.length - a.length);
+
+// A popular search may be about the app when one of its words is a word of the app's listing (or, in a script without
+// spaces, when it holds one). Filler words and Latin words of one or two letters never make a match ("ai" is not "ais").
 export function matches(term, vocab) {
-  const ws = wordsOf(term).filter((w) => !weak(w));
-  const stems = new Set([...vocab].map(stem).filter((s) => s.length >= 3));
-  if (ws.some((w) => vocab.has(w) || (stem(w).length >= 3 && stems.has(stem(w))))) return true;
-  return [...vocab].some((v) => !/^[\p{Script=Latin}\p{N}']+$/u.test(v) && v.length > 1 && plain(term).includes(v));
+  const inside = gluedIn(vocab);
+  return wordsOf(term).some((w) => !weak(w) && (GLUED.test(w) ? inside.some((v) => w.includes(v)) : [...vocab].some((v) => sameWord(bareOf(w), v))));
 }
 // The first word of the term that is neither in the app's listing nor a filler word: most of the time another brand,
-// an organisation or a place. null when every word is known (or written in a script we cannot judge).
+// an organisation, a place or another kind of app. null when every word is known.
 export function unknownWord(term, vocab) {
-  const stems = new Set([...vocab].map(stem));
+  const inside = gluedIn(vocab), fillers = [...stop].filter((w) => GLUED.test(w));
   for (const w of wordsOf(term)) {
-    if (/^\d+$/.test(w) || w.length === 1) continue;
-    if (!/^[\p{Script=Latin}\p{N}']+$/u.test(w)) continue;
-    const bare = w.replace(/'s$|'$/g, "");
-    if (stop.has(w) || stop.has(bare) || vocab.has(bare) || stems.has(stem(bare))) continue;
-    return w;
+    const bare = bareOf(w);
+    if (/^\d+$/.test(w) || w.length === 1 || stop.has(w) || stop.has(bare)) continue;
+    if (GLUED.test(w)) {
+      // What is left once the known words are taken out ("구글캘린더" minus "캘린더" leaves "구글"). One character is a particle.
+      let rest = w;
+      for (const v of [...inside, ...fillers]) rest = rest.split(v).join(" ");
+      if (rest.split(/[\s\p{N}']+/u).some((x) => x.length > 1 && !stop.has(x) && !vocab.has(x) && !inside.some((v) => v.includes(x)))) return w;
+      continue;
+    }
+    if (![...vocab].some((v) => sameWord(bare, v))) return w;
   }
   return null;
 }
@@ -182,16 +215,17 @@ export function verdict(c, pop, term, unknown) {
   return "Possible";
 }
 
-// Same version as the stats dashboard's keywords.json: the dashboard reads the rows when rules >= 3.
-export const RULES = 3;
+// The dashboard reads the rows when rules >= 3 (the stats dashboard's keywords.json). A new number makes every account's
+// list be computed again: 4 = words compared per storefront language, and unknown words judged in every script.
+export const RULES = 4;
 // The terms to aim for, per live app and storefront (stats' keywords.json).
 // apps: [{ id, name, brand, categories, listing }]; the Search Term Popularity tables are read once per country and genre.
-// Resumable: progress ({ week, done: ["<app>|<country>"], rows, errors }) carries what earlier slices finished, and at
+// Resumable: progress ({ rules, week, done: ["<app>|<country>"], rows, errors }) carries what earlier slices finished, and at
 // deadline (ms) the pass returns { partial: true, progress } after the market in hand. A new week starts over.
 export async function keywordTargets({ ads, account, apps, candidates = 8, log = (_m) => {}, gap, progress = null, deadline = Infinity, background = false }) {
   const week = lastWeek();
   const tables = new Map();
-  const same = progress && progress.week?.start === week.start && Array.isArray(progress.done);
+  const same = progress && progress.rules === RULES && progress.week?.start === week.start && Array.isArray(progress.done);
   const done = new Set(same ? progress.done : []);
   const rows = same ? [...(progress.rows || [])] : [];
   let errors = same ? progress.errors || 0 : 0;
@@ -201,8 +235,8 @@ export async function keywordTargets({ ads, account, apps, candidates = 8, log =
     for (const country of n.markets) {
       const mk = `${app.id}|${country}`;
       if (done.has(mk)) continue;
-      if (Date.now() >= deadline) return { partial: true, progress: { week, done: [...done], rows, errors } };
-      const found = new Map();
+      if (Date.now() >= deadline) return { partial: true, progress: { rules: RULES, week, done: [...done], rows, errors } };
+      const found = new Map(), vocab = vocabFor(app, country);
       for (const genre of n.genres) {
         const key = `${country}|${genre}`;
         if (!tables.has(key)) {
@@ -225,7 +259,7 @@ export async function keywordTargets({ ads, account, apps, candidates = 8, log =
         }
         for (const r of tables.get(key)) {
           const term = String(r.searchTerm || "").toLowerCase();
-          if (!term || !matches(term, n.vocab)) continue;
+          if (!term || !matches(term, vocab)) continue;
           const prev = found.get(term);
           if (!prev || r.searchPopularity1to100 > prev.popularity) found.set(term, { term, genre, rankInGenre: r.rankInGenre, popularity: r.searchPopularity1to100 ?? null });
         }
@@ -237,10 +271,10 @@ export async function keywordTargets({ ads, account, apps, candidates = 8, log =
         let c = null;
         try { c = await competition(p.term, country, [app.id], { maxAge: 20 * 3600e3, background, until: deadline, ...(gap ? { gap } : {}) }); }
         catch (e) {
-          if (e instanceof Busy) return { partial: true, progress: { week, done: [...done], rows, errors } };
+          if (e instanceof Busy) return { partial: true, progress: { rules: RULES, week, done: [...done], rows, errors } };
           errors++; log(`competition ${country}: ${e.message}`);
         }
-        const unknown = unknownWord(p.term, n.vocab);
+        const unknown = unknownWord(p.term, vocab);
         const first = c?.list?.[0];
         marketRows.push({
           appId: String(app.id), app: app.brand || app.name, country, term: p.term, genre: p.genre, rankInGenre: p.rankInGenre, popularity: p.popularity,
