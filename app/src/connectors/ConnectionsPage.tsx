@@ -125,7 +125,7 @@ function trackStarts(list: PublicConnection[]) {
 // One state per key, from its status, its last sync and its error (never the status alone):
 // first/stuck: first sync running; idle: never synced and nothing running; resync: a later sync running;
 // ok: synced (lastError then is a Google Play problem, the App Store part worked); error: last sync failed, retried;
-// broken: Apple refused the key, not synced until it is replaced.
+// broken: Apple refused the key more than once (or at the first sync); retried at each full sync.
 type KeyState = "first" | "stuck" | "idle" | "ok" | "resync" | "error" | "broken";
 function keyState(c: PublicConnection, now: number): KeyState {
   if (c.status === "broken") return "broken";
@@ -721,7 +721,7 @@ function KeyCard({ c, now, onAddKey }: { c: PublicConnection; now: number; onAdd
       case "error":
         return `The last sync failed${last ? `; the dashboard still shows the figures from ${last}` : ""}. It is tried again at ${fmtTime(nextScheduled(now))}, or now.`;
       case "broken":
-        return "Apple refused this key, so it isn't synced. In App Store Connect, Users and Access, Integrations, check the key is still active with the Admin role. If it was revoked, add a new Admin key and remove this one.";
+        return `Apple refused this key${last ? `; the dashboard still shows the figures from ${last}` : ""}. It is tried again at ${fmtTime(nextScheduled(now))}, or now. In App Store Connect, Users and Access, Integrations, check the key is still active with the Admin role. If it was revoked, add a new Admin key and remove this one.`;
     }
   })();
   const primary = (() => {
@@ -748,7 +748,12 @@ function KeyCard({ c, now, onAddKey }: { c: PublicConnection; now: number; onAdd
           </>
         );
       case "broken":
-        return <button type="button" className="btn sm" onClick={onAddKey}>Add a new key</button>;
+        return (
+          <>
+            <button type="button" className="btn sm" onClick={onAddKey}>Add a new key</button>
+            <button type="button" className="cx-lnk" disabled={!!busy} onClick={sync}>{busy === "sync" ? "Starting…" : "Try again now"}</button>
+          </>
+        );
     }
   })();
   const [kind, label] = BADGE[s];
@@ -1199,7 +1204,7 @@ function Connections(_: { user: User }) {
     const first = list.find((c, i) => states[i] === "first");
     switch (worst) {
       case "broken":
-        return ["Key refused · not syncing", "bad"];
+        return [`Key refused · next try ${fmtTime(nextScheduled(now))}`, "bad"];
       case "error":
         return [lastSync ? `Last sync failed · figures from ${fmtTime(lastSync)}` : "First sync failed", "bad"];
       case "stuck":

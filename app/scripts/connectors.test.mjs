@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { test } from "node:test";
-import { AscClient, AscError, normalizePem } from "../src/connectors/asc/client.ts";
+import { AscClient, AscError, normalizePem, statusAfterFailure } from "../src/connectors/asc/client.ts";
 import { downloadsByApp, isFinal, parseTsv, reportDates, salesReportPath } from "../src/connectors/asc/sales.ts";
 import { decrypt, encrypt, keyIdOf, parseKey, serverKeys } from "../src/connectors/crypto.ts";
 
@@ -50,6 +50,19 @@ test("normalizePem accepts mangled line breaks and rejects junk", () => {
   assert.equal(JSON.parse(Buffer.from(b, "base64url")).aud, "appstoreconnect-v1");
   assert.equal(Buffer.from(s, "base64url").length, 64); // raw r||s, not DER
   assert.throws(() => new AscClient({ keyId: "A", issuerId: "B", privateKey: "MIIBroken" }), AscError);
+});
+
+test("a key that has synced is only \"broken\" at its second refusal in a row; other failures never break it", () => {
+  const at = new Date();
+  const no = new AscError("refused", "auth", 401);
+  assert.equal(statusAfterFailure(no, { status: "ok", lastSyncAt: at }), "error");
+  assert.equal(statusAfterFailure(no, { status: "syncing", lastSyncAt: at }), "error"); // Sync now
+  assert.equal(statusAfterFailure(no, { status: "error", lastSyncAt: at }), "broken");
+  assert.equal(statusAfterFailure(no, { status: "broken", lastSyncAt: at }), "broken");
+  assert.equal(statusAfterFailure(no, { status: "syncing", lastSyncAt: null }), "broken"); // first sync
+  assert.equal(statusAfterFailure(new AscError("role", "forbidden", 403), { status: "error", lastSyncAt: at }), "broken");
+  assert.equal(statusAfterFailure(new AscError("down", "network"), { status: "error", lastSyncAt: at }), "error");
+  assert.equal(statusAfterFailure(new Error("x"), { status: "broken", lastSyncAt: at }), "error");
 });
 
 test("sales report: first-time downloads per app only", () => {

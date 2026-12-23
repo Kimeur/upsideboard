@@ -1,5 +1,5 @@
 import { syncAppStoreSales as syncJob, type SyncAppStoreSales } from "wasp/server/jobs";
-import { AscError } from "./asc/client";
+import { AscError, statusAfterFailure } from "./asc/client";
 import { nextAlerts } from "./alerts";
 import { notify } from "./notify";
 import { config } from "wasp/server";
@@ -29,13 +29,14 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
 
   if (!args?.connectionId) {
     const all = await StoreConnection.findMany({
-      where: { provider: PROVIDER_ASC, status: { not: "broken" } },
+      where: { provider: PROVIDER_ASC },
       select: { id: true, status: true },
     });
     const full = new Date().getUTCHours() % 4 === 0;
     // One job per connection at a time (pg-boss singletonKey): two passes reading the same alert state at once would
     // record and email the same alerts twice. A click on "sync" while one runs is folded into it.
-    // Between full syncs only healthy connections are checked: a failing one is retried at the next full sync.
+    // Between full syncs only healthy connections are checked: a failing one, or one whose key
+    // Apple refused, is retried at the next full sync (a refusal can be a passing error on Apple's side).
     for (const c of all) {
       if (full) await syncJob.submit({ connectionId: c.id }, { singletonKey: c.id });
       // The check has a key of its own: sharing the sync's key would let a queued check swallow a "Sync now".
@@ -248,11 +249,10 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
       }
     }
   } catch (e) {
-    // A refused or under-privileged key stops being synced until the person fixes it; anything else (Apple down,
-    // network, a wrong vendor number) is kept as the last error and retried next run. Either way the connection
-    // leaves "syncing", so the page stops waiting and "Sync now" works again.
+    // Kept as the last error and retried at the next full sync, whatever failed; a key Apple keeps refusing is
+    // shown as refused (statusAfterFailure). Either way the connection leaves "syncing", so the page stops waiting
+    // and "Sync now" works again.
     const err = e as Error & { kind?: string };
-    const broken = e instanceof AscError && (err.kind === "auth" || err.kind === "forbidden");
     const message = e instanceof AscError || err.kind === "input" ? err.message : "Sync failed on the server. It will be retried.";
     // Some errors carry no message (an AggregateError from a failed connection, a thrown non-Error): log what
     // identifies them, so a failing sync can be traced from the server logs.
@@ -269,7 +269,7 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
     // updateMany: the connection may have been removed meanwhile.
     await StoreConnection.updateMany({
       where: { id: c.id },
-      data: { lastError: message, status: broken ? "broken" : "error" },
+      data: { lastError: message, status: statusAfterFailure(e, c) },
     });
   }
 };

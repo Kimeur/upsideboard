@@ -43,7 +43,7 @@ model StoreConnection {
   issuerId     String
   vendorNumber String
   secret       String // enc:v1:<key id>:<iv + ciphertext + tag>
-  status       String    @default("syncing") // syncing | ok | error (retried) | broken (key refused)
+  status       String    @default("syncing") // syncing | ok | error (retried) | broken (key refused, retried too)
   lastError    String?
   lastSyncAt   DateTime?
   // Google Play, optional, read with the same sync: the service account JSON (encrypted like secret, with its own
