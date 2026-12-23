@@ -15,10 +15,10 @@ export const ITUNES_GAP_MS = 3000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BACKGROUND_POLL_MS = 500;
-// Lower case, without accents (Latin, Greek, Cyrillic), Hebrew points or Arabic short vowels. Every other mark is part
+// Lower case, without accents (Latin, Greek, Cyrillic), Hebrew points, Arabic short vowels or the invisible marks of emoji. Every other mark is part
 // of the letter and stays: without its voicing marks "パス" (pass) would read as "ハス", like "バス" (bass), and without
 // its vowel signs a Hindi or Thai word would read as another one.
-export const unaccent = (x) => String(x || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f\u0591-\u05c7\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed]/g, "").normalize("NFC");
+export const unaccent = (x) => String(x || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u20d0-\u20f0\ufe00-\ufe0f]/g, "").normalize("NFC");
 export const squash = (x) => unaccent(x).replace(/&/g, "and").replace(/[^\p{L}\p{N}\p{M}]/gu, "");
 
 // ---------- iTunes Search: one queue, one cache ----------

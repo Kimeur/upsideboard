@@ -123,6 +123,8 @@ test('niche: Japanese voicing marks and Indic vowel signs make other words; shor
   assert.ok(P.matches('オフラインゲーム', fish), 'a longer katakana word still counts inside a compound');
   assert.equal(P.unknownWord('パスワード', fish), 'パスワード', 'written as it was typed');
   assert.ok(!P.matches('काल', v('कल')) && P.matches('मछली पकड़ना', v('मछली')));
+  assert.ok(!P.matches('❤️ game', v('☀️ weather')), 'the invisible mark of an emoji is not a word');
+  assert.equal(P.unknownWord('לוח שנה', v('לוח־שנה')), null, 'the Hebrew hyphen separates words');
   assert.ok(P.matches('peche', v('pêche')) && P.matches('ёлка', v('елка')), 'accents are still ignored');
 });
 

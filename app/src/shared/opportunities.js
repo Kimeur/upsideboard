@@ -42,7 +42,7 @@
   // a term already in that country's name or subtitle, another app's brand, a term off the app's topic, a country the
   // app does not serve, a term five or more top apps already start their name with, or one Apple's own apps hold.
   // Accents go, but not the marks that make another letter (Japanese voicing, Indic and Thai vowel signs): as unaccent() in keywords/lookup.ts.
-  const fold = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u0591-\u05c7\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed]/g, '').normalize('NFC').replace(/[’‘`´]/g, "'");
+  const fold = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u20d0-\u20f0\ufe00-\ufe0f]/g, '').normalize('NFC').replace(/[’‘`´]/g, "'");
   const squash = (s) => fold(s).replace(/[^\p{L}\p{N}\p{M}]/gu, '');
   const wordsOf = (s) => fold(s).replace(/&/g, ' ').split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean);
   // Words that never make a term on their own: storefront fillers and the small words of the main store languages.
@@ -73,7 +73,7 @@
   // Name of the top app the term is the brand of, or null. "beauty plus for iphone" → "BeautyPlus-Selfie Photo Editor".
   function brandOf(term, names, startsWith) {
     const core = content(term), sq = core.join('');
-    if (sq.length < 3) return null;
+    if (sq.length < (/\p{Script=Hangul}/u.test(sq) ? 2 : 3)) return null;
     for (const [i, name] of (names || []).filter(Boolean).entries()) {
       const head = squash(String(name).split(/\s*[:：|·•(]\s*|\s+[-–—]\s+/u)[0]);
       const firstRaw = String(name).split(/[\s\-–—:：|·•]+/u)[0], first = squash(firstRaw);
@@ -323,8 +323,8 @@
           const merge = `${pl(idle, 'remove it if it repeats', 'merge or remove the ones that repeat')} the default product page.`;
           const advice = linked === idle
             ? `${pl(idle, 'This page is', 'These pages are')} already linked to search keywords. A page shows only when people search its keywords and your app ranks for them: link keywords with more searches, or bring traffic with an Apple Ads campaign or ${pl(idle, 'its', 'their')} link; otherwise, ${merge}`
-            : linked && bare.length
-              ? `${F.nf(linked)} of these pages ${pl(linked, 'is', 'are')} already linked to search keywords. Link the others (${bare.slice(0, 3).join(', ')}${bare.length > 3 ? ` and ${F.nf(bare.length - 3)} more` : ''}) in App Store Connect (the page tab, "Keywords"), or bring traffic with an Apple Ads campaign or their link; otherwise, ${merge}`
+            : linked
+              ? `${F.nf(linked)} of these pages ${pl(linked, 'is', 'are')} already linked to search keywords. ${bare.length ? `Link ${bare.slice(0, 3).join(', ')}${bare.length > 3 ? ` and ${F.nf(bare.length - 3)} more` : ''}` : 'Check the others, and link them'} in App Store Connect (the page tab, "Keywords"), or bring traffic with an Apple Ads campaign or the link of each page; otherwise, ${merge}`
               : `Link ${pl(idle, 'this page', 'these pages')} to specific keywords in App Store Connect (the page tab, "Keywords")${bare.length ? '' : ' if that is not done yet'}, or to an Apple Ads campaign, or share ${pl(idle, 'its', 'their')} link; otherwise, ${merge}`;
           add('pages-idle', idle >= 3 ? 'medium' : 'watch', `Custom product page${pl(idle, '', 's')} with no traffic`,
             `${F.nf(idle)} live page${pl(idle, '', 's')} out of ${F.nf(a.pages.filter((x) => x.live).length)} with no impressions published by Apple${w ? ` over ${F.nf(w.days)} days` : ''}: ${shown}. Apple publishes nothing under 5 per country per day, and no results before 5 first-time downloads`,

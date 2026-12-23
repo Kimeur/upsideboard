@@ -416,7 +416,7 @@ test('explore_keyword: popularity 5 is Apple\'s floor, said as such; lookups may
   assert.match(low.popularity_note, /lowest value Apple gives/);
   const ok = (await runTool('explore_keyword', { term: 'idea' }, at(35, 'suggestions'))).countries[0];
   assert.equal(ok.popularity_too_small, undefined);
-  assert.ok(waits.every((w) => w > 30_000));
+  assert.ok(waits.every((w) => w > 15_000));
 });
 
 // ---- the opportunity rules themselves ----
@@ -469,7 +469,8 @@ test('idle custom product pages: linking keywords is advised only for pages with
   const page = (name, keywords) => ({ name, live: true, state: 'APPROVED', keywords });
   const act = (pages) => rules({ pages, pageImpressions: {} }).find((x) => x.lever === 'pages-idle').action;
   assert.match(act([page('Bass', 4), page('Carp', 2)]), /^These pages are already linked to search keywords\./);
-  assert.match(act([page('Bass', 4), page('Carp', 0)]), /^1 of these pages is already linked to search keywords\. Link the others \("Carp"\)/);
+  assert.match(act([page('Bass', 4), page('Carp', 0)]), /^1 of these pages is already linked to search keywords\. Link "Carp" in App Store Connect/);
+  assert.match(act([page('Bass', 4), page('Carp', null)]), /^1 of these pages is already linked to search keywords\. Check the others/);
   assert.match(act([page('Bass', 0)]), /^Link this page to specific keywords .*"Keywords"\), or/);
   assert.match(act([page('Bass', null), page('Carp')]), /if that is not done yet/);
 });
@@ -479,4 +480,10 @@ test('a term tracked from an old target list is no longer advised once the list 
   assert.equal(O.keywordOpps(a).items.length, 1); // no list yet
   const r = O.keywordOpps({ ...a, kwListed: true });
   assert.deepEqual([r.items.length, r.dropped[0].reason], [0, 'no longer in the target list']);
+});
+
+test("a two-syllable Korean brand is still another app's brand", () => {
+  const kw = [{ term: '토스', country: 'KR', verdict: 'Target', popularity: 60, startsWith: 1, top1Name: '은행 앱', top1Ratings: 10, topNames: ['은행 앱', '토스 - 금융'], unknown: null, offTopic: false }];
+  const r = O.keywordOpps({ id: '1', name: 'Bankly', live: true, listings: [{ cc: 'KR', primary: true, name: 'Bankly', subtitle: '' }], kw, ranks: [] });
+  assert.deepEqual([r.items.length, r.dropped[0]?.reason], [0, 'brand of another app']);
 });

@@ -864,8 +864,8 @@ const EXPLORE_ERR = {
   429: "Not looked up: this account already has too many searches running. Ask again for this country, one term at a time.",
   503: "Not looked up: many searches are waiting for Apple right now. Ask again for this country in a minute.",
 };
-// Lookups asked in parallel wait for a place rather than fail; an assistant gives up on a tool after about a minute.
-const EXPLORE_WAIT_MS = 35_000;
+// Lookups asked in parallel wait for a place rather than fail. Apple's own queue comes on top, and an assistant gives up on a tool after about a minute.
+const EXPLORE_WAIT_MS = 20_000;
 // The lowest value Apple Ads gives, returned even for a made-up term (checked 23 Dec 2026).
 const POP_FLOOR = 5;
 const POP_SRC = { popularity: "Search Term Popularity, last full week, for this country", suggestions: "Approximation: term outside the 500 most frequent searches in this country. Value from Apple Ads suggestions, the same for every country and on another scale." };
