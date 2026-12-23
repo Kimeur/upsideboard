@@ -176,13 +176,16 @@ function sameWord(a, b) {
   const [x, y] = [core(a), core(b)].sort((u, v) => u.length - v.length);
   return x === y || (x.length >= 4 && y.length - x.length <= 2 && y.startsWith(x));
 }
+// Words too vague to put a term in the niche on their own: "times" in Japan is a car park, whatever "tide times" says in
+// the listing. They stay known words: "tide times" is kept for its "tide".
+const VAGUE = new Set("time times day days hour hours one first".split(" "));
 const gluedIn = (vocab) => [...vocab].filter((v) => GLUED.test(v) && v.length > 1).sort((a, b) => b.length - a.length);
 
 // A popular search may be about the app when one of its words is a word of the app's listing (or, in a script without
 // spaces, when it holds one). Filler words and Latin words of one or two letters never make a match ("ai" is not "ais").
 export function matches(term, vocab) {
   const inside = gluedIn(vocab);
-  return wordsOf(term).some((w) => !weak(w) && (GLUED.test(w) ? inside.some((v) => w.includes(v)) : [...vocab].some((v) => sameWord(bareOf(w), v))));
+  return wordsOf(term).some((w) => !weak(w) && !VAGUE.has(w) && (GLUED.test(w) ? inside.some((v) => w.includes(v)) : [...vocab].some((v) => sameWord(bareOf(w), v))));
 }
 // The first word of the term that is neither in the app's listing nor a filler word: most of the time another brand,
 // an organisation, a place or another kind of app. null when every word is known.
@@ -216,8 +219,8 @@ export function verdict(c, pop, term, unknown) {
 }
 
 // The dashboard reads the rows when rules >= 3 (the stats dashboard's keywords.json). A new number makes every account's
-// list be computed again: 4 = words compared per storefront language, and unknown words judged in every script.
-export const RULES = 4;
+// list be computed again: 4 = words compared per storefront language, and unknown words judged in every script; 5 = vague words ("times") no longer enough alone.
+export const RULES = 5;
 // The terms to aim for, per live app and storefront (stats' keywords.json).
 // apps: [{ id, name, brand, categories, listing }]; the Search Term Popularity tables are read once per country and genre.
 // Resumable: progress ({ rules, week, done: ["<app>|<country>"], rows, errors }) carries what earlier slices finished, and at
