@@ -185,7 +185,7 @@ const gluedIn = (vocab) => [...vocab].filter((v) => GLUED.test(v) && v.length > 
 // spaces, when it holds one). Filler words and Latin words of one or two letters never make a match ("ai" is not "ais").
 export function matches(term, vocab) {
   const inside = gluedIn(vocab);
-  return wordsOf(term).some((w) => !weak(w) && !VAGUE.has(w) && (GLUED.test(w) ? inside.some((v) => w.includes(v)) : [...vocab].some((v) => sameWord(bareOf(w), v))));
+  return wordsOf(term).some((w) => !weak(w) && !VAGUE.has(bareOf(w)) && (GLUED.test(w) ? inside.some((v) => w.includes(v)) : [...vocab].some((v) => sameWord(bareOf(w), v))));
 }
 // The first word of the term that is neither in the app's listing nor a filler word: most of the time another brand,
 // an organisation, a place or another kind of app. null when every word is known.
