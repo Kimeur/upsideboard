@@ -24,7 +24,8 @@ export class AscError extends Error {
 
 // The connection's status after a failed sync. Apple sometimes answers one 401 or 403 to a key that is fine, so the
 // first refusal of a key that has already synced counts as a failed sync ("error"); refused again at the next try,
-// or on its very first sync, the key is "broken". Both are retried at the next full sync.
+// or on its very first sync, the key is "broken". An "error" is retried within the hour, a
+// "broken" key at the next full sync.
 export function statusAfterFailure(e: unknown, before: { status: string; lastSyncAt: Date | null }): "error" | "broken" {
   if (!(e instanceof AscError) || (e.kind !== "auth" && e.kind !== "forbidden")) return "error";
   return before.lastSyncAt && before.status !== "error" && before.status !== "broken" ? "error" : "broken";
@@ -113,6 +114,13 @@ export class AscClient {
       if ((res.status === 429 || res.status >= 500) && attempt < 3) {
         await res.arrayBuffer().catch(() => {});
         await sleep(this.retryBaseMs * attempt * (res.status === 429 ? 5 : 1));
+        continue;
+      }
+      // Apple sometimes answers one 401 to a key that is fine, in the middle of hundreds of accepted calls: ask again
+      // with a fresh token before believing it. A key that is really refused fails after the same three tries.
+      if (res.status === 401 && attempt < 3) {
+        await res.arrayBuffer().catch(() => {});
+        await sleep(this.retryBaseMs * attempt);
         continue;
       }
       return res;
