@@ -65,6 +65,18 @@ test("a key that has synced is only \"broken\" at its second refusal in a row; o
   assert.equal(statusAfterFailure(new Error("x"), { status: "broken", lastSyncAt: at }), "error");
 });
 
+test("one 401 in the middle of a sync is asked again; a key refused three times fails", async (t) => {
+  const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const pem = privateKey.export({ type: "pkcs8", format: "pem" });
+  const client = new AscClient({ keyId: "ABCDEFGHIJ", issuerId: "69a6de70-03db-47e3-e053-5b8c7c11a4d1", privateKey: pem }, 1);
+  const answers = [401, 200];
+  const mock = t.mock.method(globalThis, "fetch", async () => new Response("{\"data\":[1]}", { status: answers.shift() ?? 401 }));
+  assert.deepEqual(await client.json("/v1/apps"), { data: [1] });
+  assert.equal(mock.mock.callCount(), 2);
+  await assert.rejects(client.json("/v1/apps"), (e) => e instanceof AscError && e.kind === "auth" && e.status === 401);
+  assert.equal(mock.mock.callCount(), 5);
+});
+
 test("sales report: first-time downloads per app only", () => {
   const head = ["Provider", "SKU", "Title", "Units", "Product Type Identifier", "Apple Identifier", "Country Code"].join("\t");
   const rows = [

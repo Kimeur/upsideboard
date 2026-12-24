@@ -69,11 +69,11 @@ const fmtTime = (d: Date | string | number) => {
     ? t.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" })
     : fmtDate(t);
 };
-// The scheduled sync: every 4 hours at :17 UTC (connectors.wasp.ts, "17 */4 * * *").
-function nextScheduled(now: number) {
+// The scheduled full sync: every 4 hours at :17 UTC. A failed one is run again at the next hour (syncJob.ts): pass 1.
+function nextScheduled(now: number, everyHours = 4) {
   const d = new Date(now);
   d.setUTCMinutes(17, 0, 0);
-  while (d.getTime() <= now || d.getUTCHours() % 4) d.setUTCHours(d.getUTCHours() + 1);
+  while (d.getTime() <= now || d.getUTCHours() % everyHours) d.setUTCHours(d.getUTCHours() + 1);
   return d;
 }
 // A first sync takes 5 to 15 minutes; past 30 the job was most likely cut (a deploy restarts the server).
@@ -719,7 +719,7 @@ function KeyCard({ c, now, onAddKey }: { c: PublicConnection; now: number; onAdd
       case "resync":
         return `Fetching what is new since ${last}. The dashboard keeps the last figures until this ends.`;
       case "error":
-        return `The last sync failed${last ? `; the dashboard still shows the figures from ${last}` : ""}. It is tried again at ${fmtTime(nextScheduled(now))}, or now.`;
+        return `The last sync failed${last ? `; the dashboard still shows the figures from ${last}` : ""}. It is tried again at ${fmtTime(nextScheduled(now, c.lastSyncAt ? 1 : 4))}, or now.`;
       case "broken":
         return `Apple refused this key${last ? `; the dashboard still shows the figures from ${last}` : ""}. It is tried again at ${fmtTime(nextScheduled(now))}, or now. In App Store Connect, Users and Access, Integrations, check the key is still active with the Admin role. If it was revoked, add a new Admin key and remove this one.`;
     }

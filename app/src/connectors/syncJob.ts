@@ -30,15 +30,16 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
   if (!args?.connectionId) {
     const all = await StoreConnection.findMany({
       where: { provider: PROVIDER_ASC },
-      select: { id: true, status: true },
+      select: { id: true, status: true, lastSyncAt: true },
     });
     const full = new Date().getUTCHours() % 4 === 0;
     // One job per connection at a time (pg-boss singletonKey): two passes reading the same alert state at once would
     // record and email the same alerts twice. A click on "sync" while one runs is folded into it.
-    // Between full syncs only healthy connections are checked: a failing one, or one whose key
-    // Apple refused, is retried at the next full sync (a refusal can be a passing error on Apple's side).
+    // Between full syncs a healthy connection is only checked. One that worked and whose last sync failed is synced
+    // again at once: its figures are behind, and the failure is usually a passing one. A key Apple keeps refusing
+    // ("broken") waits for the next full sync.
     for (const c of all) {
-      if (full) await syncJob.submit({ connectionId: c.id }, { singletonKey: c.id });
+      if (full || (c.status === "error" && c.lastSyncAt)) await syncJob.submit({ connectionId: c.id }, { singletonKey: c.id });
       // The check has a key of its own: sharing the sync's key would let a queued check swallow a "Sync now".
       else if (c.status === "ok") await syncJob.submit({ connectionId: c.id, probe: true }, { singletonKey: `${c.id}:probe` });
     }
@@ -249,8 +250,8 @@ export const syncAppStoreSales: SyncAppStoreSales<Args, void> = async (args, con
       }
     }
   } catch (e) {
-    // Kept as the last error and retried at the next full sync, whatever failed; a key Apple keeps refusing is
-    // shown as refused (statusAfterFailure). Either way the connection leaves "syncing", so the page stops waiting
+    // Kept as the last error and retried: within the hour, or at the next full sync for a key Apple keeps refusing,
+    // which is shown as refused (statusAfterFailure). Either way the connection leaves "syncing", so the page stops waiting
     // and "Sync now" works again.
     const err = e as Error & { kind?: string };
     const message = e instanceof AscError || err.kind === "input" ? err.message : "Sync failed on the server. It will be retried.";
